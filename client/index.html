@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#090d16" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>MetroMall Tycoon 3D — Simulador Multijugador de Centros Comerciales</title>
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <!-- 3D WebGL Viewport -->
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Floating 3D-to-2D Popups & RCT Thought Bubbles Layer -->
+      <div id="world-overlay" aria-hidden="true"></div>
+
+      <!-- LOBBY / ENTRY OVERLAY -->
+      <div id="lobby-overlay" class="lobby-overlay">
+        <div class="lobby-card">
+          <div class="lobby-badge">3D MULTIJUGADOR · TIEMPO REAL</div>
+          <h1 class="lobby-title">MetroMall <span>Tycoon 3D</span></h1>
+          <p class="lobby-subtitle">
+            Diseña un centro comercial ultrarealista, compite en precios y servicios, y conquista a los clientes de toda la ciudad.
+          </p>
+
+          <div class="lobby-form">
+            <div class="form-row">
+              <label for="input-owner">Tu nombre</label>
+              <input id="input-owner" type="text" maxlength="18" placeholder="Ej. Alex" value="" />
+            </div>
+            <div class="form-row">
+              <label for="input-mall">Nombre de tu Centro Comercial</label>
+              <input id="input-mall" type="text" maxlength="24" placeholder="Ej. Galería Horizonte" value="" />
+            </div>
+            <div class="form-row">
+              <label>Color corporativo</label>
+              <div id="color-picker" class="color-picker"></div>
+            </div>
+
+            <div class="lobby-actions">
+              <button id="btn-join-public" class="btn-primary">
+                <span>🏙️ Entrar en Ciudad Pública</span>
+                <small id="lobby-online-info">Conectando con el servidor...</small>
+              </button>
+
+              <div class="lobby-divider"><span>o juega con amigos</span></div>
+
+              <div class="private-row">
+                <button id="btn-create-private" class="btn-secondary">🔑 Crear Sala Privada</button>
+                <div class="join-code-box">
+                  <input id="input-room-code" type="text" maxlength="12" placeholder="MALL-XXXX" />
+                  <button id="btn-join-private" class="btn-accent">Unirse</button>
+                </div>
+              </div>
+            </div>
+            <div id="lobby-error" class="lobby-error hidden"></div>
+          </div>
+
+          <div class="lobby-tips">
+            <span>🖱️ Ratón: Arrastra izq/der mover · Shift/rueda rotar y zoom</span>
+            <span>📱 Táctil: 1 dedo mover · 2 dedos pellizco zoom y girar</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- IN-GAME HUD -->
+      <div id="hud" class="hud hidden">
+        <!-- Top Stats Bar -->
+        <header class="hud-top">
+          <div class="hud-pill cash-pill">
+            <div class="pill-main">
+              <span class="pill-label">Capital</span>
+              <strong id="hud-cash">$16,500</strong>
+            </div>
+            <span id="hud-income" class="income-badge positive">+$0/m</span>
+          </div>
+
+          <div class="hud-pill share-pill">
+            <div class="share-header">
+              <span class="pill-label">Cuota de Ciudad</span>
+              <strong id="hud-share">25%</strong>
+            </div>
+            <div id="market-share-bar" class="market-share-bar"></div>
+          </div>
+
+          <div class="hud-pill meta-pill">
+            <div class="meta-item" title="Valoración del centro">
+              <span>⭐</span><strong id="hud-rating">3.5</strong>
+            </div>
+            <div class="meta-item" title="Clientes en tu centro">
+              <span>🛍️</span><strong id="hud-shoppers">0</strong>
+            </div>
+            <div class="meta-item" title="Reloj de la ciudad">
+              <span id="hud-day-icon">☀️</span><strong id="hud-clock">10:30</strong>
+            </div>
+          </div>
+
+          <div class="hud-top-actions">
+            <button id="btn-room-badge" class="icon-pill" title="Copiar invitación de sala">
+              <span>🔗</span><span id="hud-room-id">PUBLIC</span>
+            </button>
+            <button id="btn-toggle-chat" class="icon-btn" title="Noticias y Chat">💬</button>
+            <button id="btn-toggle-quality" class="icon-btn" title="Calidad gráfica">⚙️</button>
+          </div>
+        </header>
+
+        <!-- Active Marketing Banner -->
+        <div id="campaign-banner" class="campaign-banner hidden"></div>
+
+        <!-- Floating Camera Controls (Super ergonomic on touch & desktop) -->
+        <div class="camera-controls">
+          <button id="btn-cam-my-mall" class="cam-btn" title="Centrar en mi centro">🏠</button>
+          <button id="btn-cam-city" class="cam-btn" title="Ver toda la ciudad">🗺️</button>
+          <button id="btn-cam-rotate" class="cam-btn" title="Rotar cámara 45°">🔄</button>
+          <button id="btn-cam-zoom-in" class="cam-btn" title="Acercar">＋</button>
+          <button id="btn-cam-zoom-out" class="cam-btn" title="Alejar">－</button>
+        </div>
+
+        <!-- Contextual Inspector Panel (Own Tile OR Rival Mall) -->
+        <aside id="inspector-panel" class="inspector-panel hidden"></aside>
+
+        <!-- News & Multiplayer Chat Drawer -->
+        <aside id="chat-drawer" class="chat-drawer hidden">
+          <div class="drawer-header">
+            <strong>📰 Noticias & Chat de Ciudad</strong>
+            <button id="btn-close-chat" class="close-btn">✕</button>
+          </div>
+          <div class="drawer-tabs">
+            <button id="tab-news" class="drawer-tab active">Noticias</button>
+            <button id="tab-chat" class="drawer-tab">Chat</button>
+          </div>
+          <div id="news-list" class="drawer-list"></div>
+          <div id="chat-list" class="drawer-list hidden"></div>
+          <form id="chat-form" class="chat-form hidden">
+            <input id="chat-input" type="text" maxlength="140" placeholder="Escribe a los rivales..." />
+            <button type="submit">Enviar</button>
+          </form>
+        </aside>
+
+        <!-- Active Placement Tool Bar -->
+        <div id="tool-banner" class="tool-banner hidden">
+          <span id="tool-banner-text">Toca una casilla libre en tu parcela para construir</span>
+          <div class="tool-banner-btns">
+            <button id="btn-rotate-build" class="mini-btn">↻ Girar</button>
+            <button id="btn-cancel-tool" class="mini-btn danger">✕ Cancelar</button>
+          </div>
+        </div>
+
+        <!-- Bottom Build & Management Dock -->
+        <footer class="hud-bottom">
+          <div class="dock-tabs">
+            <button class="dock-tab active" data-tab="shop">🏪 Tiendas</button>
+            <button class="dock-tab" data-tab="structure">🏛️ Estructura</button>
+            <button class="dock-tab" data-tab="service">✨ Servicios</button>
+            <button class="dock-tab" data-tab="marketing">📣 Marketing</button>
+            <button class="dock-tab" data-tab="rivals">🏆 Rivales</button>
+            <button id="btn-demolish-mode" class="dock-tab danger-tab" title="Demoler casilla">🔨 Demoler</button>
+          </div>
+          <div id="dock-content" class="dock-content"></div>
+        </footer>
+      </div>
+
+      <!-- Toast Notifications -->
+      <div id="toast-container" class="toast-container"></div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
