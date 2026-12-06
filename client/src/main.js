@@ -13,7 +13,33 @@ import { CameraController } from './controls/CameraController.js';
 import { GameClient } from './network/GameClient.js';
 
 // === CLIENT STATE ===
+function safeGet(key, fallback = '') {
+  try {
+    return localStorage.getItem(key) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeSet(key, val) {
+  try {
+    localStorage.setItem(key, val);
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function getOrCreateSessionToken() {
+  let tok = safeGet('mk2_session', '');
+  if (!tok) {
+    tok = `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+    safeSet('mk2_session', tok);
+  }
+  return tok;
+}
+
 const appState = {
+  sessionToken: getOrCreateSessionToken(),
   myPlayerId: null,
   mySeatIndex: -1,
   roomId: null,
@@ -32,6 +58,10 @@ const worldOverlay = document.getElementById('world-overlay');
 const lobbyOverlay = document.getElementById('lobby-overlay');
 const lobbyError = document.getElementById('lobby-error');
 const lobbyOnlineInfo = document.getElementById('lobby-online-info');
+const inviteBanner = document.getElementById('invite-banner');
+const inviteBannerCode = document.getElementById('invite-banner-code');
+const publicRoomsBox = document.getElementById('public-rooms-box');
+const publicRoomsList = document.getElementById('public-rooms-list');
 const inputName = document.getElementById('input-name');
 const inputRoomCode = document.getElementById('input-room-code');
 const colorPicker = document.getElementById('color-picker');
@@ -64,23 +94,6 @@ const victoryTitle = document.getElementById('victory-title');
 const victoryReason = document.getElementById('victory-reason');
 const victoryStandings = document.getElementById('victory-standings');
 const toastContainer = document.getElementById('toast-container');
-
-// === SAFE STORAGE & DIAGNOSTICS ===
-function safeGet(key, fallback = '') {
-  try {
-    return localStorage.getItem(key) || fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function safeSet(key, val) {
-  try {
-    localStorage.setItem(key, val);
-  } catch {
-    // Ignore storage quota / privacy mode errors
-  }
-}
 
 window.addEventListener('error', (ev) => {
   if (lobbyError && !appState.game) {
@@ -149,10 +162,68 @@ function processEvents(events = []) {
   }
 }
 
+function renderPublicRooms(stats) {
+  if (!stats) return;
+  const p = stats.totalPlayers || 0;
+  lobbyOnlineInfo.textContent = `${p} jugadores conectados · 3 mazos oficiales Machi Koro 2`;
+
+  const joinable = (stats.publicRooms || []).filter((r) => r.canJoin && r.humans > 0);
+  if (joinable.length === 0) {
+    publicRoomsBox.classList.add('hidden');
+    return;
+  }
+
+  publicRoomsBox.classList.remove('hidden');
+  publicRoomsList.innerHTML = '';
+  for (const r of joinable) {
+    const row = document.createElement('div');
+    row.className = 'room-join-row';
+    const statusLabel = r.phase === 'lobby' ? `Esperando (${r.humans}/4)` : `En juego (${r.humans}/4 humanos)`;
+    row.innerHTML = `<span><strong>${r.id}</strong> · ${statusLabel}</span>`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Unirse';
+    btn.addEventListener('click', () => {
+      joinSpecificRoom(r.id);
+    });
+    row.appendChild(btn);
+    publicRoomsList.appendChild(row);
+  }
+}
+
+function joinSpecificRoom(roomCode) {
+  lobbyError.classList.add('hidden');
+  const name = inputName.value.trim() || 'Alcalde';
+  safeSet('mk2_name', name);
+  const sent = client.send({
+    type: 'join',
+    mode: 'private',
+    roomCode: String(roomCode).trim().toUpperCase(),
+    name,
+    color: appState.selectedColor,
+    sessionToken: appState.sessionToken
+  });
+  if (!sent) {
+    lobbyError.textContent = '⏳ Conectando con el servidor... entrarás a la mesa en un instante.';
+    lobbyError.classList.remove('hidden');
+  }
+}
+
 // === WEBSOCKET CLIENT ===
 const client = new GameClient({
   onOpen: () => {
     lobbyOnlineInfo.textContent = 'Servidor conectado · ¡Listo para jugar!';
+    // Auto-rejoin our active table if mobile momentarily suspended the browser!
+    if (appState.roomId && appState.game) {
+      const name = inputName.value.trim() || safeGet('mk2_name', 'Alcalde');
+      client.send({
+        type: 'rejoin',
+        roomCode: appState.roomId,
+        sessionToken: appState.sessionToken,
+        name,
+        color: appState.selectedColor
+      });
+    }
   },
   onClose: () => {
     lobbyOnlineInfo.textContent = 'Reconectando con el servidor...';
@@ -163,8 +234,16 @@ const client = new GameClient({
   onMessage: (msg) => {
     if (msg.type === 'hello') {
       appState.myPlayerId = msg.playerId;
-      const p = msg.stats?.totalPlayers || 0;
-      lobbyOnlineInfo.textContent = `${p} jugadores conectados · 3 mazos oficiales Machi Koro 2`;
+      renderPublicRooms(msg.stats);
+    } else if (msg.type === 'lobby_stats') {
+      renderPublicRooms(msg.stats);
+    } else if (msg.type === 'rejoin_failed') {
+      appState.roomId = null;
+      appState.game = null;
+      lobbyOverlay.classList.remove('hidden');
+      waitingOverlay.classList.add('hidden');
+      hud.classList.add('hidden');
+      showToast('La sala anterior cerró por inactividad. Puedes crear una nueva.', 'error');
     } else if (msg.type === 'error') {
       lobbyError.textContent = msg.error;
       lobbyError.classList.remove('hidden');
@@ -182,6 +261,9 @@ const client = new GameClient({
       cameraCtrl?.focusTable(msg.seatIndex);
       processEvents(msg.events);
       renderAll();
+      if (msg.rejoined) {
+        showToast(`✅ Reconectado a la mesa ${msg.roomId}`);
+      }
     } else if (msg.type === 'state') {
       appState.game = msg.state;
       const me = getMe();
@@ -234,9 +316,10 @@ function renderWaitingRoom() {
   waitingSeats.innerHTML = SEAT_LAYOUTS.map((seat, idx) => {
     const p = g.players[idx];
     if (p) {
+      const statusDot = p.connected === false ? '🟡' : '🟢';
       return `<div class="seat-row" style="border-left-color:${p.color}">
-        <span>${p.name} ${p.id === g.hostPlayerId ? '👑' : ''}</span>
-        <span style="color:#94a3b8;font-size:11.5px;">${seat.label}</span>
+        <span>${statusDot} ${p.name} ${p.id === g.hostPlayerId ? '👑' : ''}</span>
+        <span style="color:#94a3b8;font-size:11.5px;">${p.connected === false ? 'Reconectando...' : seat.label}</span>
       </div>`;
     }
     return `<div class="seat-row" style="border-left-color:#334155;opacity:0.55;">
@@ -584,7 +667,12 @@ function renderLogAndChat() {
 function initUI() {
   const params = new URLSearchParams(window.location.search);
   const invited = params.get('room');
-  if (invited) inputRoomCode.value = invited.toUpperCase();
+  if (invited) {
+    const cleanCode = invited.trim().toUpperCase();
+    inputRoomCode.value = cleanCode;
+    inviteBannerCode.textContent = cleanCode;
+    inviteBanner.classList.remove('hidden');
+  }
 
   inputName.value = safeGet('mk2_name', 'Alcalde');
 
@@ -610,7 +698,8 @@ function initUI() {
       mode,
       roomCode: inputRoomCode.value.trim().toUpperCase(),
       name,
-      color: appState.selectedColor
+      color: appState.selectedColor,
+      sessionToken: appState.sessionToken
     });
     if (!sentImmediately) {
       lobbyOnlineInfo.textContent = '⏳ Conectando con la mesa... entraremos automáticamente.';
@@ -619,6 +708,9 @@ function initUI() {
     }
   };
 
+  document.getElementById('btn-accept-invite').addEventListener('click', () => {
+    joinSpecificRoom(inputRoomCode.value.trim().toUpperCase());
+  });
   document.getElementById('btn-play-solo').addEventListener('click', () => joinWithMode('solo'));
   document.getElementById('btn-join-public').addEventListener('click', () => joinWithMode('public'));
   document.getElementById('btn-create-private').addEventListener('click', () => joinWithMode('create'));
@@ -631,10 +723,22 @@ function initUI() {
     joinWithMode('private');
   });
 
-  // Waiting room buttons
+  // Waiting room & HUD invite sharing (native mobile Share Sheet + clipboard fallback)
   const copyInvite = async () => {
     if (!appState.roomId) return;
     const url = `${window.location.origin}/?room=${encodeURIComponent(appState.roomId)}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `Machi Koro 2 — Mesa ${appState.roomId}`,
+          text: `¡Únete a mi partida de Machi Koro 2 3D! Código: ${appState.roomId}`,
+          url
+        });
+        return;
+      } catch {
+        // Fallback to clipboard if user cancels share sheet
+      }
+    }
     try {
       await navigator.clipboard.writeText(url);
       showToast(`🔗 Enlace copiado (${appState.roomId}) — ¡compártelo con tus amigos!`);

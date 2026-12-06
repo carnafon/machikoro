@@ -1,7 +1,8 @@
 /**
  * Resilient WebSocket client for Machi Koro 2 3D.
- * Automatically queues messages sent while connecting/waking up on Render.com Free Tier
- * and flushes them the instant the socket opens.
+ * - Auto-queues messages sent during cold starts or reconnects
+ * - Sends 15s JSON heartbeat to survive mobile 4G/5G NATs & Render proxies
+ * - Reconnects immediately when a mobile user switches back from WhatsApp/background
  */
 export class GameClient {
   constructor(handlers = {}) {
@@ -9,7 +10,18 @@ export class GameClient {
     this.ws = null;
     this.connected = false;
     this.reconnectTimer = null;
+    this.heartbeatTimer = null;
     this.pendingQueue = [];
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        if (!this.ws || this.ws.readyState === WebSocket.CLOSED || this.ws.readyState === WebSocket.CLOSING) {
+          this.connect();
+        } else if (this.ws.readyState === WebSocket.OPEN) {
+          this.ws.send(JSON.stringify({ type: 'ping' }));
+        }
+      }
+    });
   }
 
   getSocketUrl() {
@@ -37,6 +49,14 @@ export class GameClient {
     ws.addEventListener('open', () => {
       this.connected = true;
       this.handlers.onOpen?.();
+
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = setInterval(() => {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+          this.ws.send(JSON.stringify({ type: 'ping' }));
+        }
+      }, 15000);
+
       while (this.pendingQueue.length > 0 && ws.readyState === WebSocket.OPEN) {
         const payload = this.pendingQueue.shift();
         ws.send(JSON.stringify(payload));
@@ -50,6 +70,7 @@ export class GameClient {
       } catch {
         return;
       }
+      if (msg.type === 'pong') return;
       this.handlers.onMessage?.(msg);
     });
 
@@ -59,9 +80,10 @@ export class GameClient {
 
     ws.addEventListener('close', () => {
       this.connected = false;
+      clearInterval(this.heartbeatTimer);
       this.handlers.onClose?.();
       clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = setTimeout(() => this.connect(), 1800);
+      this.reconnectTimer = setTimeout(() => this.connect(), 1600);
     });
   }
 
@@ -70,9 +92,8 @@ export class GameClient {
       this.ws.send(JSON.stringify(payload));
       return true;
     }
-    // Queue the latest join or action so user clicks are never lost during cold start!
-    if (payload.type === 'join') {
-      this.pendingQueue = this.pendingQueue.filter((p) => p.type !== 'join');
+    if (payload.type === 'join' || payload.type === 'rejoin') {
+      this.pendingQueue = this.pendingQueue.filter((p) => p.type !== 'join' && p.type !== 'rejoin');
     }
     this.pendingQueue.push(payload);
     this.connect();

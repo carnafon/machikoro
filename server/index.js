@@ -52,11 +52,21 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 
 let nextPlayerId = 1;
 
+function broadcastLobbyStats() {
+  const payload = JSON.stringify({ type: 'lobby_stats', stats: roomManager.getStats() });
+  for (const client of wss.clients) {
+    if (client.readyState === 1 && !client.inRoom) {
+      client.send(payload);
+    }
+  }
+}
+
 wss.on('connection', (ws) => {
   const playerId = `mk-${nextPlayerId++}-${Math.random().toString(36).slice(2, 6)}`;
   let currentRoom = null;
 
   ws.isAlive = true;
+  ws.inRoom = false;
   ws.on('pong', () => {
     ws.isAlive = true;
   });
@@ -71,39 +81,55 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    if (msg.type === 'join') {
-      if (currentRoom) {
+    if (msg.type === 'ping') {
+      ws.isAlive = true;
+      ws.send(JSON.stringify({ type: 'pong' }));
+      return;
+    }
+
+    if (msg.type === 'join' || msg.type === 'rejoin') {
+      if (currentRoom && currentRoom.id !== msg.roomCode) {
         roomManager.leaveRoom(currentRoom.id, playerId);
         roomManager.broadcastState(currentRoom);
         currentRoom = null;
+        ws.inRoom = false;
       }
 
       const res = roomManager.joinRoom({
-        mode: msg.mode || 'public',
+        mode: msg.type === 'rejoin' ? 'rejoin' : msg.mode || 'public',
         roomCode: msg.roomCode,
         playerId,
         ws,
         name: msg.name,
-        color: msg.color
+        color: msg.color,
+        sessionToken: msg.sessionToken
       });
 
       if (!res.ok) {
-        ws.send(JSON.stringify({ type: 'error', error: res.error }));
+        if (msg.type === 'rejoin') {
+          ws.send(JSON.stringify({ type: 'rejoin_failed' }));
+        } else {
+          ws.send(JSON.stringify({ type: 'error', error: res.error }));
+        }
         return;
       }
 
       currentRoom = res.room;
+      ws.inRoom = true;
+
       ws.send(
         JSON.stringify({
           type: 'joined',
           playerId,
           roomId: currentRoom.id,
           seatIndex: res.seatIndex,
+          rejoined: res.rejoined,
           state: currentRoom.game.getState(),
           events: currentRoom.game.drainEvents()
         })
       );
       roomManager.broadcastState(currentRoom);
+      broadcastLobbyStats();
       return;
     }
 
@@ -145,6 +171,7 @@ wss.on('connection', (ws) => {
       ws.send(JSON.stringify({ type: 'toast', level: 'error', text: res.error }));
     } else if (res && res.ok) {
       roomManager.broadcastState(currentRoom);
+      if (msg.type === 'start_game') broadcastLobbyStats();
     }
   });
 
@@ -155,11 +182,12 @@ wss.on('connection', (ws) => {
       if (room.clients.size > 0) {
         roomManager.broadcastState(room);
       }
+      broadcastLobbyStats();
     }
   });
 });
 
-// Keep-alive ping for Render / proxies
+// 15s keep-alive ping to survive Render proxies & aggressive 4G/5G mobile NAT timeouts
 const pingTimer = setInterval(() => {
   for (const ws of wss.clients) {
     if (!ws.isAlive) {
@@ -169,11 +197,11 @@ const pingTimer = setInterval(() => {
     ws.isAlive = false;
     ws.ping();
   }
-}, 25000);
+}, 15000);
 
-// Smooth AI bot turn cadence (1.35s per bot action so players can enjoy 3D dice & coins!)
+// Smooth AI bot turn cadence + stale disconnect cleanup
 const aiTimer = setInterval(() => {
-  roomManager.stepAllAI();
+  roomManager.stepAllAIAndCleanup();
 }, 1350);
 
 server.listen(PORT, HOST, () => {

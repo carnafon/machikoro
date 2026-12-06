@@ -36,6 +36,16 @@
           </p>
 
           <div class="lobby-form">
+            <!-- Prominent Invite Card when opening ?room=CODE -->
+            <div id="invite-banner" class="invite-banner hidden">
+              <div class="invite-banner-text">
+                🎉 Te han invitado a la mesa <strong id="invite-banner-code">MK2-XXXX</strong>
+              </div>
+              <button id="btn-accept-invite" class="btn-accent" style="width:100%;padding:12px;font-size:15px;">
+                ✅ Unirme ahora a esta partida
+              </button>
+            </div>
+
             <div class="form-row">
               <label for="input-name">Tu nombre de alcalde</label>
               <input id="input-name" type="text" maxlength="18" placeholder="Ej. Alex" />
@@ -43,6 +53,12 @@
             <div class="form-row">
               <label>Color de tablero</label>
               <div id="color-picker" class="color-picker"></div>
+            </div>
+
+            <!-- Live Active Public Tables -->
+            <div id="public-rooms-box" class="public-rooms-box hidden">
+              <div class="form-row"><label>🟢 Mesas abiertas ahora (toca para unirte)</label></div>
+              <div id="public-rooms-list" class="public-rooms-list"></div>
             </div>
 
             <div class="lobby-actions">

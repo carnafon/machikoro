@@ -70,20 +70,42 @@ export class MachiKoroGame {
 
   // === LOBBY MANAGEMENT ===
 
-  addHumanPlayer(playerId, name, color) {
+  addHumanPlayer(playerId, name, color, sessionToken = null) {
+    // 1. Check if this player is reconnecting with their sessionToken!
+    if (sessionToken) {
+      const existing = this.players.find((p) => p.sessionToken === sessionToken);
+      if (existing) {
+        const oldId = existing.id;
+        existing.id = playerId;
+        existing.isAI = false;
+        existing.connected = true;
+        existing.disconnectedAt = null;
+        if (name) existing.name = name.trim().slice(0, 18);
+        if (color) existing.color = color;
+        if (this.hostPlayerId === oldId || !this.hostPlayerId) {
+          this.hostPlayerId = playerId;
+        }
+        this.lastActivity = Date.now();
+        return { ok: true, seatIndex: existing.seatIndex, rejoined: true };
+      }
+    }
+
     if (this.phase !== 'lobby') {
-      // Allow rejoining or taking over an AI seat mid-game!
+      // Allow joining an ongoing game by taking over an AI seat!
       const aiSeat = this.players.find((p) => p.isAI);
       if (!aiSeat) {
-        return { ok: false, error: 'La partida ya está en curso y todos los asientos tienen jugadores humanos.' };
+        return { ok: false, error: 'La partida ya está en curso y los 4 asientos tienen jugadores humanos.' };
       }
       aiSeat.id = playerId;
+      aiSeat.sessionToken = sessionToken || playerId;
       aiSeat.isAI = false;
+      aiSeat.connected = true;
+      aiSeat.disconnectedAt = null;
       aiSeat.name = (name || 'Jugador').trim().slice(0, 18);
       if (color) aiSeat.color = color;
-      this.pushLog(`🎮 ${aiSeat.name} tomó el control de ${SEAT_LAYOUTS[aiSeat.seatIndex].label}.`, aiSeat.color);
+      this.pushLog(`🎮 ${aiSeat.name} se unió a la partida en ${SEAT_LAYOUTS[aiSeat.seatIndex].label}.`, aiSeat.color);
       this.lastActivity = Date.now();
-      return { ok: true, seatIndex: aiSeat.seatIndex };
+      return { ok: true, seatIndex: aiSeat.seatIndex, rejoined: false };
     }
 
     if (this.players.length >= 4) {
@@ -94,10 +116,13 @@ export class MachiKoroGame {
     const cleanName = (name || `Jugador ${seatIndex + 1}`).trim().slice(0, 18);
     const player = {
       id: playerId,
+      sessionToken: sessionToken || playerId,
       seatIndex,
       name: cleanName,
       color: color || SEAT_LAYOUTS[seatIndex].defaultColor,
       isAI: false,
+      connected: true,
+      disconnectedAt: null,
       coins: INITIAL_COINS,
       establishments: {}, // cardId -> count
       landmarks: []       // landmarkId[]
@@ -106,33 +131,59 @@ export class MachiKoroGame {
     if (!this.hostPlayerId) this.hostPlayerId = playerId;
     this.lastActivity = Date.now();
     this.pushLog(`🪑 ${cleanName} se sentó en la mesa (${SEAT_LAYOUTS[seatIndex].label}).`, player.color);
-    return { ok: true, seatIndex };
+    return { ok: true, seatIndex, rejoined: false };
   }
 
-  removeHumanPlayer(playerId) {
-    const idx = this.players.findIndex((p) => p.id === playerId);
-    if (idx === -1) return;
+  markPlayerDisconnected(playerId) {
+    const player = this.players.find((p) => p.id === playerId);
+    if (!player) return;
+    player.connected = false;
+    player.disconnectedAt = Date.now();
 
-    const player = this.players[idx];
-    if (this.phase === 'lobby') {
-      this.players.splice(idx, 1);
-      // Re-index seats cleanly
-      this.players.forEach((p, i) => {
-        p.seatIndex = i;
-      });
-      if (this.hostPlayerId === playerId) {
-        this.hostPlayerId = this.players.find((p) => !p.isAI)?.id || null;
+    // If game is in progress, let AI play temporarily if they stay disconnected > 15s
+    // In lobby, keep their seat reserved for 90s so they can switch to WhatsApp to share the link!
+    if (this.phase === 'lobby' && this.hostPlayerId === playerId) {
+      const otherConnected = this.players.find((p) => !p.isAI && p.connected && p.id !== playerId);
+      if (otherConnected) {
+        this.hostPlayerId = otherConnected.id;
       }
-    } else {
-      // Convert disconnected player to AI so the board game never stalls!
-      player.isAI = true;
-      player.id = `ai-${player.seatIndex}-${Date.now()}`;
-      player.name = `${player.name.replace(/ \(IA\)$/, '')} (IA)`;
-      this.pushLog(`🤖 ${player.name} continúa jugando automáticamente.`, player.color);
     }
   }
 
+  cleanupStaleDisconnected() {
+    const now = Date.now();
+    let changed = false;
+
+    if (this.phase === 'lobby') {
+      const before = this.players.length;
+      this.players = this.players.filter((p) => p.connected || !p.disconnectedAt || now - p.disconnectedAt < 120000);
+      if (this.players.length !== before) {
+        this.players.forEach((p, i) => {
+          p.seatIndex = i;
+        });
+        if (!this.players.some((p) => p.id === this.hostPlayerId)) {
+          this.hostPlayerId = this.players[0]?.id || null;
+        }
+        changed = true;
+      }
+    } else if (this.phase !== 'finished') {
+      // During active gameplay, if a disconnected human hasn't returned in 25s, let AI take their turns
+      for (const p of this.players) {
+        if (!p.isAI && !p.connected && p.disconnectedAt && now - p.disconnectedAt > 25000) {
+          p.isAI = true;
+          this.pushLog(`🤖 IA cubre temporalmente a ${p.name} hasta que vuelva.`, p.color);
+          changed = true;
+        }
+      }
+    }
+    return changed;
+  }
+
   getHumanCount() {
+    return this.players.filter((p) => !p.isAI && p.connected).length;
+  }
+
+  getReservedHumanCount() {
     return this.players.filter((p) => !p.isAI).length;
   }
 
@@ -163,10 +214,13 @@ export class MachiKoroGame {
     humans.forEach((h, i) => {
       this.players.push({
         id: h.id,
+        sessionToken: h.sessionToken || h.id,
         seatIndex: i,
         name: h.name,
         color: h.color,
         isAI: false,
+        connected: h.connected !== false,
+        disconnectedAt: h.disconnectedAt || null,
         coins: INITIAL_COINS,
         establishments: {},
         landmarks: []
@@ -178,10 +232,13 @@ export class MachiKoroGame {
       const seatIndex = this.players.length;
       this.players.push({
         id: `ai-${seatIndex}-${Math.random().toString(36).slice(2, 6)}`,
+        sessionToken: null,
         seatIndex,
         name: AI_NAMES[aiIdx++ % AI_NAMES.length],
         color: SEAT_LAYOUTS[seatIndex].defaultColor,
         isAI: true,
+        connected: true,
+        disconnectedAt: null,
         coins: INITIAL_COINS,
         establishments: {},
         landmarks: []
@@ -965,6 +1022,7 @@ export class MachiKoroGame {
         name: p.name,
         color: p.color,
         isAI: p.isAI,
+        connected: p.connected !== false,
         coins: p.coins,
         establishments: p.establishments,
         landmarks: p.landmarks
