@@ -1,5 +1,7 @@
 /**
- * Real-time WebSocket client connecting to the authoritative MetroMall Tycoon 3D server.
+ * Resilient WebSocket client for Machi Koro 2 3D.
+ * Automatically queues messages sent while connecting/waking up on Render.com Free Tier
+ * and flushes them the instant the socket opens.
  */
 export class GameClient {
   constructor(handlers = {}) {
@@ -7,9 +9,13 @@ export class GameClient {
     this.ws = null;
     this.connected = false;
     this.reconnectTimer = null;
+    this.pendingQueue = [];
   }
 
   getSocketUrl() {
+    if (window.location.protocol === 'file:') {
+      return 'ws://127.0.0.1:3000/ws';
+    }
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${proto}//${window.location.host}/ws`;
   }
@@ -19,12 +25,22 @@ export class GameClient {
       return;
     }
 
-    const ws = new WebSocket(this.getSocketUrl());
+    let ws;
+    try {
+      ws = new WebSocket(this.getSocketUrl());
+    } catch (err) {
+      this.handlers.onError?.(err);
+      return;
+    }
     this.ws = ws;
 
     ws.addEventListener('open', () => {
       this.connected = true;
       this.handlers.onOpen?.();
+      while (this.pendingQueue.length > 0 && ws.readyState === WebSocket.OPEN) {
+        const payload = this.pendingQueue.shift();
+        ws.send(JSON.stringify(payload));
+      }
     });
 
     ws.addEventListener('message', (event) => {
@@ -37,17 +53,29 @@ export class GameClient {
       this.handlers.onMessage?.(msg);
     });
 
+    ws.addEventListener('error', (err) => {
+      this.handlers.onError?.(err);
+    });
+
     ws.addEventListener('close', () => {
       this.connected = false;
       this.handlers.onClose?.();
       clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = setTimeout(() => this.connect(), 2500);
+      this.reconnectTimer = setTimeout(() => this.connect(), 1800);
     });
   }
 
   send(payload) {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
-    this.ws.send(JSON.stringify(payload));
-    return true;
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(payload));
+      return true;
+    }
+    // Queue the latest join or action so user clicks are never lost during cold start!
+    if (payload.type === 'join') {
+      this.pendingQueue = this.pendingQueue.filter((p) => p.type !== 'join');
+    }
+    this.pendingQueue.push(payload);
+    this.connect();
+    return false;
   }
 }

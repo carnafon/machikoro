@@ -72,9 +72,14 @@ export function createTabletopEnvironmentMap(renderer) {
   box2.lookAt(0, 0, 0);
   envScene.add(box2);
 
-  const rt = pmrem.fromScene(envScene, 0.03);
-  pmrem.dispose();
-  return rt.texture;
+  try {
+    const rt = pmrem.fromScene(envScene, 0.03);
+    pmrem.dispose();
+    return rt.texture;
+  } catch {
+    pmrem.dispose();
+    return null;
+  }
 }
 
 /**
@@ -367,9 +372,23 @@ export function createNameplateTexture(name, coins, landmarkCount, accentHex, is
  */
 export function createStackBadgeTexture(rollLabel, count, colorHex) {
   const { canvas, ctx } = makeCanvas(160, 72);
+  const x = 4;
+  const y = 4;
+  const w = 152;
+  const h = 64;
+  const r = 18;
   ctx.fillStyle = 'rgba(11, 17, 32, 0.92)';
   ctx.beginPath();
-  ctx.roundRect(4, 4, 152, 64, 18);
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
   ctx.fill();
 
   ctx.strokeStyle = colorHex;

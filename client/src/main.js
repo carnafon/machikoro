@@ -65,9 +65,39 @@ const victoryReason = document.getElementById('victory-reason');
 const victoryStandings = document.getElementById('victory-standings');
 const toastContainer = document.getElementById('toast-container');
 
-// === 3D TABLETOP & CAMERA ===
-const tabletop = new TabletopScene(canvas);
-const cameraCtrl = new CameraController(tabletop.camera, canvas);
+// === SAFE STORAGE & DIAGNOSTICS ===
+function safeGet(key, fallback = '') {
+  try {
+    return localStorage.getItem(key) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeSet(key, val) {
+  try {
+    localStorage.setItem(key, val);
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+window.addEventListener('error', (ev) => {
+  if (lobbyError && !appState.game) {
+    lobbyError.textContent = `Aviso gráfico: ${ev.message || 'error inesperado'}`;
+    lobbyError.classList.remove('hidden');
+  }
+});
+
+// === 3D TABLETOP & CAMERA (Safe init so UI never blocks) ===
+let tabletop = null;
+let cameraCtrl = null;
+try {
+  tabletop = new TabletopScene(canvas);
+  cameraCtrl = new CameraController(tabletop.camera, canvas);
+} catch (err) {
+  console.error('WebGL initialization warning:', err);
+}
 
 function showToast(text, level = 'info') {
   const el = document.createElement('div');
@@ -89,6 +119,7 @@ function isMyTurn() {
 }
 
 function spawnCoinPopup(seatIndex, text, isLoss = false) {
+  if (!tabletop) return;
   const pos = seatIndex < 0 ? { x: 0, z: 0 } : seatLocalToWorld(seatIndex, 0, -1.5);
   const pt = tabletop.projectToScreen(pos.x, 3.6, pos.z);
   if (!pt) return;
@@ -105,9 +136,9 @@ function spawnCoinPopup(seatIndex, text, isLoss = false) {
 function processEvents(events = []) {
   for (const ev of events) {
     if (ev.type === 'dice_roll') {
-      tabletop.triggerDiceRoll(ev.dice);
+      tabletop?.triggerDiceRoll(ev.dice);
     } else if (ev.type === 'coin_transfer') {
-      tabletop.spawnCoinTransfer(ev.fromSeat, ev.toSeat, ev.amount);
+      tabletop?.spawnCoinTransfer(ev.fromSeat, ev.toSeat, ev.amount);
       if (ev.toSeat >= 0) {
         spawnCoinPopup(ev.toSeat, `+${ev.amount}🪙`, false);
       }
@@ -121,10 +152,13 @@ function processEvents(events = []) {
 // === WEBSOCKET CLIENT ===
 const client = new GameClient({
   onOpen: () => {
-    lobbyOnlineInfo.textContent = 'Servidor listo · Juega en 1 toque';
+    lobbyOnlineInfo.textContent = 'Servidor conectado · ¡Listo para jugar!';
   },
   onClose: () => {
     lobbyOnlineInfo.textContent = 'Reconectando con el servidor...';
+  },
+  onError: () => {
+    lobbyOnlineInfo.textContent = 'Despertando servidor en la nube...';
   },
   onMessage: (msg) => {
     if (msg.type === 'hello') {
@@ -143,15 +177,16 @@ const client = new GameClient({
       appState.game = msg.state;
 
       lobbyOverlay.classList.add('hidden');
-      tabletop.syncState(msg.state);
-      cameraCtrl.focusTable(msg.seatIndex);
+      lobbyError.classList.add('hidden');
+      tabletop?.syncState(msg.state);
+      cameraCtrl?.focusTable(msg.seatIndex);
       processEvents(msg.events);
       renderAll();
     } else if (msg.type === 'state') {
       appState.game = msg.state;
       const me = getMe();
       if (me) appState.mySeatIndex = me.seatIndex;
-      tabletop.syncState(msg.state);
+      tabletop?.syncState(msg.state);
       processEvents(msg.events);
       renderAll();
     } else if (msg.type === 'chat' && appState.game) {
@@ -551,7 +586,7 @@ function initUI() {
   const invited = params.get('room');
   if (invited) inputRoomCode.value = invited.toUpperCase();
 
-  inputName.value = localStorage.getItem('mk2_name') || 'Alcalde';
+  inputName.value = safeGet('mk2_name', 'Alcalde');
 
   PLAYER_COLORS.forEach((hex, idx) => {
     const sw = document.createElement('button');
@@ -569,16 +604,17 @@ function initUI() {
   const joinWithMode = (mode) => {
     lobbyError.classList.add('hidden');
     const name = inputName.value.trim() || 'Alcalde';
-    localStorage.setItem('mk2_name', name);
-    const ok = client.send({
+    safeSet('mk2_name', name);
+    const sentImmediately = client.send({
       type: 'join',
       mode,
       roomCode: inputRoomCode.value.trim().toUpperCase(),
       name,
       color: appState.selectedColor
     });
-    if (!ok) {
-      lobbyError.textContent = 'Conectando con el servidor... vuelve a pulsar en un segundo.';
+    if (!sentImmediately) {
+      lobbyOnlineInfo.textContent = '⏳ Conectando con la mesa... entraremos automáticamente.';
+      lobbyError.textContent = '⏳ Conectando con el servidor... entrarás a la partida en cuanto responda.';
       lobbyError.classList.remove('hidden');
     }
   };
@@ -635,13 +671,14 @@ function initUI() {
   });
 
   // Camera buttons
-  document.getElementById('btn-cam-table').addEventListener('click', () => cameraCtrl.focusTable(Math.max(0, appState.mySeatIndex)));
-  document.getElementById('btn-cam-my-town').addEventListener('click', () => cameraCtrl.focusSeat(Math.max(0, appState.mySeatIndex)));
-  document.getElementById('btn-cam-dice').addEventListener('click', () => cameraCtrl.focusDice());
-  document.getElementById('btn-cam-rotate').addEventListener('click', () => cameraCtrl.rotateStep(45));
+  document.getElementById('btn-cam-table').addEventListener('click', () => cameraCtrl?.focusTable(Math.max(0, appState.mySeatIndex)));
+  document.getElementById('btn-cam-my-town').addEventListener('click', () => cameraCtrl?.focusSeat(Math.max(0, appState.mySeatIndex)));
+  document.getElementById('btn-cam-dice').addEventListener('click', () => cameraCtrl?.focusDice());
+  document.getElementById('btn-cam-rotate').addEventListener('click', () => cameraCtrl?.rotateStep(45));
 
   // Quality toggle
   document.getElementById('btn-toggle-quality').addEventListener('click', () => {
+    if (!tabletop) return;
     const next = tabletop.qualityMode === 'high' ? 'perf' : 'high';
     tabletop.setQuality(next);
     showToast(next === 'high' ? '✨ Calidad Ultra 3D activada' : '⚡ Modo Rendimiento Móvil activado');
@@ -706,8 +743,8 @@ function loop(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
   const idleOrbit = !appState.game || appState.game.phase === 'lobby';
-  cameraCtrl.update(dt, idleOrbit);
-  tabletop.render(dt);
+  cameraCtrl?.update(dt, idleOrbit);
+  tabletop?.render(dt);
 }
 
 initUI();
