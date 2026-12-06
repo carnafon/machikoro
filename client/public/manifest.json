@@ -1,10 +1,10 @@
 {
-  "name": "MetroMall Tycoon 3D",
-  "short_name": "MetroMall 3D",
-  "description": "Juego multijugador 3D ultrarealista de construcción y competencia de centros comerciales.",
+  "name": "Machi Koro 2 — Tablero 3D",
+  "short_name": "Machi Koro 2",
+  "description": "Juego de tablero 3D multijugador de Machi Koro 2 en navegador para ratón y móvil.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#090d16",
-  "theme_color": "#090d16"
+  "background_color": "#0c1220",
+  "theme_color": "#0c1220"
 }

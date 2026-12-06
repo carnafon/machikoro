@@ -1,8 +1,8 @@
-import { CitySimulation } from './Simulation.js';
+import { MachiKoroGame } from './MachiKoroGame.js';
 
 function generateRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = 'MALL-';
+  let out = 'MK2-';
   for (let i = 0; i < 4; i++) {
     out += chars[Math.floor(Math.random() * chars.length)];
   }
@@ -11,20 +11,20 @@ function generateRoomCode() {
 
 export class RoomManager {
   constructor() {
-    this.rooms = new Map(); // roomId -> { sim, clients: Map<playerId, ws> }
+    this.rooms = new Map(); // roomId -> { game, clients: Map<playerId, ws> }
     this.ensurePublicRoom();
   }
 
   ensurePublicRoom() {
-    for (const [id, room] of this.rooms.entries()) {
-      if (room.sim.isPublic && room.sim.getHumanCount() < 4) {
+    for (const room of this.rooms.values()) {
+      if (room.game.isPublic && room.game.phase === 'lobby' && room.game.players.length < 4) {
         return room;
       }
     }
-    const id = `PUBLIC-${this.rooms.size + 1}`;
+    const id = `MESA-${this.rooms.size + 1}`;
     const room = {
       id,
-      sim: new CitySimulation(id, true),
+      game: new MachiKoroGame(id, true),
       clients: new Map()
     };
     this.rooms.set(id, room);
@@ -38,92 +38,87 @@ export class RoomManager {
     }
     const room = {
       id: code,
-      sim: new CitySimulation(code, false),
+      game: new MachiKoroGame(code, false),
       clients: new Map()
     };
     this.rooms.set(code, room);
     return room;
   }
 
-  joinRoom({ mode, roomCode, playerId, ws, ownerName, mallName, color }) {
+  joinRoom({ mode, roomCode, playerId, ws, name, color }) {
     let room = null;
-    if (mode === 'create') {
+    if (mode === 'create' || mode === 'solo') {
       room = this.createPrivateRoom();
     } else if (mode === 'private' && roomCode) {
       const normalized = String(roomCode).trim().toUpperCase();
       room = this.rooms.get(normalized);
       if (!room) {
-        return { ok: false, error: `No existe ninguna sala con el código "${normalized}".` };
+        return { ok: false, error: `No existe ninguna mesa con el código "${normalized}".` };
       }
     } else {
       room = this.ensurePublicRoom();
     }
 
-    const slotIndex = room.sim.assignHumanPlayer(playerId, ownerName, mallName, color);
-    if (slotIndex === null) {
-      return { ok: false, error: 'Esta ciudad ya tiene los 4 centros comerciales ocupados por jugadores.' };
-    }
+    const res = room.game.addHumanPlayer(playerId, name, color);
+    if (!res.ok) return res;
 
     room.clients.set(playerId, ws);
-    return { ok: true, room, slotIndex };
+
+    // Quick Solo vs 3 AI Bots starts immediately!
+    if (mode === 'solo') {
+      room.game.startGame(playerId, true, 4);
+    }
+
+    return { ok: true, room, seatIndex: res.seatIndex };
   }
 
   leaveRoom(roomId, playerId) {
     const room = this.rooms.get(roomId);
     if (!room) return;
     room.clients.delete(playerId);
-    room.sim.releaseHumanPlayer(playerId);
+    room.game.removeHumanPlayer(playerId);
 
-    // Clean up empty private rooms after everyone leaves
-    if (!room.sim.isPublic && room.clients.size === 0) {
+    if (room.clients.size === 0 && !room.game.isPublic) {
       this.rooms.delete(roomId);
+    } else if (room.clients.size === 0 && room.game.isPublic && room.game.phase !== 'lobby') {
+      // Reset abandoned public room cleanly
+      room.game = new MachiKoroGame(room.id, true);
     }
   }
 
-  stepAll(dtSec) {
-    const now = Date.now();
-    for (const [id, room] of this.rooms.entries()) {
-      // Only actively tick rooms with connected players (saves CPU on free cloud tier!)
-      if (room.clients.size === 0) {
-        if (!room.sim.isPublic && now - room.sim.lastHumanActivity > 120000) {
-          this.rooms.delete(id);
-        }
-        continue;
-      }
-
-      room.sim.step(dtSec);
-      const delta = room.sim.getTickDelta();
-      const payload = JSON.stringify({ type: 'state', data: delta });
-      for (const ws of room.clients.values()) {
-        if (ws.readyState === 1) {
-          ws.send(payload);
-        }
-      }
+  broadcastState(room) {
+    const events = room.game.drainEvents();
+    const payload = JSON.stringify({
+      type: 'state',
+      state: room.game.getState(),
+      events
+    });
+    for (const ws of room.clients.values()) {
+      if (ws.readyState === 1) ws.send(payload);
     }
   }
 
   broadcast(room, message) {
     const payload = JSON.stringify(message);
     for (const ws of room.clients.values()) {
-      if (ws.readyState === 1) {
-        ws.send(payload);
+      if (ws.readyState === 1) ws.send(payload);
+    }
+  }
+
+  stepAllAI() {
+    for (const room of this.rooms.values()) {
+      if (room.clients.size === 0) continue;
+      if (room.game.stepAI()) {
+        this.broadcastState(room);
       }
     }
   }
 
   getStats() {
     let totalPlayers = 0;
-    const rooms = [];
     for (const room of this.rooms.values()) {
-      const humans = room.clients.size;
-      totalPlayers += humans;
-      rooms.push({
-        id: room.id,
-        isPublic: room.sim.isPublic,
-        players: humans,
-        maxPlayers: 4
-      });
+      totalPlayers += room.clients.size;
     }
-    return { totalPlayers, activeRooms: this.rooms.size, rooms };
+    return { totalPlayers, activeRooms: this.rooms.size };
   }
 }

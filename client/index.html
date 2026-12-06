@@ -6,10 +6,10 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#090d16" />
+    <meta name="theme-color" content="#0c1220" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>MetroMall Tycoon 3D — Simulador Multijugador de Centros Comerciales</title>
+    <title>Machi Koro 2 — Tablero 3D Multijugador</title>
     <link rel="manifest" href="/manifest.json" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -20,47 +20,47 @@
   </head>
   <body>
     <div id="app">
-      <!-- 3D WebGL Viewport -->
+      <!-- 3D Tabletop WebGL Viewport -->
       <canvas id="game-canvas"></canvas>
 
-      <!-- Floating 3D-to-2D Popups & RCT Thought Bubbles Layer -->
+      <!-- Floating 3D-to-2D Coin Transfer Popups -->
       <div id="world-overlay" aria-hidden="true"></div>
 
-      <!-- LOBBY / ENTRY OVERLAY -->
-      <div id="lobby-overlay" class="lobby-overlay">
+      <!-- ENTRY LOBBY OVERLAY -->
+      <div id="lobby-overlay" class="overlay-screen">
         <div class="lobby-card">
-          <div class="lobby-badge">3D MULTIJUGADOR · TIEMPO REAL</div>
-          <h1 class="lobby-title">MetroMall <span>Tycoon 3D</span></h1>
+          <div class="lobby-badge">JUEGO DE TABLERO 3D · MULTIJUGADOR</div>
+          <h1 class="lobby-title">Machi Koro <span>2 · 3D</span></h1>
           <p class="lobby-subtitle">
-            Diseña un centro comercial ultrarealista, compite en precios y servicios, y conquista a los clientes de toda la ciudad.
+            Tira 1 o 2 dados, construye tu ciudad costera desde los 3 mazos oficiales del mercado y sé el primero en alzar 3 Monumentos (o la Plataforma Espacial).
           </p>
 
           <div class="lobby-form">
             <div class="form-row">
-              <label for="input-owner">Tu nombre</label>
-              <input id="input-owner" type="text" maxlength="18" placeholder="Ej. Alex" value="" />
+              <label for="input-name">Tu nombre de alcalde</label>
+              <input id="input-name" type="text" maxlength="18" placeholder="Ej. Alex" />
             </div>
             <div class="form-row">
-              <label for="input-mall">Nombre de tu Centro Comercial</label>
-              <input id="input-mall" type="text" maxlength="24" placeholder="Ej. Galería Horizonte" value="" />
-            </div>
-            <div class="form-row">
-              <label>Color corporativo</label>
+              <label>Color de tablero</label>
               <div id="color-picker" class="color-picker"></div>
             </div>
 
             <div class="lobby-actions">
-              <button id="btn-join-public" class="btn-primary">
-                <span>🏙️ Entrar en Ciudad Pública</span>
+              <button id="btn-play-solo" class="btn-primary">
+                <span>🎲 Partida Rápida (Tú vs 3 Bots IA)</span>
                 <small id="lobby-online-info">Conectando con el servidor...</small>
               </button>
 
-              <div class="lobby-divider"><span>o juega con amigos</span></div>
+              <button id="btn-join-public" class="btn-secondary">
+                🌐 Sentarse en Mesa Pública Multijugador
+              </button>
+
+              <div class="lobby-divider"><span>o juega con amigos en sala privada</span></div>
 
               <div class="private-row">
-                <button id="btn-create-private" class="btn-secondary">🔑 Crear Sala Privada</button>
+                <button id="btn-create-private" class="btn-secondary">🔑 Crear Mesa Privada</button>
                 <div class="join-code-box">
-                  <input id="input-room-code" type="text" maxlength="12" placeholder="MALL-XXXX" />
+                  <input id="input-room-code" type="text" maxlength="12" placeholder="MK2-XXXX" />
                   <button id="btn-join-private" class="btn-accent">Unirse</button>
                 </div>
               </div>
@@ -69,107 +69,124 @@
           </div>
 
           <div class="lobby-tips">
-            <span>🖱️ Ratón: Arrastra izq/der mover · Shift/rueda rotar y zoom</span>
-            <span>📱 Táctil: 1 dedo mover · 2 dedos pellizco zoom y girar</span>
+            <span>🖱️ Ratón: Arrastra para mover · Clic der. / rueda orbitar y zoom</span>
+            <span>📱 Táctil: 1 dedo mover · 2 dedos pellizco zoom y rotar</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- WAITING ROOM OVERLAY (Phase === 'lobby') -->
+      <div id="waiting-overlay" class="overlay-screen hidden">
+        <div class="lobby-card">
+          <div class="lobby-badge">MESA DE ESPERA · <span id="wait-room-id">MESA-1</span></div>
+          <h2 class="lobby-title" style="font-size:24px;">Esperando <span>Jugadores</span></h2>
+          <p class="lobby-subtitle">Comparte el enlace con hasta 3 amigos o completa los asientos libres con Bots IA inteligentes.</p>
+
+          <div id="waiting-seats" class="waiting-seats"></div>
+
+          <div class="lobby-actions" style="margin-top:14px;">
+            <button id="btn-copy-invite" class="btn-secondary">🔗 Copiar enlace de invitación</button>
+            <button id="btn-start-bots" class="btn-primary hidden">
+              <span>🎲 Iniciar Partida (completar con Bots IA)</span>
+              <small>Partida completa de 4 jugadores</small>
+            </button>
+            <button id="btn-start-humans" class="btn-accent hidden" style="padding:11px;">
+              👥 Iniciar solo con jugadores sentados
+            </button>
+            <div id="wait-host-note" class="lobby-subtitle" style="text-align:center;margin:4px 0 0;">
+              Esperando a que el anfitrión inicie la partida...
+            </div>
           </div>
         </div>
       </div>
 
       <!-- IN-GAME HUD -->
       <div id="hud" class="hud hidden">
-        <!-- Top Stats Bar -->
+        <!-- Top Players Ribbon + Utility Buttons -->
         <header class="hud-top">
-          <div class="hud-pill cash-pill">
-            <div class="pill-main">
-              <span class="pill-label">Capital</span>
-              <strong id="hud-cash">$16,500</strong>
-            </div>
-            <span id="hud-income" class="income-badge positive">+$0/m</span>
-          </div>
-
-          <div class="hud-pill share-pill">
-            <div class="share-header">
-              <span class="pill-label">Cuota de Ciudad</span>
-              <strong id="hud-share">25%</strong>
-            </div>
-            <div id="market-share-bar" class="market-share-bar"></div>
-          </div>
-
-          <div class="hud-pill meta-pill">
-            <div class="meta-item" title="Valoración del centro">
-              <span>⭐</span><strong id="hud-rating">3.5</strong>
-            </div>
-            <div class="meta-item" title="Clientes en tu centro">
-              <span>🛍️</span><strong id="hud-shoppers">0</strong>
-            </div>
-            <div class="meta-item" title="Reloj de la ciudad">
-              <span id="hud-day-icon">☀️</span><strong id="hud-clock">10:30</strong>
-            </div>
-          </div>
-
+          <div id="players-bar" class="players-bar"></div>
           <div class="hud-top-actions">
-            <button id="btn-room-badge" class="icon-pill" title="Copiar invitación de sala">
-              <span>🔗</span><span id="hud-room-id">PUBLIC</span>
+            <button id="btn-room-badge" class="icon-pill" title="Copiar enlace de la mesa">
+              <span>🔗</span><span id="hud-room-id">MK2</span>
             </button>
-            <button id="btn-toggle-chat" class="icon-btn" title="Noticias y Chat">💬</button>
-            <button id="btn-toggle-quality" class="icon-btn" title="Calidad gráfica">⚙️</button>
+            <button id="btn-toggle-log" class="icon-btn" title="Historial y Chat">💬</button>
+            <button id="btn-toggle-quality" class="icon-btn" title="Calidad 3D">⚙️</button>
           </div>
         </header>
 
-        <!-- Active Marketing Banner -->
-        <div id="campaign-banner" class="campaign-banner hidden"></div>
+        <!-- Turn Status & Last Roll Pill -->
+        <div id="turn-banner" class="turn-banner"></div>
 
-        <!-- Floating Camera Controls (Super ergonomic on touch & desktop) -->
+        <!-- Global Active Landmarks Strip -->
+        <div id="global-landmarks-strip" class="global-landmarks-strip hidden"></div>
+
+        <!-- Quick Ergonomic Camera Buttons -->
         <div class="camera-controls">
-          <button id="btn-cam-my-mall" class="cam-btn" title="Centrar en mi centro">🏠</button>
-          <button id="btn-cam-city" class="cam-btn" title="Ver toda la ciudad">🗺️</button>
-          <button id="btn-cam-rotate" class="cam-btn" title="Rotar cámara 45°">🔄</button>
-          <button id="btn-cam-zoom-in" class="cam-btn" title="Acercar">＋</button>
-          <button id="btn-cam-zoom-out" class="cam-btn" title="Alejar">－</button>
+          <button id="btn-cam-table" class="cam-btn" title="Ver tablero completo">🗺️</button>
+          <button id="btn-cam-my-town" class="cam-btn" title="Mi ciudad">🏘️</button>
+          <button id="btn-cam-dice" class="cam-btn" title="Ver dados">🎲</button>
+          <button id="btn-cam-rotate" class="cam-btn" title="Rotar 45°">🔄</button>
         </div>
 
-        <!-- Contextual Inspector Panel (Own Tile OR Rival Mall) -->
-        <aside id="inspector-panel" class="inspector-panel hidden"></aside>
+        <!-- Floating Tactile Action Bar (Roll 1/2 Dice, Reroll, Pass) -->
+        <div id="action-bar" class="action-bar hidden"></div>
 
-        <!-- News & Multiplayer Chat Drawer -->
-        <aside id="chat-drawer" class="chat-drawer hidden">
+        <!-- History & Chat Drawer -->
+        <aside id="log-drawer" class="chat-drawer hidden">
           <div class="drawer-header">
-            <strong>📰 Noticias & Chat de Ciudad</strong>
-            <button id="btn-close-chat" class="close-btn">✕</button>
+            <strong>📜 Registro & Chat</strong>
+            <button id="btn-close-log" class="close-btn">✕</button>
           </div>
           <div class="drawer-tabs">
-            <button id="tab-news" class="drawer-tab active">Noticias</button>
+            <button id="tab-log" class="drawer-tab active">Jugadas</button>
             <button id="tab-chat" class="drawer-tab">Chat</button>
           </div>
-          <div id="news-list" class="drawer-list"></div>
+          <div id="log-list" class="drawer-list"></div>
           <div id="chat-list" class="drawer-list hidden"></div>
           <form id="chat-form" class="chat-form hidden">
-            <input id="chat-input" type="text" maxlength="140" placeholder="Escribe a los rivales..." />
+            <input id="chat-input" type="text" maxlength="140" placeholder="Escribe en la mesa..." />
             <button type="submit">Enviar</button>
           </form>
         </aside>
 
-        <!-- Active Placement Tool Bar -->
-        <div id="tool-banner" class="tool-banner hidden">
-          <span id="tool-banner-text">Toca una casilla libre en tu parcela para construir</span>
-          <div class="tool-banner-btns">
-            <button id="btn-rotate-build" class="mini-btn">↻ Girar</button>
-            <button id="btn-cancel-tool" class="mini-btn danger">✕ Cancelar</button>
+        <!-- Bottom 3-Row Official Machi Koro 2 Market Drawer -->
+        <footer id="market-dock" class="hud-bottom">
+          <div class="dock-header-row">
+            <div class="dock-tabs">
+              <button class="dock-tab active" data-row="low">🎲 Mazo 1–6 <span id="badge-low" class="tab-count"></span></button>
+              <button class="dock-tab" data-row="high">🎲🎲 Mazo 7–12 <span id="badge-high" class="tab-count"></span></button>
+              <button class="dock-tab gold-tab" data-row="landmarks">🏛️ Monumentos <span id="badge-lm" class="tab-count"></span></button>
+              <button class="dock-tab" data-row="my_town">🏘️ Mi Ciudad</button>
+            </div>
+            <button id="btn-collapse-dock" class="collapse-btn" title="Mostrar u ocultar mercado">▾</button>
+          </div>
+          <div id="market-cards" class="market-cards"></div>
+        </footer>
+      </div>
+
+      <!-- BUSINESS CENTER SWAP MODAL -->
+      <div id="swap-modal" class="overlay-screen hidden">
+        <div class="lobby-card" style="max-width:520px;">
+          <div class="lobby-badge">💼 CENTRO DE NEGOCIOS (6)</div>
+          <h2 class="lobby-title" style="font-size:22px;">Intercambiar <span>Establecimiento</span></h2>
+          <p class="lobby-subtitle">Elige 1 establecimiento de tu ciudad y 1 de un rival para intercambiarlos.</p>
+          <div id="swap-content" class="swap-grid"></div>
+          <div class="lobby-actions" style="margin-top:12px;flex-direction:row;">
+            <button id="btn-confirm-swap" class="btn-primary" style="flex:1;">Confirmar Intercambio</button>
+            <button id="btn-skip-swap" class="btn-secondary">Saltar</button>
           </div>
         </div>
+      </div>
 
-        <!-- Bottom Build & Management Dock -->
-        <footer class="hud-bottom">
-          <div class="dock-tabs">
-            <button class="dock-tab active" data-tab="shop">🏪 Tiendas</button>
-            <button class="dock-tab" data-tab="structure">🏛️ Estructura</button>
-            <button class="dock-tab" data-tab="service">✨ Servicios</button>
-            <button class="dock-tab" data-tab="marketing">📣 Marketing</button>
-            <button class="dock-tab" data-tab="rivals">🏆 Rivales</button>
-            <button id="btn-demolish-mode" class="dock-tab danger-tab" title="Demoler casilla">🔨 Demoler</button>
-          </div>
-          <div id="dock-content" class="dock-content"></div>
-        </footer>
+      <!-- VICTORY MODAL -->
+      <div id="victory-modal" class="overlay-screen hidden">
+        <div class="lobby-card" style="text-align:center;">
+          <div class="lobby-badge">🏆 FIN DE LA PARTIDA</div>
+          <h2 id="victory-title" class="lobby-title" style="font-size:28px;">¡Victoria!</h2>
+          <p id="victory-reason" class="lobby-subtitle"></p>
+          <div id="victory-standings" class="waiting-seats" style="text-align:left;margin-bottom:16px;"></div>
+          <button id="btn-rematch" class="btn-primary">🔄 Jugar Revancha</button>
+        </div>
       </div>
 
       <!-- Toast Notifications -->

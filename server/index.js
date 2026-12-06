@@ -19,17 +19,15 @@ app.use(express.json());
 
 const roomManager = new RoomManager();
 
-// Health & lobby stats API (used by Render health check & client lobby)
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
-    service: 'metromall-tycoon-3d',
+    service: 'machi-koro-2-3d',
     uptimeSec: Math.round(process.uptime()),
     ...roomManager.getStats()
   });
 });
 
-// Serve built frontend in production
 if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR));
   app.get('*', (req, res, next) => {
@@ -44,9 +42,8 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 let nextPlayerId = 1;
 
 wss.on('connection', (ws) => {
-  const playerId = `p-${nextPlayerId++}-${Math.random().toString(36).slice(2, 6)}`;
+  const playerId = `mk-${nextPlayerId++}-${Math.random().toString(36).slice(2, 6)}`;
   let currentRoom = null;
-  let mySlotIndex = -1;
 
   ws.isAlive = true;
   ws.on('pong', () => {
@@ -66,8 +63,8 @@ wss.on('connection', (ws) => {
     if (msg.type === 'join') {
       if (currentRoom) {
         roomManager.leaveRoom(currentRoom.id, playerId);
+        roomManager.broadcastState(currentRoom);
         currentRoom = null;
-        mySlotIndex = -1;
       }
 
       const res = roomManager.joinRoom({
@@ -75,8 +72,7 @@ wss.on('connection', (ws) => {
         roomCode: msg.roomCode,
         playerId,
         ws,
-        ownerName: msg.ownerName,
-        mallName: msg.mallName,
+        name: msg.name,
         color: msg.color
       });
 
@@ -86,51 +82,45 @@ wss.on('connection', (ws) => {
       }
 
       currentRoom = res.room;
-      mySlotIndex = res.slotIndex;
-
       ws.send(
         JSON.stringify({
           type: 'joined',
+          playerId,
           roomId: currentRoom.id,
-          isPublic: currentRoom.sim.isPublic,
-          slotIndex: mySlotIndex,
-          snapshot: currentRoom.sim.getFullSnapshot()
+          seatIndex: res.seatIndex,
+          state: currentRoom.game.getState(),
+          events: currentRoom.game.drainEvents()
         })
       );
-
-      // Notify everyone else in the room immediately
-      roomManager.broadcast(currentRoom, {
-        type: 'state',
-        data: currentRoom.sim.getTickDelta()
-      });
+      roomManager.broadcastState(currentRoom);
       return;
     }
 
-    if (!currentRoom || mySlotIndex < 0) return;
-    const sim = currentRoom.sim;
-    let actionRes = null;
+    if (!currentRoom) return;
+    const game = currentRoom.game;
+    let res = null;
 
     switch (msg.type) {
-      case 'place':
-        actionRes = sim.placeBuilding(mySlotIndex, msg.gx, msg.gz, msg.buildingId, msg.rotation || 0);
+      case 'start_game':
+        res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || 4);
         break;
-      case 'upgrade':
-        actionRes = sim.upgradeBuilding(mySlotIndex, msg.gx, msg.gz);
+      case 'roll':
+        res = game.rollDice(playerId, Number(msg.diceCount) || 1);
         break;
-      case 'set_price':
-        actionRes = sim.setTilePrice(mySlotIndex, msg.gx, msg.gz, msg.priceMultiplier);
+      case 'keep_roll':
+        res = game.keepRoll(playerId);
         break;
-      case 'set_global_price':
-        actionRes = sim.setGlobalPrice(mySlotIndex, msg.priceMultiplier);
+      case 'swap':
+        res = game.performSwap(playerId, msg.myCardId, Number(msg.targetSeat), msg.theirCardId, Boolean(msg.skip));
         break;
-      case 'demolish':
-        actionRes = sim.demolishBuilding(mySlotIndex, msg.gx, msg.gz);
+      case 'buy':
+        res = game.buyCard(playerId, msg.rowKey, msg.cardId);
         break;
-      case 'marketing':
-        actionRes = sim.launchMarketing(mySlotIndex, msg.campaignId);
+      case 'pass':
+        res = game.passBuy(playerId);
         break;
       case 'chat': {
-        const chatMsg = sim.addChatMessage(playerId, msg.text);
+        const chatMsg = game.addChat(playerId, msg.text);
         if (chatMsg) {
           roomManager.broadcast(currentRoom, { type: 'chat', message: chatMsg });
         }
@@ -140,28 +130,25 @@ wss.on('connection', (ws) => {
         return;
     }
 
-    if (actionRes && !actionRes.ok) {
-      ws.send(JSON.stringify({ type: 'toast', level: 'error', text: actionRes.error }));
-    } else if (actionRes && actionRes.ok) {
-      roomManager.broadcast(currentRoom, {
-        type: 'state',
-        data: sim.getTickDelta()
-      });
+    if (res && !res.ok) {
+      ws.send(JSON.stringify({ type: 'toast', level: 'error', text: res.error }));
+    } else if (res && res.ok) {
+      roomManager.broadcastState(currentRoom);
     }
   });
 
   ws.on('close', () => {
     if (currentRoom) {
-      roomManager.leaveRoom(currentRoom.id, playerId);
-      roomManager.broadcast(currentRoom, {
-        type: 'state',
-        data: currentRoom.sim.getTickDelta()
-      });
+      const room = currentRoom;
+      roomManager.leaveRoom(room.id, playerId);
+      if (room.clients.size > 0) {
+        roomManager.broadcastState(room);
+      }
     }
   });
 });
 
-// Keep-alive ping so Render / proxies don't drop idle WebSockets
+// Keep-alive ping for Render / proxies
 const pingTimer = setInterval(() => {
   for (const ws of wss.clients) {
     if (!ws.isAlive) {
@@ -173,17 +160,17 @@ const pingTimer = setInterval(() => {
   }
 }, 25000);
 
-// Authoritative simulation tick every 500ms (2 Hz server broadcast, client interpolates at 60fps!)
-const simTimer = setInterval(() => {
-  roomManager.stepAll(0.5);
-}, 500);
+// Smooth AI bot turn cadence (1.35s per bot action so players can enjoy 3D dice & coins!)
+const aiTimer = setInterval(() => {
+  roomManager.stepAllAI();
+}, 1350);
 
 server.listen(PORT, HOST, () => {
-  console.log(`🏙️  MetroMall Tycoon 3D server running on http://${HOST}:${PORT}`);
+  console.log(`🎲 Machi Koro 2 — 3D Multiplayer Server running on http://${HOST}:${PORT}`);
 });
 
 process.on('SIGTERM', () => {
   clearInterval(pingTimer);
-  clearInterval(simTimer);
+  clearInterval(aiTimer);
   server.close(() => process.exit(0));
 });

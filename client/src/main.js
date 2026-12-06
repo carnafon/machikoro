@@ -1,738 +1,671 @@
 import './styles/main.css';
 import {
-  BUILDINGS,
-  MARKETING_CAMPAIGNS,
-  SHOP_CATEGORIES,
-  MAX_BUILDING_LEVEL,
-  getUpgradeCost,
-  getDemolishRefund
-} from '@shared/catalog.js';
-import { BRAND_COLORS, CITY_PLOTS, tileKey } from '@shared/cityLayout.js';
-import { SceneManager } from './graphics/SceneManager.js';
+  CARD_COLORS,
+  ESTABLISHMENTS,
+  LANDMARKS,
+  ICONS,
+  getLandmarkCost,
+  formatRolls
+} from '@shared/cards.js';
+import { PLAYER_COLORS, SEAT_LAYOUTS, seatLocalToWorld } from '@shared/boardLayout.js';
+import { TabletopScene } from './graphics/TabletopScene.js';
 import { CameraController } from './controls/CameraController.js';
 import { GameClient } from './network/GameClient.js';
 
-// === APP STATE ===
-const state = {
-  inGame: false,
+// === CLIENT STATE ===
+const appState = {
+  myPlayerId: null,
+  mySeatIndex: -1,
   roomId: null,
-  isPublic: true,
-  mySlotIndex: -1,
-  snapshot: null,
-  selectedColor: BRAND_COLORS[0],
-  activeTab: 'shop',
-  selectedTool: null, // { type: 'build', buildingId, rotation } | { type: 'demolish' } | null
-  inspected: null, // { type: 'tile', slotIndex, gx, gz } | { type: 'rival', slotIndex }
-  isDraggingSlider: false,
-  chatTab: 'news',
-  chatMessages: []
+  selectedColor: PLAYER_COLORS[0],
+  game: null,
+  activeMarketRow: 'low', // 'low' | 'high' | 'landmarks' | 'my_town'
+  dockCollapsed: false,
+  swapMyCard: null,
+  swapTargetSeat: null,
+  swapTheirCard: null
 };
 
-// === DOM REFERENCES ===
+// === DOM ===
 const canvas = document.getElementById('game-canvas');
 const worldOverlay = document.getElementById('world-overlay');
 const lobbyOverlay = document.getElementById('lobby-overlay');
 const lobbyError = document.getElementById('lobby-error');
 const lobbyOnlineInfo = document.getElementById('lobby-online-info');
-const inputOwner = document.getElementById('input-owner');
-const inputMall = document.getElementById('input-mall');
+const inputName = document.getElementById('input-name');
 const inputRoomCode = document.getElementById('input-room-code');
 const colorPicker = document.getElementById('color-picker');
 
+const waitingOverlay = document.getElementById('waiting-overlay');
+const waitRoomId = document.getElementById('wait-room-id');
+const waitingSeats = document.getElementById('waiting-seats');
+const btnStartBots = document.getElementById('btn-start-bots');
+const btnStartHumans = document.getElementById('btn-start-humans');
+const waitHostNote = document.getElementById('wait-host-note');
+
 const hud = document.getElementById('hud');
-const hudCash = document.getElementById('hud-cash');
-const hudIncome = document.getElementById('hud-income');
-const hudShare = document.getElementById('hud-share');
-const marketShareBar = document.getElementById('market-share-bar');
-const hudRating = document.getElementById('hud-rating');
-const hudShoppers = document.getElementById('hud-shoppers');
-const hudClock = document.getElementById('hud-clock');
-const hudDayIcon = document.getElementById('hud-day-icon');
+const playersBar = document.getElementById('players-bar');
 const hudRoomId = document.getElementById('hud-room-id');
-const campaignBanner = document.getElementById('campaign-banner');
+const turnBanner = document.getElementById('turn-banner');
+const globalLandmarksStrip = document.getElementById('global-landmarks-strip');
+const actionBar = document.getElementById('action-bar');
+const marketCards = document.getElementById('market-cards');
 
-const inspectorPanel = document.getElementById('inspector-panel');
-const dockContent = document.getElementById('dock-content');
-const toolBanner = document.getElementById('tool-banner');
-const toolBannerText = document.getElementById('tool-banner-text');
-
-const chatDrawer = document.getElementById('chat-drawer');
-const newsList = document.getElementById('news-list');
+const logDrawer = document.getElementById('log-drawer');
+const logList = document.getElementById('log-list');
 const chatList = document.getElementById('chat-list');
 const chatForm = document.getElementById('chat-form');
 const chatInput = document.getElementById('chat-input');
+
+const swapModal = document.getElementById('swap-modal');
+const swapContent = document.getElementById('swap-content');
+const victoryModal = document.getElementById('victory-modal');
+const victoryTitle = document.getElementById('victory-title');
+const victoryReason = document.getElementById('victory-reason');
+const victoryStandings = document.getElementById('victory-standings');
 const toastContainer = document.getElementById('toast-container');
 
-// === HELPERS ===
-function formatMoney(n) {
-  return '$' + Math.round(n || 0).toLocaleString('es-ES');
-}
+// === 3D TABLETOP & CAMERA ===
+const tabletop = new TabletopScene(canvas);
+const cameraCtrl = new CameraController(tabletop.camera, canvas);
 
 function showToast(text, level = 'info') {
   const el = document.createElement('div');
   el.className = `toast ${level === 'error' ? 'error' : ''}`;
   el.textContent = text;
   toastContainer.appendChild(el);
-  setTimeout(() => el.remove(), 3100);
+  setTimeout(() => el.remove(), 3200);
 }
 
-function getMyMall() {
-  if (!state.snapshot || state.mySlotIndex < 0) return null;
-  return state.snapshot.malls[state.mySlotIndex] || null;
+function getMe() {
+  if (!appState.game) return null;
+  return appState.game.players.find((p) => p.id === appState.myPlayerId) || null;
 }
 
-function spawnWorldOverlay(x, z, className, text) {
-  if (worldOverlay.childElementCount > 24) return;
-  const pt = sceneManager.projectToScreen(x, 3.2, z);
+function isMyTurn() {
+  if (!appState.game) return false;
+  const active = appState.game.players[appState.game.turnIndex];
+  return Boolean(active && active.id === appState.myPlayerId);
+}
+
+function spawnCoinPopup(seatIndex, text, isLoss = false) {
+  const pos = seatIndex < 0 ? { x: 0, z: 0 } : seatLocalToWorld(seatIndex, 0, -1.5);
+  const pt = tabletop.projectToScreen(pos.x, 3.6, pos.z);
   if (!pt) return;
   const el = document.createElement('div');
-  el.className = className;
+  el.className = `coin-popup ${isLoss ? 'loss' : ''}`;
   el.style.left = `${pt.x}px`;
   el.style.top = `${pt.y}px`;
   el.textContent = text;
   worldOverlay.appendChild(el);
-  setTimeout(() => el.remove(), className.includes('thought') ? 3450 : 1500);
+  setTimeout(() => el.remove(), 1750);
 }
 
-// === 3D SCENE & CAMERA ===
-const sceneManager = new SceneManager(canvas);
-
-const cameraController = new CameraController(sceneManager.camera, canvas, {
-  onHover: (clientX, clientY) => {
-    if (!state.inGame || state.selectedTool?.type !== 'build') {
-      sceneManager.updateGhost(null);
-      return;
-    }
-    const hit = sceneManager.raycastGround(clientX, clientY);
-    if (!hit?.grid || hit.grid.slotIndex !== state.mySlotIndex) {
-      sceneManager.updateGhost(null);
-      return;
-    }
-    const mall = getMyMall();
-    const occupied = Boolean(mall?.tiles[tileKey(hit.grid.gx, hit.grid.gz)]);
-    const def = BUILDINGS[state.selectedTool.buildingId];
-    const canAfford = (mall?.cash || 0) >= (def?.cost || 0);
-    sceneManager.updateGhost(
-      state.selectedTool.buildingId,
-      hit.grid.slotIndex,
-      hit.grid.gx,
-      hit.grid.gz,
-      !occupied && canAfford,
-      state.selectedTool.rotation
-    );
-  },
-  onTap: (clientX, clientY) => {
-    if (!state.inGame) return;
-    const hit = sceneManager.raycastGround(clientX, clientY);
-    if (!hit?.grid) {
-      closeInspector();
-      return;
-    }
-    const { slotIndex, gx, gz } = hit.grid;
-
-    // 1. Demolish tool active
-    if (state.selectedTool?.type === 'demolish') {
-      if (slotIndex !== state.mySlotIndex) {
-        showToast('Solo puedes demoler en tu propio centro comercial.', 'error');
-        return;
+// === HANDLE SERVER ANIMATION EVENTS ===
+function processEvents(events = []) {
+  for (const ev of events) {
+    if (ev.type === 'dice_roll') {
+      tabletop.triggerDiceRoll(ev.dice);
+    } else if (ev.type === 'coin_transfer') {
+      tabletop.spawnCoinTransfer(ev.fromSeat, ev.toSeat, ev.amount);
+      if (ev.toSeat >= 0) {
+        spawnCoinPopup(ev.toSeat, `+${ev.amount}🪙`, false);
       }
-      client.send({ type: 'demolish', gx, gz });
-      return;
-    }
-
-    // 2. Build tool active
-    if (state.selectedTool?.type === 'build') {
-      if (slotIndex !== state.mySlotIndex) {
-        showToast('Toca una casilla libre dentro de tu parcela iluminada.', 'error');
-        return;
+      if (ev.fromSeat >= 0 && ev.toSeat >= 0) {
+        spawnCoinPopup(ev.fromSeat, `-${ev.amount}🪙`, true);
       }
-      client.send({
-        type: 'place',
-        gx,
-        gz,
-        buildingId: state.selectedTool.buildingId,
-        rotation: state.selectedTool.rotation
-      });
-      return;
-    }
-
-    // 3. Inspection mode (tap own building OR rival mall!)
-    if (slotIndex === state.mySlotIndex) {
-      const mall = getMyMall();
-      const tile = mall?.tiles[tileKey(gx, gz)];
-      if (tile) {
-        state.inspected = { type: 'tile', slotIndex, gx, gz };
-        sceneManager.setSelectedTile(slotIndex, gx, gz);
-        renderInspector();
-      } else {
-        closeInspector();
-      }
-    } else {
-      state.inspected = { type: 'rival', slotIndex };
-      sceneManager.setSelectedTile(null, null, null);
-      renderInspector();
     }
   }
-});
+}
 
 // === WEBSOCKET CLIENT ===
 const client = new GameClient({
   onOpen: () => {
-    lobbyOnlineInfo.textContent = 'Servidor conectado · Listo para jugar';
+    lobbyOnlineInfo.textContent = 'Servidor listo · Juega en 1 toque';
   },
   onClose: () => {
-    lobbyOnlineInfo.textContent = 'Reconectando con la nube...';
-    if (state.inGame) {
-      showToast('Conexión perdida. Reconectando con el servidor...', 'error');
-    }
+    lobbyOnlineInfo.textContent = 'Reconectando con el servidor...';
   },
   onMessage: (msg) => {
     if (msg.type === 'hello') {
-      const players = msg.stats?.totalPlayers || 0;
-      lobbyOnlineInfo.textContent = `${players} jugadores activos · Salas con rivales IA listas`;
+      appState.myPlayerId = msg.playerId;
+      const p = msg.stats?.totalPlayers || 0;
+      lobbyOnlineInfo.textContent = `${p} jugadores conectados · 3 mazos oficiales Machi Koro 2`;
     } else if (msg.type === 'error') {
       lobbyError.textContent = msg.error;
       lobbyError.classList.remove('hidden');
     } else if (msg.type === 'toast') {
       showToast(msg.text, msg.level);
     } else if (msg.type === 'joined') {
-      state.inGame = true;
-      state.roomId = msg.roomId;
-      state.isPublic = msg.isPublic;
-      state.mySlotIndex = msg.slotIndex;
-      state.snapshot = msg.snapshot;
-      state.chatMessages = msg.snapshot.chatMessages || [];
+      appState.myPlayerId = msg.playerId;
+      appState.mySeatIndex = msg.seatIndex;
+      appState.roomId = msg.roomId;
+      appState.game = msg.state;
 
       lobbyOverlay.classList.add('hidden');
-      hud.classList.remove('hidden');
-      hudRoomId.textContent = msg.roomId;
-
-      sceneManager.setMySlot(msg.slotIndex);
-      sceneManager.syncState(msg.snapshot);
-      cameraController.focusPlot(msg.slotIndex);
-
-      renderHUD();
-      renderDock();
-      renderNews();
-      renderChat();
-
-      showToast(`¡Bienvenido a ${msg.snapshot.malls[msg.slotIndex].mallName}! Construye tiendas o ajusta precios para vencer a los rivales.`);
-    } else if (msg.type === 'state' && state.inGame) {
-      state.snapshot = { ...state.snapshot, ...msg.data };
-      sceneManager.syncState(state.snapshot);
-
-      // Show floating 3D popups & RCT-style thoughts
-      if (Array.isArray(msg.data.popups)) {
-        for (const p of msg.data.popups) {
-          if (p.slotIndex === state.mySlotIndex) {
-            spawnWorldOverlay(p.x, p.z, 'world-popup', `+$${p.amount}`);
-          }
-        }
-      }
-      if (Array.isArray(msg.data.thoughts)) {
-        for (const t of msg.data.thoughts) {
-          spawnWorldOverlay(t.x, t.z, `world-thought mood-${t.mood}`, t.text);
-        }
-      }
-
-      renderHUD();
-      renderDockAffordability();
-      if (state.inspected && !state.isDraggingSlider) renderInspector();
-      renderNews();
-    } else if (msg.type === 'chat') {
-      state.chatMessages.push(msg.message);
-      if (state.chatMessages.length > 40) state.chatMessages.shift();
-      renderChat();
+      tabletop.syncState(msg.state);
+      cameraCtrl.focusTable(msg.seatIndex);
+      processEvents(msg.events);
+      renderAll();
+    } else if (msg.type === 'state') {
+      appState.game = msg.state;
+      const me = getMe();
+      if (me) appState.mySeatIndex = me.seatIndex;
+      tabletop.syncState(msg.state);
+      processEvents(msg.events);
+      renderAll();
+    } else if (msg.type === 'chat' && appState.game) {
+      appState.game.chat.push(msg.message);
+      renderLogAndChat();
     }
   }
 });
 client.connect();
 
-// === LOBBY SETUP ===
-function initLobby() {
-  // Check URL invite code (?room=MALL-XXXX)
-  const params = new URLSearchParams(window.location.search);
-  const invitedRoom = params.get('room');
-  if (invitedRoom) {
-    inputRoomCode.value = invitedRoom.toUpperCase();
+// === FULL UI RENDERER ===
+function renderAll() {
+  const g = appState.game;
+  if (!g) return;
+
+  // 1. Waiting Room vs Active Game
+  if (g.phase === 'lobby') {
+    waitingOverlay.classList.remove('hidden');
+    hud.classList.add('hidden');
+    victoryModal.classList.add('hidden');
+    swapModal.classList.add('hidden');
+    renderWaitingRoom();
+    return;
   }
 
-  // Prefill friendly defaults
-  const savedOwner = localStorage.getItem('mm_owner') || '';
-  const savedMall = localStorage.getItem('mm_mall') || '';
-  inputOwner.value = savedOwner || 'Director';
-  inputMall.value = savedMall || 'Galería Horizonte';
+  waitingOverlay.classList.add('hidden');
+  hud.classList.remove('hidden');
+  hudRoomId.textContent = g.roomId;
 
-  BRAND_COLORS.forEach((hex, idx) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `color-swatch ${idx === 0 ? 'selected' : ''}`;
-    btn.style.background = hex;
-    btn.addEventListener('click', () => {
-      state.selectedColor = hex;
-      colorPicker.querySelectorAll('.color-swatch').forEach((s) => s.classList.remove('selected'));
-      btn.classList.add('selected');
-    });
-    colorPicker.appendChild(btn);
-  });
+  renderPlayersBar();
+  renderTurnBanner();
+  renderGlobalLandmarks();
+  renderActionBar();
+  renderMarket();
+  renderLogAndChat();
+  renderSwapModal();
+  renderVictoryModal();
+}
 
-  const submitJoin = (mode) => {
-    lobbyError.classList.add('hidden');
-    const ownerName = inputOwner.value.trim() || 'Director';
-    const mallName = inputMall.value.trim() || `Galería ${ownerName}`;
-    localStorage.setItem('mm_owner', ownerName);
-    localStorage.setItem('mm_mall', mallName);
+function renderWaitingRoom() {
+  const g = appState.game;
+  waitRoomId.textContent = g.roomId;
+  const isHost = g.hostPlayerId === appState.myPlayerId;
 
-    const ok = client.send({
-      type: 'join',
-      mode,
-      roomCode: inputRoomCode.value.trim().toUpperCase(),
-      ownerName,
-      mallName,
-      color: state.selectedColor
-    });
-    if (!ok) {
-      lobbyError.textContent = 'Esperando conexión con el servidor... intenta en un segundo.';
-      lobbyError.classList.remove('hidden');
+  waitingSeats.innerHTML = SEAT_LAYOUTS.map((seat, idx) => {
+    const p = g.players[idx];
+    if (p) {
+      return `<div class="seat-row" style="border-left-color:${p.color}">
+        <span>${p.name} ${p.id === g.hostPlayerId ? '👑' : ''}</span>
+        <span style="color:#94a3b8;font-size:11.5px;">${seat.label}</span>
+      </div>`;
     }
-  };
+    return `<div class="seat-row" style="border-left-color:#334155;opacity:0.55;">
+      <span>Asiento libre (Bot IA o amigo)</span>
+      <span style="color:#64748b;font-size:11.5px;">${seat.label}</span>
+    </div>`;
+  }).join('');
 
-  document.getElementById('btn-join-public').addEventListener('click', () => submitJoin('public'));
-  document.getElementById('btn-create-private').addEventListener('click', () => submitJoin('create'));
-  document.getElementById('btn-join-private').addEventListener('click', () => {
-    if (!inputRoomCode.value.trim()) {
-      lobbyError.textContent = 'Introduce un código de sala (ej. MALL-7K2P).';
-      lobbyError.classList.remove('hidden');
+  btnStartBots.classList.toggle('hidden', !isHost);
+  btnStartHumans.classList.toggle('hidden', !isHost || g.players.length < 2);
+  waitHostNote.classList.toggle('hidden', isHost);
+}
+
+function renderPlayersBar() {
+  const g = appState.game;
+  playersBar.innerHTML = '';
+
+  g.players.forEach((p) => {
+    const active = p.seatIndex === g.turnIndex && g.phase !== 'finished';
+    const isMe = p.id === appState.myPlayerId;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `player-chip ${active ? 'active-turn' : ''}`;
+    chip.style.borderTopColor = p.color;
+    chip.innerHTML = `
+      <div class="chip-top">
+        <span>${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''}</span>
+      </div>
+      <div class="chip-stats">
+        <span>🪙 ${p.coins}</span>
+        <span style="color:#e2e8f0">🏛️ ${p.landmarks.length}/3</span>
+      </div>
+    `;
+    chip.addEventListener('click', () => cameraCtrl.focusSeat(p.seatIndex));
+    playersBar.appendChild(chip);
+  });
+}
+
+function renderTurnBanner() {
+  const g = appState.game;
+  const active = g.players[g.turnIndex];
+  if (!active) return;
+
+  const mine = isMyTurn();
+  let txt = '';
+  if (g.phase === 'setup_buy') {
+    txt = mine
+      ? `🏗️ Ronda Inicial ${g.setupRound}/${g.setupTotalRounds} · ¡Compra un establecimiento inicial!`
+      : `🏗️ Ronda Inicial ${g.setupRound}/${g.setupTotalRounds} · Elige ${active.name}...`;
+  } else if (g.phase === 'roll') {
+    txt = mine ? '🎲 ¡TU TURNO! Elige tirar 1 o 2 dados' : `🎲 Turno de ${active.name} · Tirando dados...`;
+  } else if (g.phase === 'reroll_decision') {
+    const r = g.lastRoll;
+    txt = mine
+      ? `📡 Torre de Radio · Sacaste ${r.sum}: ¿mantener o relanzar?`
+      : `📡 ${active.name} decide con la Torre de Radio (${r.sum})...`;
+  } else if (g.phase === 'swap_decision') {
+    txt = mine ? '💼 Centro de Negocios · Elige el intercambio' : `💼 ${active.name} está intercambiando cartas...`;
+  } else if (g.phase === 'buy') {
+    const rollStr = g.lastRoll ? `🎲 ${g.lastRoll.dice.join('+')} = ${g.lastRoll.sum} · ` : '';
+    txt = mine ? `${rollStr}¡Compra 1 carta o pasa turno!` : `${rollStr}${active.name} está construyendo...`;
+  } else if (g.phase === 'finished') {
+    txt = g.winReason;
+  }
+
+  turnBanner.textContent = txt;
+}
+
+function renderGlobalLandmarks() {
+  const g = appState.game;
+  const builtGlobals = [];
+  for (const p of g.players) {
+    for (const lmId of p.landmarks) {
+      const lm = LANDMARKS[lmId];
+      if (lm && lm.scope === 'global') {
+        builtGlobals.push(lm);
+      }
+    }
+  }
+  if (builtGlobals.length === 0) {
+    globalLandmarksStrip.classList.add('hidden');
+    return;
+  }
+  globalLandmarksStrip.classList.remove('hidden');
+  globalLandmarksStrip.innerHTML = builtGlobals
+    .map((lm) => `<span class="global-lm-pill" title="${lm.desc}">${lm.emoji} ${lm.name}</span>`)
+    .join('');
+}
+
+function renderActionBar() {
+  const g = appState.game;
+  actionBar.innerHTML = '';
+  actionBar.classList.toggle('dock-collapsed', appState.dockCollapsed);
+
+  if (!isMyTurn() || g.phase === 'finished' || g.phase === 'swap_decision') {
+    actionBar.classList.add('hidden');
+    return;
+  }
+
+  actionBar.classList.remove('hidden');
+
+  if (g.phase === 'roll') {
+    const b1 = document.createElement('button');
+    b1.className = 'act-btn act-roll-1';
+    b1.textContent = '🎲 Tirar 1 Dado';
+    b1.addEventListener('click', () => client.send({ type: 'roll', diceCount: 1 }));
+
+    const b2 = document.createElement('button');
+    b2.className = 'act-btn act-roll-2';
+    b2.textContent = '🎲🎲 Tirar 2 Dados';
+    b2.addEventListener('click', () => client.send({ type: 'roll', diceCount: 2 }));
+
+    actionBar.append(b1, b2);
+  } else if (g.phase === 'reroll_decision') {
+    const bKeep = document.createElement('button');
+    bKeep.className = 'act-btn act-keep';
+    bKeep.textContent = `✅ Mantener (${g.lastRoll?.sum})`;
+    bKeep.addEventListener('click', () => client.send({ type: 'keep_roll' }));
+
+    const bR1 = document.createElement('button');
+    bR1.className = 'act-btn act-roll-1';
+    bR1.textContent = '🔄 Relanzar 1 Dado';
+    bR1.addEventListener('click', () => client.send({ type: 'roll', diceCount: 1 }));
+
+    const bR2 = document.createElement('button');
+    bR2.className = 'act-btn act-roll-2';
+    bR2.textContent = '🔄 Relanzar 2 Dados';
+    bR2.addEventListener('click', () => client.send({ type: 'roll', diceCount: 2 }));
+
+    actionBar.append(bKeep, bR1, bR2);
+  } else if (g.phase === 'buy' || g.phase === 'setup_buy') {
+    const hasAirport = g.phase === 'buy' && g.players.some((p) => p.landmarks.includes('airport'));
+    const bPass = document.createElement('button');
+    bPass.className = 'act-btn act-pass';
+    bPass.textContent = hasAirport ? '✈️ Pasar (+5🪙 Aeropuerto)' : '⏭️ Pasar / Ahorrar';
+    bPass.addEventListener('click', () => client.send({ type: 'pass' }));
+    actionBar.appendChild(bPass);
+  }
+}
+
+function renderMarket() {
+  const g = appState.game;
+  const me = getMe();
+  const canBuyNow = isMyTurn() && (g.phase === 'buy' || g.phase === 'setup_buy');
+
+  document.getElementById('badge-low').textContent = `(${g.deckCounts.low})`;
+  document.getElementById('badge-high').textContent = `(${g.deckCounts.high})`;
+  document.getElementById('badge-lm').textContent = `(${g.deckCounts.landmarks})`;
+
+  marketCards.classList.toggle('hidden', appState.dockCollapsed);
+  if (appState.dockCollapsed) return;
+
+  marketCards.innerHTML = '';
+
+  // My Town summary tab
+  if (appState.activeMarketRow === 'my_town') {
+    if (!me) return;
+    const ests = Object.entries(me.establishments);
+    if (ests.length === 0 && me.landmarks.length === 0) {
+      marketCards.innerHTML = `<div style="padding:14px;color:#94a3b8;font-size:13px;">Aún no tienes edificios. ¡Compra tu primer establecimiento en el Mazo 1–6!</div>`;
       return;
     }
-    submitJoin('private');
-  });
-}
 
-// === HUD & MARKET SHARE ===
-function renderHUD() {
-  const mall = getMyMall();
-  if (!mall || !state.snapshot) return;
-
-  hudCash.textContent = formatMoney(mall.cash);
-  const net = mall.netIncomePerMin || 0;
-  hudIncome.textContent = `${net >= 0 ? '+' : ''}${formatMoney(net)}/m`;
-  hudIncome.className = `income-badge ${net >= 0 ? 'positive' : 'negative'}`;
-
-  hudShare.textContent = `${mall.metrics.marketShare}%`;
-  hudRating.textContent = mall.metrics.rating.toFixed(1);
-  hudShoppers.textContent = String(mall.metrics.activeShoppers);
-  hudClock.textContent = state.snapshot.clock || '12:00';
-
-  const h = state.snapshot.cityTime || 12;
-  hudDayIcon.textContent = h >= 6 && h < 19 ? '☀️' : h >= 19 && h < 21 ? '🌇' : '🌙';
-
-  // Live 4-mall competitive market share bar
-  marketShareBar.innerHTML = state.snapshot.malls
-    .map(
-      (m) =>
-        `<div class="share-segment" style="width:${Math.max(4, m.metrics.marketShare)}%;background:${m.color}" title="${m.mallName}: ${m.metrics.marketShare}%"></div>`
-    )
-    .join('');
-
-  // Active marketing banner
-  if (mall.activeCampaign && mall.activeCampaign.endsAt > Date.now()) {
-    const secs = Math.max(0, Math.ceil((mall.activeCampaign.endsAt - Date.now()) / 1000));
-    campaignBanner.textContent = `📣 ${mall.activeCampaign.name} activa · ${secs}s restantes`;
-    campaignBanner.classList.remove('hidden');
-  } else {
-    campaignBanner.classList.add('hidden');
-  }
-}
-
-// === BOTTOM BUILD DOCK ===
-function setTool(tool) {
-  state.selectedTool = tool;
-  sceneManager.updateGhost(null);
-  document.getElementById('btn-demolish-mode').classList.toggle('active', tool?.type === 'demolish');
-
-  if (!tool) {
-    toolBanner.classList.add('hidden');
-  } else if (tool.type === 'demolish') {
-    toolBannerText.textContent = '🔨 Modo Demoler: toca un edificio de tu centro (reembolso 45%)';
-    document.getElementById('btn-rotate-build').classList.add('hidden');
-    toolBanner.classList.remove('hidden');
-    closeInspector();
-  } else if (tool.type === 'build') {
-    const def = BUILDINGS[tool.buildingId];
-    toolBannerText.textContent = `${def.icon} ${def.name} (${formatMoney(def.cost)}) · Toca una casilla libre`;
-    document.getElementById('btn-rotate-build').classList.remove('hidden');
-    toolBanner.classList.remove('hidden');
-    closeInspector();
-  }
-  renderDock();
-}
-
-function renderDock() {
-  const mall = getMyMall();
-  const cash = mall?.cash || 0;
-  dockContent.innerHTML = '';
-
-  if (state.activeTab === 'marketing') {
-    // Quick global price bar + campaigns
-    const globalCard = document.createElement('div');
-    globalCard.className = 'rival-card';
-    globalCard.style.borderLeftColor = '#38bdf8';
-    const avgPct = Math.round((mall?.metrics.avgPriceIndex || 1) * 100);
-    globalCard.innerHTML = `
-      <div class="rival-card-head"><span>🏷️ Precios Globales</span><span>${avgPct}%</span></div>
-      <div class="rival-card-sub" style="display:flex;gap:5px;margin-top:6px;">
-        <button class="mini-btn" data-gp="0.8">Rebajas 80%</button>
-        <button class="mini-btn" data-gp="1.0">Justo 100%</button>
-        <button class="mini-btn" data-gp="1.25">Lujo 125%</button>
-      </div>
-    `;
-    globalCard.querySelectorAll('[data-gp]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        client.send({ type: 'set_global_price', priceMultiplier: Number(btn.dataset.gp) });
-        showToast(`Precios globales ajustados al ${Math.round(Number(btn.dataset.gp) * 100)}%`);
-      });
-    });
-    dockContent.appendChild(globalCard);
-
-    for (const camp of Object.values(MARKETING_CAMPAIGNS)) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `build-card ${cash < camp.cost ? 'cant-afford' : ''}`;
-      card.dataset.cost = camp.cost;
-      card.innerHTML = `
-        <div class="card-top"><span class="card-icon">${camp.icon}</span><span class="card-cost">${formatMoney(camp.cost)}</span></div>
-        <div class="card-name">${camp.name}</div>
-        <div class="card-meta">+${camp.appealBonus} atracción · ${camp.durationSec}s</div>
+    for (const lmId of me.landmarks) {
+      const lm = LANDMARKS[lmId];
+      const el = document.createElement('div');
+      el.className = 'mk-card';
+      el.innerHTML = `
+        <div class="mk-card-head" style="background:#b45309;"><span>🏛️ MONUMENTO</span><span>${lm.scope === 'global' ? 'TODOS' : 'TUYO'}</span></div>
+        <div class="mk-card-body">
+          <div class="mk-card-title">${lm.emoji} ${lm.name}</div>
+          <div class="mk-card-desc">${lm.desc}</div>
+        </div>
       `;
-      card.addEventListener('click', () => {
-        client.send({ type: 'marketing', campaignId: camp.id });
-      });
-      dockContent.appendChild(card);
+      marketCards.appendChild(el);
+    }
+
+    for (const [cardId, qty] of ests) {
+      const c = ESTABLISHMENTS[cardId];
+      const col = CARD_COLORS[c.color];
+      const el = document.createElement('div');
+      el.className = 'mk-card';
+      el.innerHTML = `
+        <div class="mk-card-head" style="background:${col.hex};"><span>🎲 ${formatRolls(c.rolls)}</span><span>×${qty}</span></div>
+        <div class="mk-card-body">
+          <div class="mk-card-title">${c.emoji} ${c.name}</div>
+          <div class="mk-card-desc">${c.desc}</div>
+          <div class="mk-card-foot"><span>${ICONS[c.icon].emoji} ${ICONS[c.icon].label}</span><span>${col.triggerText}</span></div>
+        </div>
+      `;
+      marketCards.appendChild(el);
     }
     return;
   }
 
-  if (state.activeTab === 'rivals') {
-    if (!state.snapshot) return;
-    const sorted = [...state.snapshot.malls].sort((a, b) => b.metrics.marketShare - a.metrics.marketShare);
-    sorted.forEach((m, rank) => {
-      const isMe = m.slotIndex === state.mySlotIndex;
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'rival-card';
-      card.style.borderLeftColor = m.color;
-      card.innerHTML = `
-        <div class="rival-card-head">
-          <span>#${rank + 1} ${m.mallName} ${isMe ? '(Tú)' : ''}</span>
-          <span style="color:${m.color}">${m.metrics.marketShare}%</span>
+  // Landmarks Market Row
+  if (appState.activeMarketRow === 'landmarks') {
+    const ownedCount = me ? me.landmarks.length : 0;
+    for (const slot of g.market.landmarks) {
+      const lm = LANDMARKS[slot.cardId];
+      const price = getLandmarkCost(slot.cardId, ownedCount);
+      const allowed = canBuyNow && g.phase === 'buy' && (me?.coins || 0) >= price;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `mk-card ${allowed ? 'can-buy' : 'disabled'}`;
+      btn.innerHTML = `
+        <div class="mk-card-head" style="background:linear-gradient(90deg,#b45309,#d97706);">
+          <span>🏛️ MONUMENTO</span>
+          <span>${lm.scope === 'global' ? '🌍 TODOS' : lm.scope === 'owner' ? '★ TUYO' : '⚡ INST.'}</span>
         </div>
-        <div class="rival-card-sub">
-          ${m.isAI ? '🤖 IA' : '👤 ' + m.ownerName} · ⭐${m.metrics.rating.toFixed(1)} · Precios ${Math.round(m.metrics.avgPriceIndex * 100)}% · 🏪${m.metrics.shopCount}
-        </div>
-      `;
-      card.addEventListener('click', () => {
-        cameraController.focusPlot(m.slotIndex);
-        if (!isMe) {
-          state.inspected = { type: 'rival', slotIndex: m.slotIndex };
-          renderInspector();
-        }
-      });
-      dockContent.appendChild(card);
-    });
-    return;
-  }
-
-  // Build items (shop / structure / service)
-  const items = Object.values(BUILDINGS).filter((b) => b.tab === state.activeTab);
-  for (const b of items) {
-    const isSelected = state.selectedTool?.type === 'build' && state.selectedTool.buildingId === b.id;
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = `build-card ${isSelected ? 'selected' : ''} ${cash < b.cost ? 'cant-afford' : ''}`;
-    card.dataset.cost = b.cost;
-    const sub = b.category
-      ? `${SHOP_CATEGORIES[b.category]?.label || ''} · $${b.upkeep}/m`
-      : b.cleanliness
-        ? `Limpieza +${b.cleanliness}`
-        : b.security
-          ? `Seguridad +${b.security}`
-          : b.trafficBonus
-            ? `Tráfico +${Math.round(b.trafficBonus * 100)}%`
-            : `Confort +${b.comfort || 0}`;
-
-    card.innerHTML = `
-      <div class="card-top">
-        <span class="card-icon">${b.icon}</span>
-        <span class="card-cost">${formatMoney(b.cost)}</span>
-      </div>
-      <div class="card-name">${b.name}</div>
-      <div class="card-meta">${sub}</div>
-    `;
-    card.addEventListener('click', () => {
-      if (isSelected) {
-        setTool(null);
-      } else {
-        setTool({ type: 'build', buildingId: b.id, rotation: 0 });
-      }
-    });
-    dockContent.appendChild(card);
-  }
-}
-
-function renderDockAffordability() {
-  const cash = getMyMall()?.cash || 0;
-  dockContent.querySelectorAll('.build-card[data-cost]').forEach((card) => {
-    const cost = Number(card.dataset.cost);
-    card.classList.toggle('cant-afford', cash < cost);
-  });
-  if (state.activeTab === 'rivals') renderDock();
-}
-
-// === CONTEXTUAL INSPECTOR (OWN TILE OR RIVAL MALL) ===
-function closeInspector() {
-  state.inspected = null;
-  inspectorPanel.classList.add('hidden');
-  sceneManager.setSelectedTile(null, null, null);
-}
-
-function renderInspector() {
-  if (!state.inspected || !state.snapshot) {
-    closeInspector();
-    return;
-  }
-
-  if (state.inspected.type === 'rival') {
-    const rival = state.snapshot.malls[state.inspected.slotIndex];
-    const me = getMyMall();
-    if (!rival) return closeInspector();
-
-    const priceDiff = Math.round((rival.metrics.avgPriceIndex - (me?.metrics.avgPriceIndex || 1)) * 100);
-    const tip =
-      rival.metrics.avgPriceIndex > 1.05
-        ? '💡 Sus precios son altos: baja tus precios al 85%-90% para robarle familias y estudiantes.'
-        : rival.metrics.cleanliness < 62
-          ? '💡 Su limpieza está cayendo: refuerza tu confort y lanza Rebajas Flash.'
-          : '💡 Rival muy competitivo: diversifica con Cine 3D, Tech o Joyería VIP.';
-
-    inspectorPanel.innerHTML = `
-      <div class="inspector-header">
-        <div class="inspector-title">
-          <span style="font-size:22px">🏢</span>
-          <div>
-            <h3 style="color:${rival.color}">${rival.mallName}</h3>
-            <div class="inspector-sub">${rival.isAI ? 'Rival IA' : 'Jugador: ' + rival.ownerName} · ${CITY_PLOTS[rival.slotIndex].districtName}</div>
+        <div class="mk-card-body">
+          <div class="mk-card-title">${lm.emoji} ${lm.name}</div>
+          <div class="mk-card-desc">${lm.desc}</div>
+          <div class="mk-card-foot">
+            <span class="tier-prices">${lm.costs.map((c, idx) => (idx === ownedCount ? `<b>${c}🪙</b>` : c)).join(' / ')}</span>
+            <span class="price-tag">${allowed ? 'Construir' : `${price}🪙`}</span>
           </div>
         </div>
-        <button class="close-btn" id="btn-close-insp">✕</button>
-      </div>
-      <div class="stat-grid">
-        <div class="stat-box"><span>Cuota Mercado</span><strong>${rival.metrics.marketShare}%</strong></div>
-        <div class="stat-box"><span>Valoración</span><strong>⭐ ${rival.metrics.rating.toFixed(1)}</strong></div>
-        <div class="stat-box"><span>Precio Medio</span><strong>${Math.round(rival.metrics.avgPriceIndex * 100)}% (${priceDiff >= 0 ? '+' : ''}${priceDiff}%)</strong></div>
-        <div class="stat-box"><span>Tiendas / Rubros</span><strong>${rival.metrics.shopCount} / ${rival.metrics.categoryCount}</strong></div>
-        <div class="stat-box"><span>Limpieza</span><strong>${rival.metrics.cleanliness}%</strong></div>
-        <div class="stat-box"><span>Confort</span><strong>${rival.metrics.comfort}%</strong></div>
-      </div>
-      <div class="price-compare" style="background:rgba(255,255,255,0.05);padding:8px;border-radius:10px;">${tip}</div>
-    `;
-    inspectorPanel.classList.remove('hidden');
-    inspectorPanel.querySelector('#btn-close-insp').addEventListener('click', closeInspector);
+      `;
+      if (allowed) {
+        btn.addEventListener('click', () => client.send({ type: 'buy', rowKey: 'landmarks', cardId: slot.cardId }));
+      }
+      marketCards.appendChild(btn);
+    }
     return;
   }
 
-  // Own tile inspection
-  const mall = getMyMall();
-  const { gx, gz } = state.inspected;
-  const tile = mall?.tiles[tileKey(gx, gz)];
-  if (!tile) return closeInspector();
+  // Establishments Rows (low 1-6 | high 7-12)
+  const rowKey = appState.activeMarketRow;
+  for (const slot of g.market[rowKey] || []) {
+    const c = ESTABLISHMENTS[slot.cardId];
+    const col = CARD_COLORS[c.color];
+    const allowed = canBuyNow && (me?.coins || 0) >= c.cost;
 
-  const def = BUILDINGS[tile.buildingId];
-  const upCost = getUpgradeCost(tile.buildingId, tile.level);
-  const refund = getDemolishRefund(tile.buildingId, tile.level);
-
-  let priceBlock = '';
-  if (def.kind === 'shop') {
-    const pct = Math.round(tile.priceMultiplier * 100);
-    const cityAvg = state.snapshot.cityAvgByCategory?.[def.category] || 1.0;
-    const diffPct = Math.round((tile.priceMultiplier - cityAvg) * 100);
-    const compText =
-      diffPct < -3
-        ? `🟢 ${Math.abs(diffPct)}% más barato que la media de la ciudad (¡robas clientes!)`
-        : diffPct > 3
-          ? `🟠 ${diffPct}% más caro que la competencia (más margen, menos visitas)`
-          : '⚪ En línea con los precios de la ciudad';
-
-    priceBlock = `
-      <div class="price-control">
-        <div class="price-control-head">
-          <span>Estrategia de Precios</span>
-          <strong id="slider-price-label">${pct}% ($${Math.round(def.basePrice * tile.priceMultiplier)})</strong>
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `mk-card ${allowed ? 'can-buy' : 'disabled'}`;
+    btn.innerHTML = `
+      <div class="mk-card-head" style="background:${col.hex};">
+        <span>🎲 ${formatRolls(c.rolls)}</span>
+        <span>${ICONS[c.icon].emoji} ×${slot.count}</span>
+      </div>
+      <div class="mk-card-body">
+        <div class="mk-card-title">${c.emoji} ${c.name}</div>
+        <div class="mk-card-desc">${c.desc}</div>
+        <div class="mk-card-foot">
+          <span class="price-tag">🪙 ${c.cost}</span>
+          <span style="color:${allowed ? '#4ade80' : '#94a3b8'}">${allowed ? 'Comprar' : col.label.split(' ')[0]}</span>
         </div>
-        <input id="slider-tile-price" class="price-slider" type="range" min="65" max="150" step="5" value="${pct}" />
-        <div class="price-compare">${compText}</div>
       </div>
     `;
+    if (allowed) {
+      btn.addEventListener('click', () => client.send({ type: 'buy', rowKey, cardId: slot.cardId }));
+    }
+    marketCards.appendChild(btn);
   }
-
-  inspectorPanel.innerHTML = `
-    <div class="inspector-header">
-      <div class="inspector-title">
-        <span style="font-size:24px">${def.icon}</span>
-        <div>
-          <h3>${def.name} <span style="color:#facc15">Nv.${tile.level}</span></h3>
-          <div class="inspector-sub">${def.desc}</div>
-        </div>
-      </div>
-      <button class="close-btn" id="btn-close-insp">✕</button>
-    </div>
-    <div class="stat-grid">
-      <div class="stat-box"><span>Mantenimiento</span><strong>$${Math.round(def.upkeep * (1 + (tile.level - 1) * 0.35))}/m</strong></div>
-      <div class="stat-box"><span>${def.kind === 'shop' ? 'Ingresos Totales' : 'Prestigio'}</span><strong>${def.kind === 'shop' ? formatMoney(tile.revenueTotal) : '+' + Math.round((def.prestige || 0) * (1 + (tile.level - 1) * 0.42))}</strong></div>
-    </div>
-    ${priceBlock}
-    <div class="inspector-actions">
-      ${
-        upCost
-          ? `<button id="btn-insp-upgrade" class="btn-small btn-upgrade">⬆️ Mejorar (${formatMoney(upCost)})</button>`
-          : `<button class="btn-small" style="background:rgba(255,255,255,0.1)" disabled>★ Nivel Máximo</button>`
-      }
-      <button id="btn-insp-demolish" class="btn-small btn-danger">🔨 +${formatMoney(refund)}</button>
-    </div>
-  `;
-
-  inspectorPanel.classList.remove('hidden');
-  inspectorPanel.querySelector('#btn-close-insp').addEventListener('click', closeInspector);
-
-  const slider = inspectorPanel.querySelector('#slider-tile-price');
-  if (slider) {
-    const label = inspectorPanel.querySelector('#slider-price-label');
-    slider.addEventListener('pointerdown', () => {
-      state.isDraggingSlider = true;
-    });
-    slider.addEventListener('input', (e) => {
-      state.isDraggingSlider = true;
-      const val = Number(e.target.value);
-      if (label) label.textContent = `${val}% ($${Math.round((def.basePrice * val) / 100)})`;
-    });
-    slider.addEventListener('change', (e) => {
-      state.isDraggingSlider = false;
-      client.send({ type: 'set_price', gx, gz, priceMultiplier: Number(e.target.value) / 100 });
-    });
-    slider.addEventListener('pointercancel', () => {
-      state.isDraggingSlider = false;
-    });
-  }
-
-  const btnUp = inspectorPanel.querySelector('#btn-insp-upgrade');
-  if (btnUp) {
-    btnUp.addEventListener('click', () => {
-      client.send({ type: 'upgrade', gx, gz });
-    });
-  }
-
-  inspectorPanel.querySelector('#btn-insp-demolish').addEventListener('click', () => {
-    client.send({ type: 'demolish', gx, gz });
-    closeInspector();
-  });
 }
 
-// === NEWS & CHAT DRAWER ===
-function renderNews() {
-  const feed = state.snapshot?.newsFeed || [];
-  newsList.innerHTML = feed
+function renderSwapModal() {
+  const g = appState.game;
+  if (g.phase !== 'swap_decision' || !isMyTurn()) {
+    swapModal.classList.add('hidden');
+    return;
+  }
+  swapModal.classList.remove('hidden');
+  const me = getMe();
+
+  const myCol = document.createElement('div');
+  myCol.className = 'swap-col';
+  myCol.innerHTML = '<h4>Entregas una tuya:</h4>';
+  for (const [id, qty] of Object.entries(me.establishments)) {
+    const c = ESTABLISHMENTS[id];
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `swap-item ${appState.swapMyCard === id ? 'selected' : ''}`;
+    b.textContent = `${c.emoji} ${c.name} (🎲${formatRolls(c.rolls)}) ×${qty}`;
+    b.addEventListener('click', () => {
+      appState.swapMyCard = id;
+      renderSwapModal();
+    });
+    myCol.appendChild(b);
+  }
+
+  const rivalCol = document.createElement('div');
+  rivalCol.className = 'swap-col';
+  rivalCol.innerHTML = '<h4>Tomas de un rival:</h4>';
+  for (const r of g.players) {
+    if (r.id === me.id) continue;
+    for (const [id, qty] of Object.entries(r.establishments)) {
+      const c = ESTABLISHMENTS[id];
+      const selected = appState.swapTargetSeat === r.seatIndex && appState.swapTheirCard === id;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `swap-item ${selected ? 'selected' : ''}`;
+      b.textContent = `${c.emoji} ${c.name} · ${r.name} (×${qty})`;
+      b.addEventListener('click', () => {
+        appState.swapTargetSeat = r.seatIndex;
+        appState.swapTheirCard = id;
+        renderSwapModal();
+      });
+      rivalCol.appendChild(b);
+    }
+  }
+
+  swapContent.innerHTML = '';
+  swapContent.append(myCol, rivalCol);
+}
+
+function renderVictoryModal() {
+  const g = appState.game;
+  if (g.phase !== 'finished') {
+    victoryModal.classList.add('hidden');
+    return;
+  }
+  victoryModal.classList.remove('hidden');
+  const winner = g.players[g.winnerSeat];
+  victoryTitle.textContent = winner ? `🏆 ¡${winner.name} Gana!` : '¡Fin de la Partida!';
+  victoryReason.textContent = g.winReason;
+
+  const sorted = [...g.players].sort((a, b) => b.landmarks.length - a.landmarks.length || b.coins - a.coins);
+  victoryStandings.innerHTML = sorted
     .map(
-      (n) =>
-        `<div class="news-item" style="border-left-color:${n.color}">${n.text}<span class="news-time">${n.time}</span></div>`
+      (p, i) => `<div class="seat-row" style="border-left-color:${p.color}">
+        <span>#${i + 1} ${p.name}</span>
+        <span>🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}</span>
+      </div>`
     )
     .join('');
 }
 
-function renderChat() {
-  chatList.innerHTML = state.chatMessages
-    .map(
-      (m) =>
-        `<div class="news-item" style="border-left-color:${m.color}"><strong style="color:${m.color}">${m.sender}</strong> <span class="news-time">(${m.mallName})</span><br/>${m.text}</div>`
-    )
+function renderLogAndChat() {
+  const g = appState.game;
+  if (!g) return;
+  logList.innerHTML = g.log
+    .map((item) => `<div class="log-item" style="border-left-color:${item.color}">${item.text}</div>`)
+    .join('');
+
+  chatList.innerHTML = g.chat
+    .map((m) => `<div class="log-item" style="border-left-color:${m.color}"><strong style="color:${m.color}">${m.sender}:</strong> ${m.text}</div>`)
     .join('');
   chatList.scrollTop = chatList.scrollHeight;
 }
 
-// === UI EVENT BINDINGS ===
-function initControls() {
-  // Bottom dock tabs
-  document.querySelectorAll('.dock-tab[data-tab]').forEach((tabBtn) => {
-    tabBtn.addEventListener('click', () => {
-      state.activeTab = tabBtn.dataset.tab;
-      document.querySelectorAll('.dock-tab[data-tab]').forEach((b) => b.classList.remove('active'));
-      tabBtn.classList.add('active');
-      if (state.selectedTool?.type === 'demolish') setTool(null);
-      renderDock();
+// === INIT LOBBY & CONTROLS ===
+function initUI() {
+  const params = new URLSearchParams(window.location.search);
+  const invited = params.get('room');
+  if (invited) inputRoomCode.value = invited.toUpperCase();
+
+  inputName.value = localStorage.getItem('mk2_name') || 'Alcalde';
+
+  PLAYER_COLORS.forEach((hex, idx) => {
+    const sw = document.createElement('button');
+    sw.type = 'button';
+    sw.className = `color-swatch ${idx === 0 ? 'selected' : ''}`;
+    sw.style.background = hex;
+    sw.addEventListener('click', () => {
+      appState.selectedColor = hex;
+      colorPicker.querySelectorAll('.color-swatch').forEach((s) => s.classList.remove('selected'));
+      sw.classList.add('selected');
+    });
+    colorPicker.appendChild(sw);
+  });
+
+  const joinWithMode = (mode) => {
+    lobbyError.classList.add('hidden');
+    const name = inputName.value.trim() || 'Alcalde';
+    localStorage.setItem('mk2_name', name);
+    const ok = client.send({
+      type: 'join',
+      mode,
+      roomCode: inputRoomCode.value.trim().toUpperCase(),
+      name,
+      color: appState.selectedColor
+    });
+    if (!ok) {
+      lobbyError.textContent = 'Conectando con el servidor... vuelve a pulsar en un segundo.';
+      lobbyError.classList.remove('hidden');
+    }
+  };
+
+  document.getElementById('btn-play-solo').addEventListener('click', () => joinWithMode('solo'));
+  document.getElementById('btn-join-public').addEventListener('click', () => joinWithMode('public'));
+  document.getElementById('btn-create-private').addEventListener('click', () => joinWithMode('create'));
+  document.getElementById('btn-join-private').addEventListener('click', () => {
+    if (!inputRoomCode.value.trim()) {
+      lobbyError.textContent = 'Escribe el código de la sala privada (ej. MK2-7K4B).';
+      lobbyError.classList.remove('hidden');
+      return;
+    }
+    joinWithMode('private');
+  });
+
+  // Waiting room buttons
+  const copyInvite = async () => {
+    if (!appState.roomId) return;
+    const url = `${window.location.origin}/?room=${encodeURIComponent(appState.roomId)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast(`🔗 Enlace copiado (${appState.roomId}) — ¡compártelo con tus amigos!`);
+    } catch {
+      showToast(`Código de sala: ${appState.roomId}`);
+    }
+  };
+
+  document.getElementById('btn-copy-invite').addEventListener('click', copyInvite);
+  document.getElementById('btn-room-badge').addEventListener('click', copyInvite);
+
+  btnStartBots.addEventListener('click', () => client.send({ type: 'start_game', fillWithBots: true, totalSeats: 4 }));
+  btnStartHumans.addEventListener('click', () => client.send({ type: 'start_game', fillWithBots: false }));
+  document.getElementById('btn-rematch').addEventListener('click', () => client.send({ type: 'start_game', fillWithBots: true, totalSeats: 4 }));
+
+  // Market row tabs
+  document.querySelectorAll('.dock-tab[data-row]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      appState.activeMarketRow = tab.dataset.row;
+      appState.dockCollapsed = false;
+      document.getElementById('btn-collapse-dock').textContent = '▾';
+      document.querySelectorAll('.dock-tab[data-row]').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      renderMarket();
+      renderActionBar();
     });
   });
 
-  document.getElementById('btn-demolish-mode').addEventListener('click', () => {
-    setTool(state.selectedTool?.type === 'demolish' ? null : { type: 'demolish' });
+  document.getElementById('btn-collapse-dock').addEventListener('click', (e) => {
+    appState.dockCollapsed = !appState.dockCollapsed;
+    e.currentTarget.textContent = appState.dockCollapsed ? '▴' : '▾';
+    renderMarket();
+    renderActionBar();
   });
 
-  document.getElementById('btn-rotate-build').addEventListener('click', () => {
-    if (state.selectedTool?.type === 'build') {
-      state.selectedTool.rotation = (state.selectedTool.rotation + 1) % 4;
-      showToast('Edificio rotado 90°');
-    }
-  });
+  // Camera buttons
+  document.getElementById('btn-cam-table').addEventListener('click', () => cameraCtrl.focusTable(Math.max(0, appState.mySeatIndex)));
+  document.getElementById('btn-cam-my-town').addEventListener('click', () => cameraCtrl.focusSeat(Math.max(0, appState.mySeatIndex)));
+  document.getElementById('btn-cam-dice').addEventListener('click', () => cameraCtrl.focusDice());
+  document.getElementById('btn-cam-rotate').addEventListener('click', () => cameraCtrl.rotateStep(45));
 
-  document.getElementById('btn-cancel-tool').addEventListener('click', () => setTool(null));
-
-  // Camera buttons (great for touchscreens!)
-  document.getElementById('btn-cam-my-mall').addEventListener('click', () => cameraController.focusPlot(state.mySlotIndex));
-  document.getElementById('btn-cam-city').addEventListener('click', () => cameraController.focusCity());
-  document.getElementById('btn-cam-rotate').addEventListener('click', () => cameraController.rotateStep(45));
-  document.getElementById('btn-cam-zoom-in').addEventListener('click', () => cameraController.zoomStep(0.8));
-  document.getElementById('btn-cam-zoom-out').addEventListener('click', () => cameraController.zoomStep(1.25));
-
-  // Share room link
-  document.getElementById('btn-room-badge').addEventListener('click', async () => {
-    if (!state.roomId) return;
-    const shareUrl = `${window.location.origin}/?room=${encodeURIComponent(state.roomId)}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      showToast(`🔗 Enlace de sala ${state.roomId} copiado para invitar amigos`);
-    } catch {
-      showToast(`Sala actual: ${state.roomId}`);
-    }
-  });
-
-  // Quality toggle (High PBR shadows vs Mobile Performance)
+  // Quality toggle
   document.getElementById('btn-toggle-quality').addEventListener('click', () => {
-    const next = sceneManager.qualityMode === 'high' ? 'perf' : 'high';
-    sceneManager.setQuality(next);
+    const next = tabletop.qualityMode === 'high' ? 'perf' : 'high';
+    tabletop.setQuality(next);
     showToast(next === 'high' ? '✨ Calidad Ultra 3D activada' : '⚡ Modo Rendimiento Móvil activado');
   });
 
-  // Chat & News drawer
-  document.getElementById('btn-toggle-chat').addEventListener('click', () => {
-    chatDrawer.classList.toggle('hidden');
-  });
-  document.getElementById('btn-close-chat').addEventListener('click', () => {
-    chatDrawer.classList.add('hidden');
-  });
+  // Log & Chat drawer
+  document.getElementById('btn-toggle-log').addEventListener('click', () => logDrawer.classList.toggle('hidden'));
+  document.getElementById('btn-close-log').addEventListener('click', () => logDrawer.classList.add('hidden'));
 
-  const tabNews = document.getElementById('tab-news');
+  const tabLog = document.getElementById('tab-log');
   const tabChat = document.getElementById('tab-chat');
-  tabNews.addEventListener('click', () => {
-    tabNews.classList.add('active');
+  tabLog.addEventListener('click', () => {
+    tabLog.classList.add('active');
     tabChat.classList.remove('active');
-    newsList.classList.remove('hidden');
+    logList.classList.remove('hidden');
     chatList.classList.add('hidden');
     chatForm.classList.add('hidden');
   });
   tabChat.addEventListener('click', () => {
     tabChat.classList.add('active');
-    tabNews.classList.remove('active');
+    tabLog.classList.remove('active');
     chatList.classList.remove('hidden');
     chatForm.classList.remove('hidden');
-    newsList.classList.add('hidden');
+    logList.classList.add('hidden');
   });
 
   chatForm.addEventListener('submit', (e) => {
@@ -743,32 +676,39 @@ function initControls() {
     chatInput.value = '';
   });
 
-  // Desktop keyboard shortcuts (Escape cancels tool, R rotates building, Q/E orbits camera)
-  window.addEventListener('keydown', (e) => {
-    if (!state.inGame || document.activeElement?.tagName === 'INPUT') return;
-    if (e.key === 'Escape') {
-      setTool(null);
-      closeInspector();
-    } else if (e.key.toLowerCase() === 'r' && state.selectedTool?.type === 'build') {
-      state.selectedTool.rotation = (state.selectedTool.rotation + 1) % 4;
-    } else if (e.key.toLowerCase() === 'q') {
-      cameraController.rotateStep(-30);
-    } else if (e.key.toLowerCase() === 'e') {
-      cameraController.rotateStep(30);
+  // Swap modal confirm / skip
+  document.getElementById('btn-confirm-swap').addEventListener('click', () => {
+    if (!appState.swapMyCard || appState.swapTargetSeat === null || !appState.swapTheirCard) {
+      showToast('Selecciona 1 carta tuya y 1 carta rival.', 'error');
+      return;
     }
+    client.send({
+      type: 'swap',
+      myCardId: appState.swapMyCard,
+      targetSeat: appState.swapTargetSeat,
+      theirCardId: appState.swapTheirCard,
+      skip: false
+    });
+    appState.swapMyCard = null;
+    appState.swapTargetSeat = null;
+    appState.swapTheirCard = null;
+  });
+
+  document.getElementById('btn-skip-swap').addEventListener('click', () => {
+    client.send({ type: 'swap', skip: true });
   });
 }
 
-// === MAIN 60FPS RENDER LOOP ===
-let lastTs = performance.now();
-function animate(now) {
-  requestAnimationFrame(animate);
-  const dt = Math.min(0.05, (now - lastTs) / 1000);
-  lastTs = now;
-  cameraController.update(dt, !state.inGame);
-  sceneManager.render(dt);
+// === 60FPS ANIMATION LOOP ===
+let lastTime = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  const idleOrbit = !appState.game || appState.game.phase === 'lobby';
+  cameraCtrl.update(dt, idleOrbit);
+  tabletop.render(dt);
 }
 
-initLobby();
-initControls();
-requestAnimationFrame(animate);
+initUI();
+requestAnimationFrame(loop);
