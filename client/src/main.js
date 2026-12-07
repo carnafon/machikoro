@@ -11,9 +11,16 @@ import {
 import { PLAYER_COLORS, SEAT_LAYOUTS, seatLocalToWorld } from '@shared/boardLayout.js';
 import { TRIO_CARDS, getLinkedTrioNumbers } from '@shared/trioCards.js';
 import { FUJI_DECK_COUNTS, getFujiCardStyle } from '@shared/fujiCards.js';
+import {
+  TAVERN_CLANS,
+  TAVERN_EVENTS,
+  TAVERN_TARGET_COINS,
+  calculateTableTips
+} from '@shared/tavernCards.js';
 import { TabletopScene } from './graphics/TabletopScene.js';
 import { TrioScene } from './graphics/TrioScene.js';
 import { FujiScene } from './graphics/FujiScene.js';
+import { TavernScene } from './graphics/TavernScene.js';
 import { CameraController } from './controls/CameraController.js';
 import { GameClient } from './network/GameClient.js';
 
@@ -46,7 +53,7 @@ function getOrCreateSessionToken() {
 // === UNIFIED APP STATE ===
 const appState = {
   screen: 'home', // 'home' | 'lobby' | 'waiting' | 'playing'
-  selectedGame: 'machikoro2', // 'machikoro2' | 'trio' | 'fujiflush'
+  selectedGame: 'machikoro2', // 'machikoro2' | 'trio' | 'fujiflush' | 'littletavern'
   trioVariant: 'simple', // 'simple' | 'spicy'
   sessionToken: getOrCreateSessionToken(),
   myPlayerId: null,
@@ -68,7 +75,15 @@ const appState = {
   trioDockCollapsed: false,
 
   // Fuji Flush UI state
-  fujiDockCollapsed: false
+  fujiDockCollapsed: false,
+
+  // Little Tavern UI state
+  tavernDockTab: 'tables', // 'tables' | 'guide'
+  tavernDockCollapsed: false,
+  tavEvModalOpen: false,
+  tavEvMyGuestIdx: null,
+  tavEvRivalSeat: null,
+  tavEvRivalGuestIdx: null
 };
 
 // === DOM REFS ===
@@ -118,6 +133,12 @@ const trioDockContent = document.getElementById('trio-dock-content');
 const fujiDock = document.getElementById('fuji-dock');
 const fujiHandCards = document.getElementById('fuji-hand-cards');
 const fujiDockHint = document.getElementById('fuji-dock-hint');
+const tavernDock = document.getElementById('tavern-dock');
+const tavernDockContent = document.getElementById('tavern-dock-content');
+const tavernEventModal = document.getElementById('tavern-event-modal');
+const tavEvTitle = document.getElementById('tav-ev-title');
+const tavEvDesc = document.getElementById('tav-ev-desc');
+const tavEvBody = document.getElementById('tav-ev-body');
 
 const logDrawer = document.getElementById('log-drawer');
 const logList = document.getElementById('log-list');
@@ -144,12 +165,14 @@ window.addEventListener('error', (ev) => {
 let mkScene = null;
 let trioScene = null;
 let fujiScene = null;
+let tavernScene = null;
 let cameraCtrl = null;
 
 try {
   mkScene = new TabletopScene(canvas);
   trioScene = new TrioScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
   fujiScene = new FujiScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
+  tavernScene = new TavernScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
   cameraCtrl = new CameraController(mkScene.camera, canvas, {
     onTap: (clientX, clientY) => {
       if (
@@ -161,6 +184,16 @@ try {
         const centerIdx = trioScene.pickCenterCard(clientX, clientY, canvas);
         if (centerIdx !== null) {
           client.send({ type: 'trio_reveal_center', centerIndex: centerIdx });
+        }
+      } else if (
+        appState.game?.gameType === 'littletavern' &&
+        appState.game.phase === 'place_guest' &&
+        isMyTurn() &&
+        tavernScene
+      ) {
+        const seatIdx = tavernScene.pickTable(clientX, clientY, canvas);
+        if (seatIdx !== null) {
+          client.send({ type: 'tavern_place', targetSeat: seatIdx });
         }
       }
     }
@@ -219,6 +252,9 @@ function processEvents(events = []) {
       if (ev.seat === appState.mySeatIndex) {
         showToast(`✅ ¡Tu ${ev.value} sobrevivió toda la ronda! Descartas sin robar.`);
       }
+    } else if (ev.type === 'tavern_round_scored') {
+      tavernScene?.triggerRoundPayouts(ev.payouts || []);
+      showToast(`💰 ¡Fin de Ronda ${ev.round}! Propinas cobradas.`);
     }
   }
 }
@@ -232,6 +268,7 @@ function openHomePortal(leaveServerRoom = false) {
   appState.roomId = null;
   appState.game = null;
   appState.mySeatIndex = -1;
+  appState.tavEvModalOpen = false;
 
   // Clean URL ?room= param without reloading
   if (window.location.search.includes('room=')) {
@@ -244,6 +281,7 @@ function openHomePortal(leaveServerRoom = false) {
   hud.classList.add('hidden');
   victoryModal.classList.add('hidden');
   swapModal.classList.add('hidden');
+  tavernEventModal.classList.add('hidden');
   inviteBanner.classList.add('hidden');
   inputRoomCode.value = '';
 
@@ -268,16 +306,17 @@ function selectGameForLobby(gameId) {
 
   const isTrio = def.id === 'trio';
   const isFuji = def.id === 'fujiflush';
+  const isTavern = def.id === 'littletavern';
   trioVariantRow.classList.toggle('hidden', !isTrio);
   const btnSolo = document.getElementById('btn-play-solo');
   btnSolo.style.background = def.gradient;
   const botCount = (def.defaultBotsTotal || 4) - 1;
   btnSolo.querySelector('span').textContent = `🎲 Partida Rápida (Tú vs ${botCount} Bots IA)`;
 
-  if (isTrio || isFuji) {
+  if (isTrio || isFuji || isTavern) {
     cameraCtrl?.focusTable(0);
     if (cameraCtrl) {
-      cameraCtrl.desiredDistance = isFuji ? 46 : 42;
+      cameraCtrl.desiredDistance = isFuji ? 46 : isTavern ? 44 : 42;
       cameraCtrl.desiredPhi = 0.74;
     }
   } else {
@@ -434,10 +473,14 @@ const client = new GameClient({
       lobbyError.classList.add('hidden');
 
       syncActive3DScene(msg.state);
-      if (appState.selectedGame === 'trio' || appState.selectedGame === 'fujiflush') {
+      if (
+        appState.selectedGame === 'trio' ||
+        appState.selectedGame === 'fujiflush' ||
+        appState.selectedGame === 'littletavern'
+      ) {
         if (cameraCtrl) {
           cameraCtrl.desiredTarget.set(0, 0, 0);
-          cameraCtrl.desiredDistance = appState.selectedGame === 'fujiflush' ? 46 : 41;
+          cameraCtrl.desiredDistance = appState.selectedGame === 'fujiflush' ? 46 : 43;
           cameraCtrl.desiredPhi = 0.72;
           cameraCtrl.desiredTheta = 0;
         }
@@ -469,6 +512,8 @@ function syncActive3DScene(gameState) {
     trioScene?.syncState(gameState);
   } else if (gameState.gameType === 'fujiflush') {
     fujiScene?.syncState(gameState);
+  } else if (gameState.gameType === 'littletavern') {
+    tavernScene?.syncState(gameState);
   } else {
     mkScene?.syncState(gameState);
   }
@@ -485,6 +530,7 @@ function renderAll() {
     hud.classList.add('hidden');
     victoryModal.classList.add('hidden');
     swapModal.classList.add('hidden');
+    tavernEventModal.classList.add('hidden');
     renderWaitingRoom();
     return;
   }
@@ -496,15 +542,21 @@ function renderAll() {
 
   const isTrio = g.gameType === 'trio';
   const isFuji = g.gameType === 'fujiflush';
-  const isMK = !isTrio && !isFuji;
+  const isTavern = g.gameType === 'littletavern';
+  const isMK = !isTrio && !isFuji && !isTavern;
 
   marketDock.classList.toggle('hidden', !isMK);
-  actionBar.classList.toggle('hidden', !isMK);
   globalLandmarksStrip.classList.toggle('hidden', !isMK);
   trioDock.classList.toggle('hidden', !isTrio);
   trioRevealsStrip.classList.toggle('hidden', !isTrio);
   fujiDock.classList.toggle('hidden', !isFuji);
-  fujiStatusStrip.classList.toggle('hidden', !isFuji);
+  fujiStatusStrip.classList.toggle('hidden', !isFuji && !isTavern);
+  tavernDock.classList.toggle('hidden', !isTavern);
+  actionBar.classList.toggle('hidden', !isMK && !isTavern);
+
+  if (!isTavern) {
+    tavernEventModal.classList.add('hidden');
+  }
 
   if (isTrio) {
     swapModal.classList.add('hidden');
@@ -512,12 +564,277 @@ function renderAll() {
   } else if (isFuji) {
     swapModal.classList.add('hidden');
     renderFujiHUD();
+  } else if (isTavern) {
+    swapModal.classList.add('hidden');
+    renderTavernHUD();
   } else {
     renderMachiKoroHUD();
   }
 
   renderLogAndChat();
   renderVictoryModal();
+}
+
+// =========================================================================
+// LITTLE TAVERN HUD & EVENT SCROLL MODAL RENDERERS
+// =========================================================================
+function renderTavernHUD() {
+  const g = appState.game;
+  const me = getMe();
+  const active = g.players[g.turnIndex];
+  const mine = isMyTurn();
+  const allTables = g.players.map((p) => p.table);
+  const evDef = TAVERN_EVENTS[g.activeEventId];
+
+  // 1. Top Players Bar
+  playersBar.innerHTML = '';
+  g.players.forEach((p) => {
+    const isTurn = p.seatIndex === g.turnIndex && g.phase !== 'finished' && g.phase !== 'round_summary';
+    const isMe = p.id === appState.myPlayerId;
+    const chip = document.createElement('div');
+    chip.className = `player-chip ${isTurn ? 'active-turn' : ''}`;
+    chip.style.borderTopColor = p.color;
+    const guestIcons = p.table.map((x) => TAVERN_CLANS[x.clanId]?.emoji || '').join('');
+    const tipColor = p.currentTips >= 0 ? '#4ade80' : '#f87171';
+    chip.innerHTML = `
+      <div class="chip-top">
+        <span>${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''}</span>
+      </div>
+      <div class="chip-stats">
+        <span>🪙 ${p.coins}/${TAVERN_TARGET_COINS}</span>
+        <span style="color:${tipColor}">${p.currentTips >= 0 ? '+' : ''}${p.currentTips}🪙</span>
+      </div>
+      <div style="font-size:12px;margin-top:2px;letter-spacing:2px;">${guestIcons || '🪑🪑🪑🪑'}</div>
+    `;
+    playersBar.appendChild(chip);
+  });
+
+  // 2. Turn Banner
+  if (g.phase === 'finished') {
+    turnBanner.textContent = g.winReason;
+  } else if (g.phase === 'round_summary') {
+    turnBanner.textContent = `💰 Fin de Ronda ${g.round} · ¡Propinas repartidas!`;
+  } else if (g.phase === 'place_guest' && g.drawnGuest) {
+    const c = TAVERN_CLANS[g.drawnGuest.clanId];
+    turnBanner.textContent = mine
+      ? `🚪 Entró ${c.emoji} ${c.name} (${c.shortTip}) · ¡Toca una mesa libre!`
+      : `🚪 ${active?.name} sacó ${c.emoji} ${c.name} y elige dónde sentarlo...`;
+  } else {
+    turnBanner.textContent = mine
+      ? `🍺 Ronda ${g.round} · ¡TU TURNO! Roba un cliente o usa el Pergamino de Evento`
+      : `🍺 Ronda ${g.round} · Turno de ${active?.name || '...'}`;
+  }
+
+  // 3. Status Strip (Current Event Scroll or Drawn Guest Banner)
+  fujiStatusStrip.classList.remove('hidden');
+  if (g.phase === 'place_guest' && g.drawnGuest) {
+    const c = TAVERN_CLANS[g.drawnGuest.clanId];
+    fujiStatusStrip.innerHTML = `
+      <div class="trio-reveal-pill golden" style="border-color:${c.color}">
+        <span style="font-size:18px">${c.emoji}</span>
+        <span>${c.name}: <small style="color:#e2e8f0;font-weight:500;">${c.desc}</small></span>
+      </div>
+    `;
+  } else if (evDef) {
+    fujiStatusStrip.innerHTML = `
+      <div class="trio-reveal-pill" style="border-color:#10b981;">
+        <span>📜 Evento: ${evDef.emoji} ${evDef.name} (-1🪙)</span>
+        <small style="color:#94a3b8;font-weight:500;">· Mazo: ${g.guestDeckCount}</small>
+      </div>
+    `;
+  }
+
+  // 4. Floating Action Bar (Draw Guest / Use Event / Seat Guest Buttons / Next Round)
+  actionBar.innerHTML = '';
+  actionBar.classList.toggle('dock-collapsed', appState.tavernDockCollapsed);
+
+  if (g.phase === 'round_summary') {
+    actionBar.classList.remove('hidden');
+    const bNext = document.createElement('button');
+    bNext.className = 'act-btn act-keep';
+    bNext.textContent = `▶️ Empezar Ronda ${g.round + 1}`;
+    bNext.addEventListener('click', () => client.send({ type: 'tavern_next_round' }));
+    actionBar.appendChild(bNext);
+  } else if (mine && g.phase === 'choose_action') {
+    actionBar.classList.remove('hidden');
+    const bDraw = document.createElement('button');
+    bDraw.className = 'act-btn act-roll-2';
+    bDraw.textContent = '🚪 Robar Cliente';
+    bDraw.addEventListener('click', () => client.send({ type: 'tavern_draw' }));
+    actionBar.appendChild(bDraw);
+
+    const totalSeated = g.players.reduce((acc, p) => acc + p.table.length, 0);
+    if (evDef && (me?.coins || 0) >= evDef.cost && totalSeated > 0) {
+      const bEv = document.createElement('button');
+      bEv.className = 'act-btn act-roll-1';
+      bEv.textContent = `📜 ${evDef.emoji} ${evDef.name} (-1🪙)`;
+      bEv.addEventListener('click', () => {
+        if (evDef.targetType === 'instant') {
+          client.send({ type: 'tavern_event', params: {} });
+        } else {
+          appState.tavEvModalOpen = true;
+          appState.tavEvMyGuestIdx = null;
+          appState.tavEvRivalSeat = null;
+          appState.tavEvRivalGuestIdx = null;
+          renderTavernEventModal();
+        }
+      });
+      actionBar.appendChild(bEv);
+    }
+  } else if (mine && g.phase === 'place_guest' && g.drawnGuest) {
+    actionBar.classList.remove('hidden');
+    // Show 1-tap seating button for every open table with LIVE tip delta preview!
+    g.players.forEach((p) => {
+      if (p.table.length >= 4) return;
+      const before = calculateTableTips(allTables[p.seatIndex], allTables).total;
+      const simTables = allTables.map((t, i) => (i === p.seatIndex ? [...t, g.drawnGuest] : t));
+      const after = calculateTableTips(simTables[p.seatIndex], simTables).total;
+      const delta = after - before;
+      const isMe = p.seatIndex === appState.mySeatIndex;
+
+      const btn = document.createElement('button');
+      btn.className = `act-btn ${isMe ? 'act-keep' : 'act-pass'}`;
+      btn.style.borderLeft = `4px solid ${p.color}`;
+      btn.textContent = `${isMe ? '🪑 Mi Mesa' : `😈 ${p.name}`} (${delta >= 0 ? '+' : ''}${delta}🪙)`;
+      btn.addEventListener('click', () => client.send({ type: 'tavern_place', targetSeat: p.seatIndex }));
+      actionBar.appendChild(btn);
+    });
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  // 5. Bottom Tavern Dock (All Tables Overview OR Clan Guide)
+  tavernDockContent.classList.toggle('hidden', appState.tavernDockCollapsed);
+  if (!appState.tavernDockCollapsed) {
+    tavernDockContent.innerHTML = '';
+    if (appState.tavernDockTab === 'tables') {
+      g.players.forEach((p) => {
+        const isMe = p.id === appState.myPlayerId;
+        const card = document.createElement('div');
+        card.className = 'trio-rival-ask-card';
+        card.style.borderLeftColor = p.color;
+        card.style.minWidth = '200px';
+        const seatsHtml = [0, 1, 2, 3]
+          .map((i) => {
+            const guest = p.table[i];
+            if (!guest) return `<span style="opacity:0.35">🪑</span>`;
+            const c = TAVERN_CLANS[guest.clanId];
+            const tip = p.perGuestTips[i];
+            const col = tip > 0 ? '#4ade80' : tip < 0 ? '#f87171' : '#94a3b8';
+            return `<span style="background:rgba(255,255,255,0.08);padding:3px 6px;border-radius:7px;font-size:11.5px;">${c.emoji} <b style="color:${col}">${tip >= 0 ? '+' : ''}${tip}</b></span>`;
+          })
+          .join(' ');
+        card.innerHTML = `
+          <div class="chip-top">
+            <span>${p.name}${isMe ? ' (Tú)' : ''}</span>
+            <span style="color:#fde047">🪙 ${p.coins} (${p.currentTips >= 0 ? '+' : ''}${p.currentTips})</span>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">${seatsHtml}</div>
+        `;
+        tavernDockContent.appendChild(card);
+      });
+    } else {
+      for (const c of Object.values(TAVERN_CLANS)) {
+        const el = document.createElement('div');
+        el.className = 'mk-card';
+        el.style.width = '155px';
+        el.innerHTML = `
+          <div class="mk-card-head" style="background:${c.bg};border-bottom:2px solid ${c.color};">
+            <span>${c.emoji} ${c.name}</span><span>×${c.copies}</span>
+          </div>
+          <div class="mk-card-body"><div class="mk-card-desc">${c.desc}</div></div>
+        `;
+        tavernDockContent.appendChild(el);
+      }
+    }
+  }
+
+  if (appState.tavEvModalOpen) {
+    renderTavernEventModal();
+  }
+}
+
+function renderTavernEventModal() {
+  const g = appState.game;
+  if (!g || g.gameType !== 'littletavern' || !appState.tavEvModalOpen || !isMyTurn() || g.phase !== 'choose_action') {
+    appState.tavEvModalOpen = false;
+    tavernEventModal.classList.add('hidden');
+    return;
+  }
+  const ev = TAVERN_EVENTS[g.activeEventId];
+  const me = getMe();
+  if (!ev || !me) return;
+
+  tavernEventModal.classList.remove('hidden');
+  tavEvTitle.innerHTML = `${ev.emoji} ${ev.name}`;
+  tavEvDesc.textContent = ev.desc;
+  tavEvBody.innerHTML = '';
+
+  const needsOwn = ev.targetType === 'own_guest' || ev.targetType === 'swap_own_and_rival' || ev.targetType === 'own_guest_to_rival';
+  const needsRivalGuest = ev.targetType === 'swap_own_and_rival' || ev.targetType === 'rival_guest_to_me';
+  const needsRivalTable = ev.targetType === 'own_guest_to_rival';
+
+  if (needsOwn) {
+    const col = document.createElement('div');
+    col.className = 'swap-col';
+    col.innerHTML = '<h4>Elige un cliente de tu mesa:</h4>';
+    me.table.forEach((guest, idx) => {
+      const c = TAVERN_CLANS[guest.clanId];
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `swap-item ${appState.tavEvMyGuestIdx === idx ? 'selected' : ''}`;
+      b.textContent = `${c.emoji} ${c.name} (Silla ${idx + 1})`;
+      b.addEventListener('click', () => {
+        appState.tavEvMyGuestIdx = idx;
+        renderTavernEventModal();
+      });
+      col.appendChild(b);
+    });
+    tavEvBody.appendChild(col);
+  }
+
+  if (needsRivalGuest) {
+    const col = document.createElement('div');
+    col.className = 'swap-col';
+    col.innerHTML = '<h4>Elige un cliente rival:</h4>';
+    g.players.forEach((r) => {
+      if (r.id === me.id) return;
+      r.table.forEach((guest, idx) => {
+        const c = TAVERN_CLANS[guest.clanId];
+        const sel = appState.tavEvRivalSeat === r.seatIndex && appState.tavEvRivalGuestIdx === idx;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `swap-item ${sel ? 'selected' : ''}`;
+        b.textContent = `${c.emoji} ${c.name} · ${r.name}`;
+        b.addEventListener('click', () => {
+          appState.tavEvRivalSeat = r.seatIndex;
+          appState.tavEvRivalGuestIdx = idx;
+          renderTavernEventModal();
+        });
+        col.appendChild(b);
+      });
+    });
+    tavEvBody.appendChild(col);
+  }
+
+  if (needsRivalTable) {
+    const col = document.createElement('div');
+    col.className = 'swap-col';
+    col.innerHTML = '<h4>Elige mesa rival con hueco:</h4>';
+    g.players.forEach((r) => {
+      if (r.id === me.id || r.table.length >= 4) return;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `swap-item ${appState.tavEvRivalSeat === r.seatIndex ? 'selected' : ''}`;
+      b.textContent = `🪑 Mesa de ${r.name} (${r.table.length}/4)`;
+      b.addEventListener('click', () => {
+        appState.tavEvRivalSeat = r.seatIndex;
+        renderTavernEventModal();
+      });
+      col.appendChild(b);
+    });
+    tavEvBody.appendChild(col);
+  }
 }
 
 // === SHARED WAITING ROOM ===
@@ -1173,6 +1490,7 @@ function renderVictoryModal() {
   victoryModal.classList.remove('hidden');
   const isTrio = g.gameType === 'trio';
   const isFuji = g.gameType === 'fujiflush';
+  const isTavern = g.gameType === 'littletavern';
 
   if (isFuji && Array.isArray(g.winnerSeats) && g.winnerSeats.length > 1) {
     const names = g.winnerSeats.map((s) => g.players[s]?.name).filter(Boolean).join(' & ');
@@ -1188,7 +1506,9 @@ function renderVictoryModal() {
       ? b.trios.length - a.trios.length
       : isFuji
         ? a.handCount - b.handCount
-        : b.landmarks.length - a.landmarks.length || b.coins - a.coins
+        : isTavern
+          ? b.coins - a.coins
+          : b.landmarks.length - a.landmarks.length || b.coins - a.coins
   );
   victoryStandings.innerHTML = sorted
     .map((p, i) => {
@@ -1198,7 +1518,9 @@ function renderVictoryModal() {
           ? p.handCount === 0
             ? '🏆 ¡Sin cartas!'
             : `🃏 ${p.handCount} cartas`
-          : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
+          : isTavern
+            ? `🍺 🪙 ${p.coins} monedas`
+            : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
       return `<div class="seat-row" style="border-left-color:${p.color}">
         <span>#${i + 1} ${p.name}</span>
         <span>${right}</span>
@@ -1374,18 +1696,64 @@ function initUI() {
     renderFujiHUD();
   });
 
+  // Little Tavern Dock tabs & collapse toggle
+  document.querySelectorAll('.dock-tab[data-tavern-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      appState.tavernDockTab = tab.dataset.tavernTab;
+      appState.tavernDockCollapsed = false;
+      document.getElementById('btn-collapse-tavern').textContent = '▾';
+      document.querySelectorAll('.dock-tab[data-tavern-tab]').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      renderTavernHUD();
+    });
+  });
+
+  document.getElementById('btn-collapse-tavern').addEventListener('click', (e) => {
+    appState.tavernDockCollapsed = !appState.tavernDockCollapsed;
+    e.currentTarget.textContent = appState.tavernDockCollapsed ? '▴' : '▾';
+    renderTavernHUD();
+  });
+
+  // Little Tavern Event Scroll modal confirm / cancel
+  document.getElementById('btn-confirm-tav-ev').addEventListener('click', () => {
+    client.send({
+      type: 'tavern_event',
+      params: {
+        myGuestIdx: appState.tavEvMyGuestIdx,
+        rivalSeat: appState.tavEvRivalSeat,
+        rivalGuestIdx: appState.tavEvRivalGuestIdx
+      }
+    });
+    appState.tavEvModalOpen = false;
+    tavernEventModal.classList.add('hidden');
+  });
+  document.getElementById('btn-cancel-tav-ev').addEventListener('click', () => {
+    appState.tavEvModalOpen = false;
+    tavernEventModal.classList.add('hidden');
+  });
+
   // Camera buttons
   document.getElementById('btn-cam-table').addEventListener('click', () => {
-    if ((appState.selectedGame === 'trio' || appState.selectedGame === 'fujiflush') && cameraCtrl) {
+    if (
+      (appState.selectedGame === 'trio' ||
+        appState.selectedGame === 'fujiflush' ||
+        appState.selectedGame === 'littletavern') &&
+      cameraCtrl
+    ) {
       cameraCtrl.desiredTarget.set(0, 0, 0);
-      cameraCtrl.desiredDistance = appState.selectedGame === 'fujiflush' ? 46 : 42;
+      cameraCtrl.desiredDistance = appState.selectedGame === 'fujiflush' ? 46 : 43;
       cameraCtrl.desiredPhi = 0.72;
     } else {
       cameraCtrl?.focusTable(Math.max(0, appState.mySeatIndex));
     }
   });
   document.getElementById('btn-cam-my-town').addEventListener('click', () => {
-    if ((appState.selectedGame === 'trio' || appState.selectedGame === 'fujiflush') && cameraCtrl) {
+    if (
+      (appState.selectedGame === 'trio' ||
+        appState.selectedGame === 'fujiflush' ||
+        appState.selectedGame === 'littletavern') &&
+      cameraCtrl
+    ) {
       cameraCtrl.desiredTarget.set(0, 0, 10);
       cameraCtrl.desiredDistance = 26;
       cameraCtrl.desiredPhi = 0.88;
@@ -1451,7 +1819,7 @@ function initUI() {
   });
   document.getElementById('btn-skip-swap').addEventListener('click', () => client.send({ type: 'swap', skip: true }));
 
-  // Check if opened via direct invite link (?room=FUJ-XXXX, ?room=TRI-XXXX or ?room=MK2-XXXX)
+  // Check if opened via direct invite link (?room=TAV-XXXX, ?room=FUJ-XXXX, ?room=TRI-XXXX or ?room=MK2-XXXX)
   renderHomeGrid();
   const params = new URLSearchParams(window.location.search);
   const invited = params.get('room');
@@ -1465,7 +1833,7 @@ function initUI() {
   }
 }
 
-// === 60FPS RENDER LOOP (Switches cleanly across Machi Koro 2, Trío & Fuji Flush 3D scenes!) ===
+// === 60FPS RENDER LOOP (Switches cleanly across all 4 Tabletop Ander Games 3D scenes!) ===
 let lastTime = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
@@ -1482,6 +1850,8 @@ function loop(now) {
     trioScene.render(dt);
   } else if (activeType === 'fujiflush' && fujiScene) {
     fujiScene.render(dt);
+  } else if (activeType === 'littletavern' && tavernScene) {
+    tavernScene.render(dt);
   } else {
     mkScene?.render(dt);
   }

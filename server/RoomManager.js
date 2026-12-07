@@ -1,6 +1,7 @@
 import { MachiKoroGame } from './MachiKoroGame.js';
 import { TrioGame } from './TrioGame.js';
 import { FujiFlushGame } from './FujiFlushGame.js';
+import { LittleTavernGame } from './LittleTavernGame.js';
 import { GAMES_REGISTRY, inferGameTypeFromRoomCode } from '../shared/gamesRegistry.js';
 
 const EMPTY_PRIVATE_TTL_MS = 5 * 60 * 1000;
@@ -18,6 +19,7 @@ function generateRoomCode(gameType) {
 function createGameInstance(gameType, roomId, isPublic) {
   if (gameType === 'trio') return new TrioGame(roomId, isPublic);
   if (gameType === 'fujiflush') return new FujiFlushGame(roomId, isPublic);
+  if (gameType === 'littletavern') return new LittleTavernGame(roomId, isPublic);
   const mk = new MachiKoroGame(roomId, isPublic);
   mk.gameType = 'machikoro2';
   return mk;
@@ -29,6 +31,7 @@ export class RoomManager {
     this.ensurePublicRoom('machikoro2');
     this.ensurePublicRoom('trio');
     this.ensurePublicRoom('fujiflush');
+    this.ensurePublicRoom('littletavern');
   }
 
   ensurePublicRoom(gameType = 'machikoro2') {
@@ -48,7 +51,8 @@ export class RoomManager {
       }
     }
     // 3. Create a fresh public table for this game
-    const basePrefix = type === 'trio' ? 'TRIO-' : type === 'fujiflush' ? 'FUJ-MESA-' : 'MK2-MESA-';
+    const basePrefix =
+      type === 'trio' ? 'TRIO-' : type === 'fujiflush' ? 'FUJ-MESA-' : type === 'littletavern' ? 'TAV-MESA-' : 'MK2-MESA-';
     let idx = 1;
     while (this.rooms.has(`${basePrefix}${idx}`)) idx++;
     const id = `${basePrefix}${idx}`;
@@ -218,7 +222,7 @@ export class RoomManager {
 
   getStats() {
     let totalPlayers = 0;
-    const byGame = { machikoro2: 0, trio: 0, fujiflush: 0 };
+    const byGame = { machikoro2: 0, trio: 0, fujiflush: 0, littletavern: 0 };
     for (const room of this.rooms.values()) {
       totalPlayers += room.clients.size;
       if (byGame[room.gameType] !== undefined) {

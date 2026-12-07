@@ -17,6 +17,9 @@ Plataforma web multijugador en **3D ultrarealista (Three.js PBR)** para jugar a 
 ### 3. 🗻 Fuji Flush (3D · 3–8 jugadores)
 - Reglas oficiales de *Fuji Flush* (Friedemann Friese): baraja exacta de **90 cartas** del `2` al `20`, reparto de 6 cartas (3–6 jugadores) o 5 cartas (7–8 jugadores), **alianzas automáticas** sumando cartas iguales sobre la mesa (con rayos dorados 3D uniendo a los aliados!), barrido automático de grupos menores con robo de carta, supervivencia al volver tu turno y **victoria individual o compartida en alianza** al pasar tu última carta.
 
+### 4. 🍺 Little Tavern (3D · 3–5 jugadores)
+- Reglas oficiales de *Little Tavern* (Repos Production): 7 clanes fantásticos + **Billy Billy** (Elfos, Enanos, Goblins tacaños `-2🪙`, Billy Billy, Nobles exclusivos, Románticos en pareja, Brujas globales y Aventureros), mesas de roble 3D con 4 sillas interactivas, paso de turno al receptor del cliente, **5 Pergaminos de Evento** (`-1🪙`) y carrera de rondas hasta **25 monedas**.
+
 ---
 
 ## Arquitectura Multi-Juego Extensible
@@ -28,18 +31,20 @@ CloudGame/
 │   ├── cards.js             # Catálogo oficial de Machi Koro 2
 │   ├── boardLayout.js       # Coordenadas 3D de Machi Koro 2
 │   ├── trioCards.js         # Baraja de 36 cartas y reglas Simple/Picante de Trío
-│   └── fujiCards.js         # Baraja oficial de 90 cartas (2–20) de Fuji Flush
+│   ├── fujiCards.js         # Baraja oficial de 90 cartas (2–20) de Fuji Flush
+│   └── tavernCards.js       # Clanes, propinas y eventos de Little Tavern
 ├── server/
 │   ├── index.js             # Servidor Express + WebSocket multi-juego
 │   ├── RoomManager.js       # Salas multi-juego, gracia móvil de 5 min y reconexión
 │   ├── MachiKoroGame.js     # Motor autoritativo de Machi Koro 2
 │   ├── TrioGame.js          # Motor autoritativo de Trío con privacidad de manos
-│   └── FujiFlushGame.js     # Motor autoritativo de Fuji Flush + IA táctica
+│   ├── FujiFlushGame.js     # Motor autoritativo de Fuji Flush + IA táctica
+│   └── LittleTavernGame.js  # Motor autoritativo de Little Tavern + IA pícara
 ├── client/
 │   ├── index.html           # Home "Tabletop Ander Games" + Lobbies + HUDs
 │   ├── public/manifest.json # Manifiesto PWA móvil
 │   └── src/
-│       ├── main.js          # Navegación Home ↔ Juegos, HUDs de los 3 juegos
+│       ├── main.js          # Navegación Home ↔ Juegos, HUDs de los 4 juegos
 │       ├── styles/main.css
 │       ├── network/GameClient.js
 │       ├── controls/CameraController.js
@@ -48,7 +53,8 @@ CloudGame/
 │           ├── MiniatureFactory.js
 │           ├── TabletopScene.js   # Escena 3D de Machi Koro 2
 │           ├── TrioScene.js       # Escena 3D de Trío
-│           └── FujiScene.js       # Escena 3D de Fuji Flush (Monte Fuji y alianzas)
+│           ├── FujiScene.js       # Escena 3D de Fuji Flush
+│           └── TavernScene.js     # Escena 3D de Little Tavern (mesas de roble y taberna)
 ├── render.yaml
 └── package.json
 ```

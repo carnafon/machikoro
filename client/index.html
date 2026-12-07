@@ -256,6 +256,18 @@
           </div>
           <div id="fuji-hand-cards" class="trio-dock-content"></div>
         </footer>
+
+        <!-- LITTLE TAVERN: Bottom Tables Overview & Clan Guide Dock -->
+        <footer id="tavern-dock" class="hud-bottom hidden">
+          <div class="dock-header-row">
+            <div class="dock-tabs">
+              <button class="dock-tab active" data-tavern-tab="tables">🪑 Mesas de la Taberna</button>
+              <button class="dock-tab" data-tavern-tab="guide">📖 Guía de Clanes</button>
+            </div>
+            <button id="btn-collapse-tavern" class="collapse-btn" title="Plegar o desplegar">▾</button>
+          </div>
+          <div id="tavern-dock-content" class="trio-dock-content"></div>
+        </footer>
       </div>
 
       <!-- MACHI KORO 2: BUSINESS CENTER SWAP MODAL -->
@@ -268,6 +280,20 @@
           <div class="lobby-actions" style="margin-top:12px;flex-direction:row;">
             <button id="btn-confirm-swap" class="btn-primary" style="flex:1;">Confirmar Intercambio</button>
             <button id="btn-skip-swap" class="btn-secondary">Saltar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- LITTLE TAVERN: EVENT SCROLL TARGET MODAL -->
+      <div id="tavern-event-modal" class="overlay-screen hidden">
+        <div class="lobby-card" style="max-width:520px;">
+          <div id="tav-ev-badge" class="lobby-badge">📜 PERGAMINO DE EVENTO (-1🪙)</div>
+          <h2 id="tav-ev-title" class="lobby-title" style="font-size:22px;">Evento de <span>Taberna</span></h2>
+          <p id="tav-ev-desc" class="lobby-subtitle"></p>
+          <div id="tav-ev-body" class="swap-grid"></div>
+          <div class="lobby-actions" style="margin-top:12px;flex-direction:row;">
+            <button id="btn-confirm-tav-ev" class="btn-primary" style="flex:1;">Activar Evento (-1🪙)</button>
+            <button id="btn-cancel-tav-ev" class="btn-secondary">Cancelar</button>
           </div>
         </div>
       </div>

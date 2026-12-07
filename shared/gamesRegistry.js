@@ -53,11 +53,28 @@ export const GAMES_REGISTRY = {
     maxPlayers: 8,
     defaultBotsTotal: 5,
     available: true
+  },
+  littletavern: {
+    id: 'littletavern',
+    name: 'Little Tavern',
+    tagline: 'Sienta a los clientes más generosos en tu mesa, cuela goblins tacaños a tus rivales, usa eventos y sé el primero en llegar a 25 monedas.',
+    badge: '3D · TABERNA & PIQUE',
+    playersLabel: '3–5 jugadores',
+    durationLabel: '15–20 min',
+    icon: '🍺',
+    accent: '#10b981',
+    gradient: 'linear-gradient(135deg, #059669, #d97706)',
+    codePrefix: 'TAV-',
+    minPlayers: 3,
+    maxPlayers: 5,
+    defaultBotsTotal: 4,
+    available: true
   }
 };
 
 export function inferGameTypeFromRoomCode(code) {
   const upper = String(code || '').trim().toUpperCase();
+  if (upper.startsWith('TAV-')) return 'littletavern';
   if (upper.startsWith('FUJ-')) return 'fujiflush';
   if (upper.startsWith('TRI-') || upper.startsWith('TRIO-')) return 'trio';
   if (upper.startsWith('MK2-') || upper.startsWith('MESA-')) return 'machikoro2';

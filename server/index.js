@@ -24,7 +24,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'tabletop-ander-games',
-    games: ['machikoro2', 'trio', 'fujiflush'],
+    games: ['machikoro2', 'trio', 'fujiflush', 'littletavern'],
     uptimeSec: Math.round(process.uptime()),
     ...roomManager.getStats()
   });
@@ -163,6 +163,24 @@ wss.on('connection', (ws) => {
     if (msg.type === 'start_game') {
       const defaultTotal = currentRoom.gameType === 'fujiflush' ? 5 : 4;
       res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || defaultTotal);
+    } else if (currentRoom.gameType === 'littletavern') {
+      // === LITTLE TAVERN ACTIONS ===
+      switch (msg.type) {
+        case 'tavern_draw':
+          res = game.drawGuest(playerId);
+          break;
+        case 'tavern_place':
+          res = game.placeGuest(playerId, msg.targetSeat);
+          break;
+        case 'tavern_event':
+          res = game.useEvent(playerId, msg.params || {});
+          break;
+        case 'tavern_next_round':
+          res = game.continueNextRound(playerId);
+          break;
+        default:
+          return;
+      }
     } else if (currentRoom.gameType === 'fujiflush') {
       // === FUJI FLUSH ACTIONS ===
       if (msg.type === 'fuji_play') {
