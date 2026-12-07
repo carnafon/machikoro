@@ -10,8 +10,10 @@ import {
 } from '@shared/cards.js';
 import { PLAYER_COLORS, SEAT_LAYOUTS, seatLocalToWorld } from '@shared/boardLayout.js';
 import { TRIO_CARDS, getLinkedTrioNumbers } from '@shared/trioCards.js';
+import { FUJI_DECK_COUNTS, getFujiCardStyle } from '@shared/fujiCards.js';
 import { TabletopScene } from './graphics/TabletopScene.js';
 import { TrioScene } from './graphics/TrioScene.js';
+import { FujiScene } from './graphics/FujiScene.js';
 import { CameraController } from './controls/CameraController.js';
 import { GameClient } from './network/GameClient.js';
 
@@ -44,7 +46,7 @@ function getOrCreateSessionToken() {
 // === UNIFIED APP STATE ===
 const appState = {
   screen: 'home', // 'home' | 'lobby' | 'waiting' | 'playing'
-  selectedGame: 'machikoro2', // 'machikoro2' | 'trio'
+  selectedGame: 'machikoro2', // 'machikoro2' | 'trio' | 'fujiflush'
   trioVariant: 'simple', // 'simple' | 'spicy'
   sessionToken: getOrCreateSessionToken(),
   myPlayerId: null,
@@ -63,7 +65,10 @@ const appState = {
 
   // Trio UI state
   trioDockTab: 'hand', // 'hand' | 'center' | 'rivals'
-  trioDockCollapsed: false
+  trioDockCollapsed: false,
+
+  // Fuji Flush UI state
+  fujiDockCollapsed: false
 };
 
 // === DOM REFS ===
@@ -104,11 +109,15 @@ const hudRoomId = document.getElementById('hud-room-id');
 const turnBanner = document.getElementById('turn-banner');
 const globalLandmarksStrip = document.getElementById('global-landmarks-strip');
 const trioRevealsStrip = document.getElementById('trio-reveals-strip');
+const fujiStatusStrip = document.getElementById('fuji-status-strip');
 const actionBar = document.getElementById('action-bar');
 const marketDock = document.getElementById('market-dock');
 const marketCards = document.getElementById('market-cards');
 const trioDock = document.getElementById('trio-dock');
 const trioDockContent = document.getElementById('trio-dock-content');
+const fujiDock = document.getElementById('fuji-dock');
+const fujiHandCards = document.getElementById('fuji-hand-cards');
+const fujiDockHint = document.getElementById('fuji-dock-hint');
 
 const logDrawer = document.getElementById('log-drawer');
 const logList = document.getElementById('log-list');
@@ -134,11 +143,13 @@ window.addEventListener('error', (ev) => {
 // === SHARED 3D SCENES & CAMERA ===
 let mkScene = null;
 let trioScene = null;
+let fujiScene = null;
 let cameraCtrl = null;
 
 try {
   mkScene = new TabletopScene(canvas);
   trioScene = new TrioScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
+  fujiScene = new FujiScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
   cameraCtrl = new CameraController(mkScene.camera, canvas, {
     onTap: (clientX, clientY) => {
       if (
@@ -202,6 +213,12 @@ function processEvents(events = []) {
     } else if (ev.type === 'trio_won') {
       const def = TRIO_CARDS[ev.value];
       showToast(`🎉 ¡TRÍO de ${def.emoji} ${ev.value} (${def.name})!`);
+    } else if (ev.type === 'fuji_flushed') {
+      fujiScene?.triggerFlush(ev.flushedSeat, ev.flushedValue);
+    } else if (ev.type === 'fuji_survived') {
+      if (ev.seat === appState.mySeatIndex) {
+        showToast(`✅ ¡Tu ${ev.value} sobrevivió toda la ronda! Descartas sin robar.`);
+      }
     }
   }
 }
@@ -250,14 +267,17 @@ function selectGameForLobby(gameId) {
   inputRoomCode.placeholder = `${def.codePrefix}XXXX`;
 
   const isTrio = def.id === 'trio';
+  const isFuji = def.id === 'fujiflush';
   trioVariantRow.classList.toggle('hidden', !isTrio);
-  document.getElementById('btn-play-solo').style.background = def.gradient;
+  const btnSolo = document.getElementById('btn-play-solo');
+  btnSolo.style.background = def.gradient;
+  const botCount = (def.defaultBotsTotal || 4) - 1;
+  btnSolo.querySelector('span').textContent = `🎲 Partida Rápida (Tú vs ${botCount} Bots IA)`;
 
-  // Adjust camera nicely for the selected game's 3D table backdrop
-  if (isTrio) {
+  if (isTrio || isFuji) {
     cameraCtrl?.focusTable(0);
     if (cameraCtrl) {
-      cameraCtrl.desiredDistance = 42;
+      cameraCtrl.desiredDistance = isFuji ? 46 : 42;
       cameraCtrl.desiredPhi = 0.74;
     }
   } else {
@@ -414,10 +434,10 @@ const client = new GameClient({
       lobbyError.classList.add('hidden');
 
       syncActive3DScene(msg.state);
-      if (appState.selectedGame === 'trio') {
+      if (appState.selectedGame === 'trio' || appState.selectedGame === 'fujiflush') {
         if (cameraCtrl) {
           cameraCtrl.desiredTarget.set(0, 0, 0);
-          cameraCtrl.desiredDistance = 41;
+          cameraCtrl.desiredDistance = appState.selectedGame === 'fujiflush' ? 46 : 41;
           cameraCtrl.desiredPhi = 0.72;
           cameraCtrl.desiredTheta = 0;
         }
@@ -447,6 +467,8 @@ function syncActive3DScene(gameState) {
   if (!gameState) return;
   if (gameState.gameType === 'trio') {
     trioScene?.syncState(gameState);
+  } else if (gameState.gameType === 'fujiflush') {
+    fujiScene?.syncState(gameState);
   } else {
     mkScene?.syncState(gameState);
   }
@@ -473,15 +495,23 @@ function renderAll() {
   hudRoomId.textContent = g.roomId;
 
   const isTrio = g.gameType === 'trio';
-  marketDock.classList.toggle('hidden', isTrio);
-  actionBar.classList.toggle('hidden', isTrio);
-  globalLandmarksStrip.classList.toggle('hidden', isTrio);
+  const isFuji = g.gameType === 'fujiflush';
+  const isMK = !isTrio && !isFuji;
+
+  marketDock.classList.toggle('hidden', !isMK);
+  actionBar.classList.toggle('hidden', !isMK);
+  globalLandmarksStrip.classList.toggle('hidden', !isMK);
   trioDock.classList.toggle('hidden', !isTrio);
   trioRevealsStrip.classList.toggle('hidden', !isTrio);
+  fujiDock.classList.toggle('hidden', !isFuji);
+  fujiStatusStrip.classList.toggle('hidden', !isFuji);
 
   if (isTrio) {
     swapModal.classList.add('hidden');
     renderTrioHUD();
+  } else if (isFuji) {
+    swapModal.classList.add('hidden');
+    renderFujiHUD();
   } else {
     renderMachiKoroHUD();
   }
@@ -496,7 +526,8 @@ function renderWaitingRoom() {
   const isTrio = g.gameType === 'trio';
   const def = GAMES_REGISTRY[g.gameType || 'machikoro2'];
   const isHost = g.hostPlayerId === appState.myPlayerId;
-  const maxSeats = isTrio ? 6 : 4;
+  const maxSeats = def.maxPlayers || 4;
+  const displaySlots = Math.max(def.defaultBotsTotal || 4, g.players.length);
 
   waitRoomId.textContent = g.roomId;
   waitGameName.textContent = def.name;
@@ -511,7 +542,7 @@ function renderWaitingRoom() {
   }
 
   const rows = [];
-  for (let idx = 0; idx < maxSeats; idx++) {
+  for (let idx = 0; idx < Math.min(maxSeats, displaySlots); idx++) {
     const p = g.players[idx];
     if (p) {
       const dot = p.connected === false ? '🟡' : '🟢';
@@ -519,7 +550,7 @@ function renderWaitingRoom() {
         <span>${dot} ${p.name} ${p.id === g.hostPlayerId ? '👑' : ''}</span>
         <span style="color:#94a3b8;font-size:11.5px;">${p.connected === false ? 'Reconectando...' : `Asiento ${idx + 1}`}</span>
       </div>`);
-    } else if (idx < 4) {
+    } else {
       rows.push(`<div class="seat-row" style="border-left-color:#334155;opacity:0.55;">
         <span>Asiento libre (Bot IA o amigo)</span>
         <span style="color:#64748b;font-size:11.5px;">Asiento ${idx + 1}</span>
@@ -532,6 +563,129 @@ function renderWaitingRoom() {
   btnStartBots.classList.toggle('hidden', !isHost);
   btnStartHumans.classList.toggle('hidden', !isHost || g.players.length < 2);
   waitHostNote.classList.toggle('hidden', isHost);
+}
+
+// =========================================================================
+// FUJI FLUSH HUD RENDERER
+// =========================================================================
+function renderFujiHUD() {
+  const g = appState.game;
+  const active = g.players[g.turnIndex];
+  const mine = isMyTurn();
+  const canPlay = mine && g.phase === 'playing';
+
+  // Build map of current table group totals for tactical preview badges
+  const tableGroups = new Map();
+  for (const p of g.players) {
+    if (p.playedValue === null) continue;
+    if (!tableGroups.has(p.playedValue)) {
+      tableGroups.set(p.playedValue, { count: p.groupCount, total: p.groupTotal });
+    }
+  }
+
+  // 1. Top Players Bar
+  playersBar.innerHTML = '';
+  g.players.forEach((p) => {
+    const isTurn = p.seatIndex === g.turnIndex && g.phase !== 'finished';
+    const isMe = p.id === appState.myPlayerId;
+    const isDangerZero = p.handCount === 0 && p.playedValue !== null;
+    const chip = document.createElement('div');
+    chip.className = `player-chip ${isTurn ? 'active-turn' : ''} ${isDangerZero ? 'danger-zero' : ''}`;
+    chip.style.borderTopColor = p.color;
+
+    const playedBadge =
+      p.playedValue !== null
+        ? p.groupCount > 1
+          ? `🔥 ${p.playedValue} (=${p.groupTotal})`
+          : `🗻 ${p.playedValue}`
+        : '—';
+
+    chip.innerHTML = `
+      <div class="chip-top">
+        <span>${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''}</span>
+      </div>
+      <div class="chip-stats">
+        <span style="color:${isDangerZero ? '#f87171' : '#e2e8f0'}">${isDangerZero ? '🚨 0 cartas' : `🃏 ${p.handCount}`}</span>
+        <span style="color:${p.groupCount > 1 ? '#fde047' : '#38bdf8'}">${playedBadge}</span>
+      </div>
+    `;
+    playersBar.appendChild(chip);
+  });
+
+  // 2. Turn Banner
+  if (g.phase === 'finished') {
+    turnBanner.textContent = g.winReason;
+  } else if (mine) {
+    turnBanner.textContent = '🗻 ¡TU TURNO! Toca una carta para jugarla y barrer a los rivales';
+  } else {
+    turnBanner.textContent = `🗻 Turno de ${active?.name || '...'} eligiendo carta...`;
+  }
+
+  // 3. Center Status Strip (Deck count + latest action)
+  fujiStatusStrip.classList.remove('hidden');
+  fujiStatusStrip.innerHTML = `
+    <div class="trio-reveal-pill" style="border-color:#ef4444;">
+      <span>🎴 Mazo: ${g.drawCount}</span>
+      <span style="color:#94a3b8">|</span>
+      <span style="font-weight:600;color:#e2e8f0;">${g.lastActionSummary || 'Juega del 2 al 20'}</span>
+    </div>
+  `;
+
+  // 4. Bottom Hand Dock with Live Alliance & Flush Previews!
+  const myHand = g.myHand || [];
+  document.getElementById('badge-fuji-hand').textContent = `(${myHand.length})`;
+  fujiDockHint.textContent = canPlay ? 'Toca una carta para jugarla' : 'Esperando tu turno...';
+
+  fujiHandCards.classList.toggle('hidden', appState.fujiDockCollapsed);
+  if (appState.fujiDockCollapsed) return;
+  fujiHandCards.innerHTML = '';
+
+  if (myHand.length === 0) {
+    fujiHandCards.innerHTML = `<div style="padding:14px;color:#fde047;font-weight:700;font-size:13px;">🚨 ¡0 cartas en mano! Si tu carta en mesa sobrevive hasta tu próximo turno, ¡GANAS!</div>`;
+    return;
+  }
+
+  for (const card of myHand) {
+    const v = card.value;
+    const st = getFujiCardStyle(v);
+    const copies = FUJI_DECK_COUNTS[v] || 1;
+
+    // Predict alliance total & how many rivals this play will flush!
+    const existing = tableGroups.get(v);
+    const resultingTotal = existing ? existing.total + v : v;
+    let flushCount = 0;
+    for (const [otherVal, og] of tableGroups.entries()) {
+      if (otherVal !== v && og.total < resultingTotal) {
+        flushCount += og.count;
+      }
+    }
+
+    let tagHtml = `<div class="trio-card-spicy">${st.tier} · ×${copies}</div>`;
+    if (canPlay) {
+      if (myHand.length === 1) {
+        tagHtml = `<div class="fuji-tag last">🏆 ¡ÚLTIMA!</div>`;
+      } else if (existing) {
+        tagHtml = `<div class="fuji-tag alliance">🔥 ALIANZA=${resultingTotal}</div>`;
+      } else if (flushCount > 0) {
+        tagHtml = `<div class="fuji-tag flush">🌊 BARRE ×${flushCount}</div>`;
+      }
+    }
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `trio-hand-card ${canPlay ? 'actionable' : ''}`;
+    btn.style.background = `linear-gradient(155deg, ${st.bg}, #0b1120)`;
+    btn.style.borderColor = canPlay ? (existing ? '#facc15' : st.border) : 'rgba(255,255,255,0.2)';
+    btn.innerHTML = `
+      <div class="trio-card-num" style="color:${v >= 16 ? '#fde047' : '#fff'}">${v}</div>
+      <div class="trio-card-emoji">${st.emoji}</div>
+      ${tagHtml}
+    `;
+    if (canPlay) {
+      btn.addEventListener('click', () => client.send({ type: 'fuji_play', cardUid: card.uid }));
+    }
+    fujiHandCards.appendChild(btn);
+  }
 }
 
 // =========================================================================
@@ -1017,23 +1171,39 @@ function renderVictoryModal() {
     return;
   }
   victoryModal.classList.remove('hidden');
-  const winner = g.players[g.winnerSeat];
-  victoryTitle.textContent = winner ? `🏆 ¡${winner.name} Gana!` : '¡Fin de la Partida!';
+  const isTrio = g.gameType === 'trio';
+  const isFuji = g.gameType === 'fujiflush';
+
+  if (isFuji && Array.isArray(g.winnerSeats) && g.winnerSeats.length > 1) {
+    const names = g.winnerSeats.map((s) => g.players[s]?.name).filter(Boolean).join(' & ');
+    victoryTitle.textContent = `🤝 ¡${names} Ganan!`;
+  } else {
+    const winner = g.players[g.winnerSeat];
+    victoryTitle.textContent = winner ? `🏆 ¡${winner.name} Gana!` : '¡Fin de la Partida!';
+  }
   victoryReason.textContent = g.winReason;
 
-  const isTrio = g.gameType === 'trio';
   const sorted = [...g.players].sort((a, b) =>
     isTrio
       ? b.trios.length - a.trios.length
-      : b.landmarks.length - a.landmarks.length || b.coins - a.coins
+      : isFuji
+        ? a.handCount - b.handCount
+        : b.landmarks.length - a.landmarks.length || b.coins - a.coins
   );
   victoryStandings.innerHTML = sorted
-    .map(
-      (p, i) => `<div class="seat-row" style="border-left-color:${p.color}">
+    .map((p, i) => {
+      const right = isTrio
+        ? `🃏 ${p.trios.length} Tríos (${p.trios.join(', ') || '-'})`
+        : isFuji
+          ? p.handCount === 0
+            ? '🏆 ¡Sin cartas!'
+            : `🃏 ${p.handCount} cartas`
+          : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
+      return `<div class="seat-row" style="border-left-color:${p.color}">
         <span>#${i + 1} ${p.name}</span>
-        <span>${isTrio ? `🃏 ${p.trios.length} Tríos (${p.trios.join(', ') || '-'})` : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`}</span>
-      </div>`
-    )
+        <span>${right}</span>
+      </div>`;
+    })
     .join('');
 }
 
@@ -1156,9 +1326,10 @@ function initUI() {
   document.getElementById('btn-copy-invite').addEventListener('click', shareInvite);
   document.getElementById('btn-room-badge').addEventListener('click', shareInvite);
 
-  btnStartBots.addEventListener('click', () => client.send({ type: 'start_game', fillWithBots: true, totalSeats: 4 }));
+  const getDefaultSeats = () => GAMES_REGISTRY[appState.selectedGame]?.defaultBotsTotal || 4;
+  btnStartBots.addEventListener('click', () => client.send({ type: 'start_game', fillWithBots: true, totalSeats: getDefaultSeats() }));
   btnStartHumans.addEventListener('click', () => client.send({ type: 'start_game', fillWithBots: false }));
-  document.getElementById('btn-rematch').addEventListener('click', () => client.send({ type: 'start_game', fillWithBots: true, totalSeats: 4 }));
+  document.getElementById('btn-rematch').addEventListener('click', () => client.send({ type: 'start_game', fillWithBots: true, totalSeats: getDefaultSeats() }));
 
   // Machi Koro 2 Dock tabs
   document.querySelectorAll('.dock-tab[data-row]').forEach((tab) => {
@@ -1196,18 +1367,25 @@ function initUI() {
     renderTrioHUD();
   });
 
+  // Fuji Flush Dock collapse toggle
+  document.getElementById('btn-collapse-fuji').addEventListener('click', (e) => {
+    appState.fujiDockCollapsed = !appState.fujiDockCollapsed;
+    e.currentTarget.textContent = appState.fujiDockCollapsed ? '▴' : '▾';
+    renderFujiHUD();
+  });
+
   // Camera buttons
   document.getElementById('btn-cam-table').addEventListener('click', () => {
-    if (appState.selectedGame === 'trio' && cameraCtrl) {
+    if ((appState.selectedGame === 'trio' || appState.selectedGame === 'fujiflush') && cameraCtrl) {
       cameraCtrl.desiredTarget.set(0, 0, 0);
-      cameraCtrl.desiredDistance = 42;
+      cameraCtrl.desiredDistance = appState.selectedGame === 'fujiflush' ? 46 : 42;
       cameraCtrl.desiredPhi = 0.72;
     } else {
       cameraCtrl?.focusTable(Math.max(0, appState.mySeatIndex));
     }
   });
   document.getElementById('btn-cam-my-town').addEventListener('click', () => {
-    if (appState.selectedGame === 'trio' && cameraCtrl) {
+    if ((appState.selectedGame === 'trio' || appState.selectedGame === 'fujiflush') && cameraCtrl) {
       cameraCtrl.desiredTarget.set(0, 0, 10);
       cameraCtrl.desiredDistance = 26;
       cameraCtrl.desiredPhi = 0.88;
@@ -1273,7 +1451,7 @@ function initUI() {
   });
   document.getElementById('btn-skip-swap').addEventListener('click', () => client.send({ type: 'swap', skip: true }));
 
-  // Check if opened via direct invite link (?room=TRI-XXXX or ?room=MK2-XXXX)
+  // Check if opened via direct invite link (?room=FUJ-XXXX, ?room=TRI-XXXX or ?room=MK2-XXXX)
   renderHomeGrid();
   const params = new URLSearchParams(window.location.search);
   const invited = params.get('room');
@@ -1287,7 +1465,7 @@ function initUI() {
   }
 }
 
-// === 60FPS RENDER LOOP (Switches cleanly between Machi Koro 2 & Trío 3D scenes!) ===
+// === 60FPS RENDER LOOP (Switches cleanly across Machi Koro 2, Trío & Fuji Flush 3D scenes!) ===
 let lastTime = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
@@ -1296,12 +1474,14 @@ function loop(now) {
   const idleOrbit = appState.screen === 'home' || appState.screen === 'lobby' || appState.screen === 'waiting';
   cameraCtrl?.update(dt, idleOrbit);
 
-  const showTrio =
-    (appState.game?.gameType === 'trio') ||
-    (appState.screen === 'lobby' && appState.selectedGame === 'trio');
+  const activeType =
+    appState.game?.gameType ||
+    (appState.screen === 'lobby' ? appState.selectedGame : 'machikoro2');
 
-  if (showTrio && trioScene) {
+  if (activeType === 'trio' && trioScene) {
     trioScene.render(dt);
+  } else if (activeType === 'fujiflush' && fujiScene) {
+    fujiScene.render(dt);
   } else {
     mkScene?.render(dt);
   }

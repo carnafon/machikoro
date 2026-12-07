@@ -24,7 +24,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'tabletop-ander-games',
-    games: ['machikoro2', 'trio'],
+    games: ['machikoro2', 'trio', 'fujiflush'],
     uptimeSec: Math.round(process.uptime()),
     ...roomManager.getStats()
   });
@@ -161,7 +161,15 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'start_game') {
-      res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || 4);
+      const defaultTotal = currentRoom.gameType === 'fujiflush' ? 5 : 4;
+      res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || defaultTotal);
+    } else if (currentRoom.gameType === 'fujiflush') {
+      // === FUJI FLUSH ACTIONS ===
+      if (msg.type === 'fuji_play') {
+        res = game.playCard(playerId, msg.cardUid);
+      } else {
+        return;
+      }
     } else if (currentRoom.gameType === 'trio') {
       // === TRIO ACTIONS ===
       switch (msg.type) {

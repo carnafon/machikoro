@@ -186,6 +186,9 @@
         <!-- Trío: Current Turn Revealed Cards Strip -->
         <div id="trio-reveals-strip" class="trio-reveals-strip hidden"></div>
 
+        <!-- Fuji Flush: Deck & Last Flush Strip -->
+        <div id="fuji-status-strip" class="trio-reveals-strip hidden"></div>
+
         <!-- Quick Ergonomic Camera Buttons -->
         <div class="camera-controls">
           <button id="btn-cam-table" class="cam-btn" title="Ver mesa completa">🗺️</button>
@@ -240,6 +243,18 @@
             <button id="btn-collapse-trio" class="collapse-btn" title="Plegar o desplegar">▾</button>
           </div>
           <div id="trio-dock-content" class="trio-dock-content"></div>
+        </footer>
+
+        <!-- FUJI FLUSH: Bottom Hand & Tactical Alliance Preview Dock -->
+        <footer id="fuji-dock" class="hud-bottom hidden">
+          <div class="dock-header-row">
+            <div class="dock-tabs">
+              <span class="dock-tab active" style="cursor:default;">🗻 Tu Mano <span id="badge-fuji-hand" class="tab-count"></span></span>
+              <span id="fuji-dock-hint" style="font-size:12px;color:#cbd5e1;align-self:center;padding-left:6px;"></span>
+            </div>
+            <button id="btn-collapse-fuji" class="collapse-btn" title="Plegar o desplegar">▾</button>
+          </div>
+          <div id="fuji-hand-cards" class="trio-dock-content"></div>
         </footer>
       </div>
 

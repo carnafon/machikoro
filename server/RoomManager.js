@@ -1,5 +1,6 @@
 import { MachiKoroGame } from './MachiKoroGame.js';
 import { TrioGame } from './TrioGame.js';
+import { FujiFlushGame } from './FujiFlushGame.js';
 import { GAMES_REGISTRY, inferGameTypeFromRoomCode } from '../shared/gamesRegistry.js';
 
 const EMPTY_PRIVATE_TTL_MS = 5 * 60 * 1000;
@@ -15,9 +16,8 @@ function generateRoomCode(gameType) {
 }
 
 function createGameInstance(gameType, roomId, isPublic) {
-  if (gameType === 'trio') {
-    return new TrioGame(roomId, isPublic);
-  }
+  if (gameType === 'trio') return new TrioGame(roomId, isPublic);
+  if (gameType === 'fujiflush') return new FujiFlushGame(roomId, isPublic);
   const mk = new MachiKoroGame(roomId, isPublic);
   mk.gameType = 'machikoro2';
   return mk;
@@ -28,6 +28,7 @@ export class RoomManager {
     this.rooms = new Map(); // roomId -> { id, gameType, game, clients: Map<playerId, ws>, emptySince }
     this.ensurePublicRoom('machikoro2');
     this.ensurePublicRoom('trio');
+    this.ensurePublicRoom('fujiflush');
   }
 
   ensurePublicRoom(gameType = 'machikoro2') {
@@ -47,7 +48,7 @@ export class RoomManager {
       }
     }
     // 3. Create a fresh public table for this game
-    const basePrefix = type === 'trio' ? 'TRIO-' : 'MK2-MESA-';
+    const basePrefix = type === 'trio' ? 'TRIO-' : type === 'fujiflush' ? 'FUJ-MESA-' : 'MK2-MESA-';
     let idx = 1;
     while (this.rooms.has(`${basePrefix}${idx}`)) idx++;
     const id = `${basePrefix}${idx}`;
@@ -116,7 +117,8 @@ export class RoomManager {
     room.emptySince = null;
 
     if (mode === 'solo') {
-      room.game.startGame(playerId, true, 4);
+      const defaultTotal = GAMES_REGISTRY[room.gameType]?.defaultBotsTotal || 4;
+      room.game.startGame(playerId, true, defaultTotal);
     }
 
     return { ok: true, room, seatIndex: res.seatIndex, rejoined: Boolean(res.rejoined) };
@@ -216,7 +218,7 @@ export class RoomManager {
 
   getStats() {
     let totalPlayers = 0;
-    const byGame = { machikoro2: 0, trio: 0 };
+    const byGame = { machikoro2: 0, trio: 0, fujiflush: 0 };
     for (const room of this.rooms.values()) {
       totalPlayers += room.clients.size;
       if (byGame[room.gameType] !== undefined) {

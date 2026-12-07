@@ -19,6 +19,7 @@ export const GAMES_REGISTRY = {
     codePrefix: 'MK2-',
     minPlayers: 2,
     maxPlayers: 4,
+    defaultBotsTotal: 4,
     available: true
   },
   trio: {
@@ -34,13 +35,31 @@ export const GAMES_REGISTRY = {
     codePrefix: 'TRI-',
     minPlayers: 3,
     maxPlayers: 6,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  fujiflush: {
+    id: 'fujiflush',
+    name: 'Fuji Flush',
+    tagline: 'Juega cartas del 2 al 20, suma fuerzas con otros jugadores que jueguen el mismo número y barre las cartas menores para quedarte sin mano.',
+    badge: '3D · ALIANZAS & PARTY',
+    playersLabel: '3–8 jugadores',
+    durationLabel: '15 min',
+    icon: '🗻',
+    accent: '#ef4444',
+    gradient: 'linear-gradient(135deg, #dc2626, #f59e0b)',
+    codePrefix: 'FUJ-',
+    minPlayers: 3,
+    maxPlayers: 8,
+    defaultBotsTotal: 5,
     available: true
   }
 };
 
 export function inferGameTypeFromRoomCode(code) {
   const upper = String(code || '').trim().toUpperCase();
-  if (upper.startsWith('TRI-')) return 'trio';
+  if (upper.startsWith('FUJ-')) return 'fujiflush';
+  if (upper.startsWith('TRI-') || upper.startsWith('TRIO-')) return 'trio';
   if (upper.startsWith('MK2-') || upper.startsWith('MESA-')) return 'machikoro2';
   return null;
 }

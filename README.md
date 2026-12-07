@@ -14,6 +14,9 @@ Plataforma web multijugador en **3D ultrarealista (Three.js PBR)** para jugar a 
 - **Modo Simple:** gana quien forme **3 Tríos** o el **Trío de 7 Dorado**.
 - **Modo Picante 🌶️:** gana quien forme **2 Tríos conectados** (`a + b = 7` o `|a - b| = 7`, indicados en cada carta) o el **Trío de 7 Dorado**.
 
+### 3. 🗻 Fuji Flush (3D · 3–8 jugadores)
+- Reglas oficiales de *Fuji Flush* (Friedemann Friese): baraja exacta de **90 cartas** del `2` al `20`, reparto de 6 cartas (3–6 jugadores) o 5 cartas (7–8 jugadores), **alianzas automáticas** sumando cartas iguales sobre la mesa (con rayos dorados 3D uniendo a los aliados!), barrido automático de grupos menores con robo de carta, supervivencia al volver tu turno y **victoria individual o compartida en alianza** al pasar tu última carta.
+
 ---
 
 ## Arquitectura Multi-Juego Extensible
@@ -24,17 +27,19 @@ CloudGame/
 │   ├── gamesRegistry.js     # Registro de juegos de Tabletop Ander Games
 │   ├── cards.js             # Catálogo oficial de Machi Koro 2
 │   ├── boardLayout.js       # Coordenadas 3D de Machi Koro 2
-│   └── trioCards.js         # Baraja de 36 cartas y reglas Simple/Picante de Trío
+│   ├── trioCards.js         # Baraja de 36 cartas y reglas Simple/Picante de Trío
+│   └── fujiCards.js         # Baraja oficial de 90 cartas (2–20) de Fuji Flush
 ├── server/
 │   ├── index.js             # Servidor Express + WebSocket multi-juego
 │   ├── RoomManager.js       # Salas multi-juego, gracia móvil de 5 min y reconexión
 │   ├── MachiKoroGame.js     # Motor autoritativo de Machi Koro 2
-│   └── TrioGame.js          # Motor autoritativo de Trío con privacidad de manos
+│   ├── TrioGame.js          # Motor autoritativo de Trío con privacidad de manos
+│   └── FujiFlushGame.js     # Motor autoritativo de Fuji Flush + IA táctica
 ├── client/
 │   ├── index.html           # Home "Tabletop Ander Games" + Lobbies + HUDs
 │   ├── public/manifest.json # Manifiesto PWA móvil
 │   └── src/
-│       ├── main.js          # Navegación Home ↔ Juegos, HUD Machi Koro 2 y HUD Trío
+│       ├── main.js          # Navegación Home ↔ Juegos, HUDs de los 3 juegos
 │       ├── styles/main.css
 │       ├── network/GameClient.js
 │       ├── controls/CameraController.js
@@ -42,7 +47,8 @@ CloudGame/
 │           ├── ProceduralTextures.js
 │           ├── MiniatureFactory.js
 │           ├── TabletopScene.js   # Escena 3D de Machi Koro 2
-│           └── TrioScene.js       # Escena 3D de Trío (terciopelo y cartas volteables)
+│           ├── TrioScene.js       # Escena 3D de Trío
+│           └── FujiScene.js       # Escena 3D de Fuji Flush (Monte Fuji y alianzas)
 ├── render.yaml
 └── package.json
 ```
