@@ -23,7 +23,8 @@ const roomManager = new RoomManager();
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
-    service: 'machi-koro-2-3d',
+    service: 'tabletop-ander-games',
+    games: ['machikoro2', 'trio'],
     uptimeSec: Math.round(process.uptime()),
     ...roomManager.getStats()
   });
@@ -62,7 +63,7 @@ function broadcastLobbyStats() {
 }
 
 wss.on('connection', (ws) => {
-  const playerId = `mk-${nextPlayerId++}-${Math.random().toString(36).slice(2, 6)}`;
+  const playerId = `tag-${nextPlayerId++}-${Math.random().toString(36).slice(2, 6)}`;
   let currentRoom = null;
 
   ws.isAlive = true;
@@ -87,6 +88,19 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'leave_room') {
+      if (currentRoom) {
+        const prev = currentRoom;
+        currentRoom = null;
+        ws.inRoom = false;
+        roomManager.leaveRoom(prev.id, playerId);
+        if (prev.clients.size > 0) roomManager.broadcastState(prev);
+        broadcastLobbyStats();
+      }
+      ws.send(JSON.stringify({ type: 'left_room', stats: roomManager.getStats() }));
+      return;
+    }
+
     if (msg.type === 'join' || msg.type === 'rejoin') {
       if (currentRoom && currentRoom.id !== msg.roomCode) {
         roomManager.leaveRoom(currentRoom.id, playerId);
@@ -96,13 +110,15 @@ wss.on('connection', (ws) => {
       }
 
       const res = roomManager.joinRoom({
+        gameType: msg.gameType,
         mode: msg.type === 'rejoin' ? 'rejoin' : msg.mode || 'public',
         roomCode: msg.roomCode,
         playerId,
         ws,
         name: msg.name,
         color: msg.color,
-        sessionToken: msg.sessionToken
+        sessionToken: msg.sessionToken,
+        variant: msg.variant
       });
 
       if (!res.ok) {
@@ -120,11 +136,12 @@ wss.on('connection', (ws) => {
       ws.send(
         JSON.stringify({
           type: 'joined',
+          gameType: currentRoom.gameType,
           playerId,
           roomId: currentRoom.id,
           seatIndex: res.seatIndex,
           rejoined: res.rejoined,
-          state: currentRoom.game.getState(),
+          state: roomManager.getStatePayloadFor(currentRoom, playerId),
           events: currentRoom.game.drainEvents()
         })
       );
@@ -137,34 +154,50 @@ wss.on('connection', (ws) => {
     const game = currentRoom.game;
     let res = null;
 
-    switch (msg.type) {
-      case 'start_game':
-        res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || 4);
-        break;
-      case 'roll':
-        res = game.rollDice(playerId, Number(msg.diceCount) || 1);
-        break;
-      case 'keep_roll':
-        res = game.keepRoll(playerId);
-        break;
-      case 'swap':
-        res = game.performSwap(playerId, msg.myCardId, Number(msg.targetSeat), msg.theirCardId, Boolean(msg.skip));
-        break;
-      case 'buy':
-        res = game.buyCard(playerId, msg.rowKey, msg.cardId);
-        break;
-      case 'pass':
-        res = game.passBuy(playerId);
-        break;
-      case 'chat': {
-        const chatMsg = game.addChat(playerId, msg.text);
-        if (chatMsg) {
-          roomManager.broadcast(currentRoom, { type: 'chat', message: chatMsg });
-        }
-        return;
+    if (msg.type === 'chat') {
+      const chatMsg = game.addChat(playerId, msg.text);
+      if (chatMsg) roomManager.broadcast(currentRoom, { type: 'chat', message: chatMsg });
+      return;
+    }
+
+    if (msg.type === 'start_game') {
+      res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || 4);
+    } else if (currentRoom.gameType === 'trio') {
+      // === TRIO ACTIONS ===
+      switch (msg.type) {
+        case 'trio_set_variant':
+          res = game.setVariant(playerId, msg.variant);
+          break;
+        case 'trio_reveal_center':
+          res = game.revealCenter(playerId, msg.centerIndex);
+          break;
+        case 'trio_reveal_hand':
+          res = game.revealHand(playerId, msg.targetSeat, msg.side);
+          break;
+        default:
+          return;
       }
-      default:
-        return;
+    } else {
+      // === MACHI KORO 2 ACTIONS ===
+      switch (msg.type) {
+        case 'roll':
+          res = game.rollDice(playerId, Number(msg.diceCount) || 1);
+          break;
+        case 'keep_roll':
+          res = game.keepRoll(playerId);
+          break;
+        case 'swap':
+          res = game.performSwap(playerId, msg.myCardId, Number(msg.targetSeat), msg.theirCardId, Boolean(msg.skip));
+          break;
+        case 'buy':
+          res = game.buyCard(playerId, msg.rowKey, msg.cardId);
+          break;
+        case 'pass':
+          res = game.passBuy(playerId);
+          break;
+        default:
+          return;
+      }
     }
 
     if (res && !res.ok) {
@@ -187,7 +220,7 @@ wss.on('connection', (ws) => {
   });
 });
 
-// 15s keep-alive ping to survive Render proxies & aggressive 4G/5G mobile NAT timeouts
+// 15s keep-alive ping
 const pingTimer = setInterval(() => {
   for (const ws of wss.clients) {
     if (!ws.isAlive) {
@@ -199,17 +232,17 @@ const pingTimer = setInterval(() => {
   }
 }, 15000);
 
-// Smooth AI bot turn cadence + stale disconnect cleanup
-const aiTimer = setInterval(() => {
+// Tick AI & timed Trio mismatch/celebration transitions smoothly (950ms cadence)
+const tickTimer = setInterval(() => {
   roomManager.stepAllAIAndCleanup();
-}, 1350);
+}, 950);
 
 server.listen(PORT, HOST, () => {
-  console.log(`🎲 Machi Koro 2 — 3D Multiplayer Server running on http://${HOST}:${PORT}`);
+  console.log(`🎲 Tabletop Ander Games server running on http://${HOST}:${PORT}`);
 });
 
 process.on('SIGTERM', () => {
   clearInterval(pingTimer);
-  clearInterval(aiTimer);
+  clearInterval(tickTimer);
   server.close(() => process.exit(0));
 });

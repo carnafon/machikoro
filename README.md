@@ -1,64 +1,53 @@
-# Machi Koro 2 — Tablero 3D Multijugador
+# Tabletop Ander Games
 
-Adaptación digital en **3D ultrarealista de tablero** de **Machi Koro 2** para navegador, con multijugador en tiempo real (WebSockets), bots IA inteligentes, controles nativos para **ratón y pantalla táctil** (con manifiesto PWA preparado para empaquetar en móvil) y despliegue gratuito en **Render.com**.
-
----
-
-## Reglas Oficiales de Machi Koro 2 Implementadas
-
-- **3 Mazos Oficiales en el Mercado:**
-  - **Mazo 1–6** (Establecimientos bajos, hasta 5 pilas únicas visibles).
-  - **Mazo 7–12** (Establecimientos altos, hasta 5 pilas únicas visibles).
-  - **Mazo de Monumentos** (20 Monumentos únicos con costes progresivos según sea tu **1º, 2º o 3º monumento**, ej. `10 / 14 / 22`, y la icónica **Plataforma Espacial `45 / 38 / 22`** de victoria inmediata).
-- **3 Rondas Iniciales de Construcción:** Todos los jugadores comienzan con **5 monedas** y construyen su ciudad inicial a medida durante 3 rondas antes de lanzar los dados.
-- **Tirar 1 o 2 Dados desde el Turno 1:** Cualquier jugador elige libremente en cada turno si tira 1 o 2 dados 3D físicos en la arena central de fieltro.
-- **Orden Oficial de Activación:**
-  1. **Rojos ☕** (Restaurantes, sentido antihorario robando al jugador activo).
-  2. **Azules 🌾⚙️** (Industria primaria, todos los jugadores cobran de la banca).
-  3. **Verdes 🍞🏭** (Comercios y fábricas multiplicadoras, solo jugador activo).
-  4. **Morados 🏢** (Estadio, Distrito Comercial, y Centro de Negocios con selector visual de intercambio).
-- **Ayuda Municipal de 0 Monedas:** Si llegas a la fase de compra sin dinero, la banca te entrega automáticamente `+1🪙` (o `+3🪙` si está construido el *Ayuntamiento*).
-- **Efectos Globales, Propios e Instantáneos de los 20 Monumentos:** *Parque de Atracciones* (turno extra en dobles), *Torre de Radio* (relanzar dados), *Aeropuerto* (+5🪙 al pasar), *Centro Comercial*, *Mercado Agrícola*, *Forja*, *Casa de Beneficencia*, *Observatorio*, *Parque Central* (reparto equitativo de monedas), *Estación de TV*, *Museo*, *Editorial*, *Templo*, *Plataforma Espacial* (victoria instantánea), etc.
-- **Victoria:** Gana el primer jugador que construya **3 Monumentos** o la **Plataforma Espacial**.
+Plataforma web multijugador en **3D ultrarealista (Three.js PBR)** para jugar a juegos de mesa en navegador con **ratón y pantalla táctil**, con salas públicas, salas privadas con enlace compartible (`?room=...`), bots IA y despliegue gratuito en **Render.com**.
 
 ---
 
-## Experiencia Visual 3D y Controles
+## Juegos Incluidos
 
-- **Mesa de Juego 3D PBR (Three.js):** Mesa de nogal lacado con aro de latón, arena de fieltro esmeralda para los dados 3D animados, 4 tableros de ciudad costera japonesa donde cada edificio y monumento aparece en miniatura 3D con animación elástica, pilas de monedas de oro 3D y monedas voladoras en cada cobro o robo.
-- **Ratón + Táctil:**
-  - **Ratón:** Arrastrar izquierdo mueve la cámara, clic derecho o `Shift` + arrastrar orbita, rueda para zoom, 1 clic para tirar dados y comprar cartas.
-  - **Táctil:** 1 dedo desplaza la mesa, 2 dedos pellizco para zoom y giro para rotar, botones grandes en pantalla para tirar dados, cambiar de vista (*Tablero / Mi Ciudad / Dados*) y comprar en 1 toque.
+### 1. 🏙️ Machi Koro 2 (3D · 2–4 jugadores)
+- Reglas oficiales completas: 3 mazos dinámicos (`1–6`, `7–12` y 20 Monumentos con costes progresivos), 3 rondas iniciales de construcción con 5 monedas, elección libre de 1 o 2 dados 3D físicos, orden de activación Rojo → Azul → Verde → Morado, intercambio con Centro de Negocios, relanzamiento con Torre de Radio y victoria con 3 Monumentos o la Plataforma Espacial.
+
+### 2. 🃏 Trío (3D · 3–6 jugadores)
+- Reglas oficiales de *Trío* (*Nana*, Kaya Miyano): baraja de 36 cartas (`1` al `12`, 3 copias de cada número), manos secretas ordenadas estrictamente de menor a mayor, cartas del centro en 3D interactivas con volteo a 180° al tocar/hacer clic, petición de **Menor ↓** o **Mayor ↑** a cualquier jugador (incluida tu propia mano), pausa de memorización al fallar y bots IA con memoria.
+- **Modo Simple:** gana quien forme **3 Tríos** o el **Trío de 7 Dorado**.
+- **Modo Picante 🌶️:** gana quien forme **2 Tríos conectados** (`a + b = 7` o `|a - b| = 7`, indicados en cada carta) o el **Trío de 7 Dorado**.
 
 ---
 
-## Arquitectura del Proyecto
+## Arquitectura Multi-Juego Extensible
 
 ```text
 CloudGame/
 ├── shared/
-│   ├── cards.js             # Catálogo completo de Machi Koro 2 (1–6, 7–12 y 20 Monumentos)
-│   └── boardLayout.js       # Coordenadas de los 4 asientos y miniaturas 3D sobre la mesa
+│   ├── gamesRegistry.js     # Registro de juegos de Tabletop Ander Games
+│   ├── cards.js             # Catálogo oficial de Machi Koro 2
+│   ├── boardLayout.js       # Coordenadas 3D de Machi Koro 2
+│   └── trioCards.js         # Baraja de 36 cartas y reglas Simple/Picante de Trío
 ├── server/
-│   ├── index.js             # Servidor Express + WebSocket (/ws y /api/health)
-│   ├── RoomManager.js       # Salas públicas, salas privadas (MK2-XXXX) y modo Solo vs IA
-│   └── MachiKoroGame.js     # Motor autoritativo de reglas oficiales + IA estratégica por EV
+│   ├── index.js             # Servidor Express + WebSocket multi-juego
+│   ├── RoomManager.js       # Salas multi-juego, gracia móvil de 5 min y reconexión
+│   ├── MachiKoroGame.js     # Motor autoritativo de Machi Koro 2
+│   └── TrioGame.js          # Motor autoritativo de Trío con privacidad de manos
 ├── client/
-│   ├── index.html           # Shell PWA, Lobby, Sala de Espera, HUD y Mercado 3 filas
-│   ├── public/manifest.json # Manifiesto instalable para móvil
+│   ├── index.html           # Home "Tabletop Ander Games" + Lobbies + HUDs
+│   ├── public/manifest.json # Manifiesto PWA móvil
 │   └── src/
-│       ├── main.js          # Lógica UI, eventos 3D, intercambios y bucle 60 FPS
-│       ├── styles/main.css  # Interfaz glassmorphism responsive
+│       ├── main.js          # Navegación Home ↔ Juegos, HUD Machi Koro 2 y HUD Trío
+│       ├── styles/main.css
 │       ├── network/GameClient.js
 │       ├── controls/CameraController.js
 │       └── graphics/
 │           ├── ProceduralTextures.js
 │           ├── MiniatureFactory.js
-│           └── TabletopScene.js
-├── render.yaml              # Blueprint gratuito para Render.com
-├── vite.config.js
+│           ├── TabletopScene.js   # Escena 3D de Machi Koro 2
+│           └── TrioScene.js       # Escena 3D de Trío (terciopelo y cartas volteables)
+├── render.yaml
 └── package.json
 ```
+
+Para añadir un tercer juego en el futuro basta con registrarlo en `shared/gamesRegistry.js`, añadir su motor en `server/` y su escena/HUD en `client/src/`.
 
 ---
 
@@ -70,5 +59,5 @@ npm run build
 npm start
 ```
 
-- **Local:** `http://127.0.0.1:3000` (API salud en `/api/health`).
-- **Render.com (Gratis):** Sube el repo a GitHub → en [render.com](https://render.com) elige **New + → Blueprint** y selecciona tu repositorio (`render.yaml` configura automáticamente Node.js, build de Vite y WebSockets en el plan Free).
+- **Local:** `http://127.0.0.1:3000` (salud en `/api/health`).
+- **Render.com:** Conectado a GitHub mediante [`render.yaml`](render.yaml) (despliegue automático en cada `git push` a `main`).

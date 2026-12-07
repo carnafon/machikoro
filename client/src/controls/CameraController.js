@@ -7,9 +7,10 @@ import { SEAT_LAYOUTS } from '@shared/boardLayout.js';
  * - Touch: 1-finger drag pans, 2-finger pinch zooms & twist rotates!
  */
 export class CameraController {
-  constructor(camera, domElement) {
+  constructor(camera, domElement, { onTap } = {}) {
     this.camera = camera;
     this.domElement = domElement;
+    this.onTap = onTap || null;
 
     this.target = new THREE.Vector3(0, 0, 2);
     this.desiredTarget = new THREE.Vector3(0, 0, 2);
@@ -28,6 +29,8 @@ export class CameraController {
     this.bounds = 28;
 
     this.pointers = new Map();
+    this.dragMoved = false;
+    this.downPos = { x: 0, y: 0 };
     this.lastSingle = null;
     this.lastPinchDist = null;
     this.lastPinchAngle = null;
@@ -45,8 +48,11 @@ export class CameraController {
       el.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button, shift: e.shiftKey });
       if (this.pointers.size === 1) {
+        this.dragMoved = false;
+        this.downPos = { x: e.clientX, y: e.clientY };
         this.lastSingle = { x: e.clientX, y: e.clientY };
       } else if (this.pointers.size === 2) {
+        this.dragMoved = true;
         this.initTwoFingerState();
       }
     });
@@ -63,6 +69,11 @@ export class CameraController {
         const dy = e.clientY - this.lastSingle.y;
         this.lastSingle = { x: e.clientX, y: e.clientY };
 
+        if (Math.hypot(e.clientX - this.downPos.x, e.clientY - this.downPos.y) > 8) {
+          this.dragMoved = true;
+        }
+        if (!this.dragMoved) return;
+
         const isOrbit = p.button === 2 || p.button === 1 || p.shift;
         if (isOrbit) {
           this.desiredTheta -= dx * 0.0065;
@@ -76,6 +87,7 @@ export class CameraController {
     });
 
     const endPointer = (e) => {
+      const wasTap = this.pointers.size === 1 && !this.dragMoved && (e.button === 0 || e.pointerType !== 'mouse');
       this.pointers.delete(e.pointerId);
       if (this.pointers.size === 1) {
         const rem = Array.from(this.pointers.values())[0];
@@ -85,6 +97,9 @@ export class CameraController {
         this.lastPinchDist = null;
         this.lastPinchAngle = null;
         this.lastPinchCenter = null;
+      }
+      if (wasTap && this.onTap) {
+        this.onTap(e.clientX, e.clientY);
       }
     };
 

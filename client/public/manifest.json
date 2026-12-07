@@ -1,7 +1,7 @@
 {
-  "name": "Machi Koro 2 — Tablero 3D",
-  "short_name": "Machi Koro 2",
-  "description": "Juego de tablero 3D multijugador de Machi Koro 2 en navegador para ratón y móvil.",
+  "name": "Tabletop Ander Games",
+  "short_name": "Ander Games",
+  "description": "Plataforma multijugador 3D de juegos de mesa en navegador: Machi Koro 2, Trío y más.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",

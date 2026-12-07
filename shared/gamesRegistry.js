@@ -1,0 +1,46 @@
+/**
+ * Tabletop Ander Games — Central Multi-Game Registry.
+ * Add future tabletop games here and register their server/client adapters.
+ */
+
+export const BRAND_TITLE = 'Tabletop Ander Games';
+
+export const GAMES_REGISTRY = {
+  machikoro2: {
+    id: 'machikoro2',
+    name: 'Machi Koro 2',
+    tagline: 'Construye tu ciudad costera en 3D, tira 1 o 2 dados y alza 3 Monumentos antes que nadie.',
+    badge: '3D · DADOS & ESTRATEGIA',
+    playersLabel: '2–4 jugadores',
+    durationLabel: '20–30 min',
+    icon: '🏙️',
+    accent: '#f59e0b',
+    gradient: 'linear-gradient(135deg, #d97706, #ea580c)',
+    codePrefix: 'MK2-',
+    minPlayers: 2,
+    maxPlayers: 4,
+    available: true
+  },
+  trio: {
+    id: 'trio',
+    name: 'Trío',
+    tagline: 'Deducción y memoria: destapa cartas de la mesa o pide la menor/mayor a tus rivales para formar 3 Tríos o el Trío de 7s.',
+    badge: '3D · CARTAS & DEDUCCIÓN',
+    playersLabel: '3–6 jugadores',
+    durationLabel: '10–15 min',
+    icon: '🃏',
+    accent: '#a855f7',
+    gradient: 'linear-gradient(135deg, #9333ea, #ec4899)',
+    codePrefix: 'TRI-',
+    minPlayers: 3,
+    maxPlayers: 6,
+    available: true
+  }
+};
+
+export function inferGameTypeFromRoomCode(code) {
+  const upper = String(code || '').trim().toUpperCase();
+  if (upper.startsWith('TRI-')) return 'trio';
+  if (upper.startsWith('MK2-') || upper.startsWith('MESA-')) return 'machikoro2';
+  return null;
+}

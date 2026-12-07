@@ -1,4 +1,5 @@
 import './styles/main.css';
+import { GAMES_REGISTRY, inferGameTypeFromRoomCode } from '@shared/gamesRegistry.js';
 import {
   CARD_COLORS,
   ESTABLISHMENTS,
@@ -8,11 +9,13 @@ import {
   formatRolls
 } from '@shared/cards.js';
 import { PLAYER_COLORS, SEAT_LAYOUTS, seatLocalToWorld } from '@shared/boardLayout.js';
+import { TRIO_CARDS, getLinkedTrioNumbers } from '@shared/trioCards.js';
 import { TabletopScene } from './graphics/TabletopScene.js';
+import { TrioScene } from './graphics/TrioScene.js';
 import { CameraController } from './controls/CameraController.js';
 import { GameClient } from './network/GameClient.js';
 
-// === CLIENT STATE ===
+// === SAFE STORAGE & SESSION ===
 function safeGet(key, fallback = '') {
   try {
     return localStorage.getItem(key) || fallback;
@@ -25,49 +28,71 @@ function safeSet(key, val) {
   try {
     localStorage.setItem(key, val);
   } catch {
-    // Ignore storage quota / privacy mode errors
+    // Ignore privacy-mode storage errors
   }
 }
 
 function getOrCreateSessionToken() {
-  let tok = safeGet('mk2_session', '');
+  let tok = safeGet('tag_session', '');
   if (!tok) {
     tok = `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
-    safeSet('mk2_session', tok);
+    safeSet('tag_session', tok);
   }
   return tok;
 }
 
+// === UNIFIED APP STATE ===
 const appState = {
+  screen: 'home', // 'home' | 'lobby' | 'waiting' | 'playing'
+  selectedGame: 'machikoro2', // 'machikoro2' | 'trio'
+  trioVariant: 'simple', // 'simple' | 'spicy'
   sessionToken: getOrCreateSessionToken(),
   myPlayerId: null,
   mySeatIndex: -1,
   roomId: null,
   selectedColor: PLAYER_COLORS[0],
+  latestStats: null,
   game: null,
-  activeMarketRow: 'low', // 'low' | 'high' | 'landmarks' | 'my_town'
+
+  // Machi Koro 2 UI state
+  activeMarketRow: 'low',
   dockCollapsed: false,
   swapMyCard: null,
   swapTargetSeat: null,
-  swapTheirCard: null
+  swapTheirCard: null,
+
+  // Trio UI state
+  trioDockTab: 'hand', // 'hand' | 'center' | 'rivals'
+  trioDockCollapsed: false
 };
 
-// === DOM ===
+// === DOM REFS ===
 const canvas = document.getElementById('game-canvas');
 const worldOverlay = document.getElementById('world-overlay');
+
+const homeOverlay = document.getElementById('home-overlay');
+const homeOnlinePill = document.getElementById('home-online-pill');
+const gamesGrid = document.getElementById('games-grid');
+
 const lobbyOverlay = document.getElementById('lobby-overlay');
+const lobbyGameBadge = document.getElementById('lobby-game-badge');
+const lobbyTitle = document.getElementById('lobby-title');
+const lobbySubtitle = document.getElementById('lobby-subtitle');
 const lobbyError = document.getElementById('lobby-error');
 const lobbyOnlineInfo = document.getElementById('lobby-online-info');
 const inviteBanner = document.getElementById('invite-banner');
 const inviteBannerCode = document.getElementById('invite-banner-code');
 const publicRoomsBox = document.getElementById('public-rooms-box');
 const publicRoomsList = document.getElementById('public-rooms-list');
+const trioVariantRow = document.getElementById('trio-variant-row');
 const inputName = document.getElementById('input-name');
 const inputRoomCode = document.getElementById('input-room-code');
 const colorPicker = document.getElementById('color-picker');
 
 const waitingOverlay = document.getElementById('waiting-overlay');
 const waitRoomId = document.getElementById('wait-room-id');
+const waitGameName = document.getElementById('wait-game-name');
+const waitTrioVariant = document.getElementById('wait-trio-variant');
 const waitingSeats = document.getElementById('waiting-seats');
 const btnStartBots = document.getElementById('btn-start-bots');
 const btnStartHumans = document.getElementById('btn-start-humans');
@@ -78,8 +103,12 @@ const playersBar = document.getElementById('players-bar');
 const hudRoomId = document.getElementById('hud-room-id');
 const turnBanner = document.getElementById('turn-banner');
 const globalLandmarksStrip = document.getElementById('global-landmarks-strip');
+const trioRevealsStrip = document.getElementById('trio-reveals-strip');
 const actionBar = document.getElementById('action-bar');
+const marketDock = document.getElementById('market-dock');
 const marketCards = document.getElementById('market-cards');
+const trioDock = document.getElementById('trio-dock');
+const trioDockContent = document.getElementById('trio-dock-content');
 
 const logDrawer = document.getElementById('log-drawer');
 const logList = document.getElementById('log-list');
@@ -97,17 +126,34 @@ const toastContainer = document.getElementById('toast-container');
 
 window.addEventListener('error', (ev) => {
   if (lobbyError && !appState.game) {
-    lobbyError.textContent = `Aviso gráfico: ${ev.message || 'error inesperado'}`;
+    lobbyError.textContent = `Aviso: ${ev.message || 'error inesperado'}`;
     lobbyError.classList.remove('hidden');
   }
 });
 
-// === 3D TABLETOP & CAMERA (Safe init so UI never blocks) ===
-let tabletop = null;
+// === SHARED 3D SCENES & CAMERA ===
+let mkScene = null;
+let trioScene = null;
 let cameraCtrl = null;
+
 try {
-  tabletop = new TabletopScene(canvas);
-  cameraCtrl = new CameraController(tabletop.camera, canvas);
+  mkScene = new TabletopScene(canvas);
+  trioScene = new TrioScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
+  cameraCtrl = new CameraController(mkScene.camera, canvas, {
+    onTap: (clientX, clientY) => {
+      if (
+        appState.game?.gameType === 'trio' &&
+        appState.game.phase === 'playing' &&
+        isMyTurn() &&
+        trioScene
+      ) {
+        const centerIdx = trioScene.pickCenterCard(clientX, clientY, canvas);
+        if (centerIdx !== null) {
+          client.send({ type: 'trio_reveal_center', centerIndex: centerIdx });
+        }
+      }
+    }
+  });
 } catch (err) {
   console.error('WebGL initialization warning:', err);
 }
@@ -132,9 +178,9 @@ function isMyTurn() {
 }
 
 function spawnCoinPopup(seatIndex, text, isLoss = false) {
-  if (!tabletop) return;
+  if (!mkScene) return;
   const pos = seatIndex < 0 ? { x: 0, z: 0 } : seatLocalToWorld(seatIndex, 0, -1.5);
-  const pt = tabletop.projectToScreen(pos.x, 3.6, pos.z);
+  const pt = mkScene.projectToScreen(pos.x, 3.6, pos.z);
   if (!pt) return;
   const el = document.createElement('div');
   el.className = `coin-popup ${isLoss ? 'loss' : ''}`;
@@ -145,29 +191,139 @@ function spawnCoinPopup(seatIndex, text, isLoss = false) {
   setTimeout(() => el.remove(), 1750);
 }
 
-// === HANDLE SERVER ANIMATION EVENTS ===
 function processEvents(events = []) {
   for (const ev of events) {
     if (ev.type === 'dice_roll') {
-      tabletop?.triggerDiceRoll(ev.dice);
+      mkScene?.triggerDiceRoll(ev.dice);
     } else if (ev.type === 'coin_transfer') {
-      tabletop?.spawnCoinTransfer(ev.fromSeat, ev.toSeat, ev.amount);
-      if (ev.toSeat >= 0) {
-        spawnCoinPopup(ev.toSeat, `+${ev.amount}🪙`, false);
-      }
-      if (ev.fromSeat >= 0 && ev.toSeat >= 0) {
-        spawnCoinPopup(ev.fromSeat, `-${ev.amount}🪙`, true);
-      }
+      mkScene?.spawnCoinTransfer(ev.fromSeat, ev.toSeat, ev.amount);
+      if (ev.toSeat >= 0) spawnCoinPopup(ev.toSeat, `+${ev.amount}🪙`, false);
+      if (ev.fromSeat >= 0 && ev.toSeat >= 0) spawnCoinPopup(ev.fromSeat, `-${ev.amount}🪙`, true);
+    } else if (ev.type === 'trio_won') {
+      const def = TRIO_CARDS[ev.value];
+      showToast(`🎉 ¡TRÍO de ${def.emoji} ${ev.value} (${def.name})!`);
     }
   }
 }
 
+// === NAVIGATION BETWEEN HOME PORTAL & GAMES ===
+function openHomePortal(leaveServerRoom = false) {
+  if (leaveServerRoom && appState.roomId) {
+    client.send({ type: 'leave_room' });
+  }
+  appState.screen = 'home';
+  appState.roomId = null;
+  appState.game = null;
+  appState.mySeatIndex = -1;
+
+  // Clean URL ?room= param without reloading
+  if (window.location.search.includes('room=')) {
+    window.history.replaceState({}, '', window.location.pathname);
+  }
+
+  homeOverlay.classList.remove('hidden');
+  lobbyOverlay.classList.add('hidden');
+  waitingOverlay.classList.add('hidden');
+  hud.classList.add('hidden');
+  victoryModal.classList.add('hidden');
+  swapModal.classList.add('hidden');
+  inviteBanner.classList.add('hidden');
+  inputRoomCode.value = '';
+
+  renderHomeGrid();
+}
+
+function selectGameForLobby(gameId) {
+  const def = GAMES_REGISTRY[gameId] || GAMES_REGISTRY.machikoro2;
+  appState.selectedGame = def.id;
+  appState.screen = 'lobby';
+
+  homeOverlay.classList.add('hidden');
+  lobbyOverlay.classList.remove('hidden');
+  waitingOverlay.classList.add('hidden');
+  hud.classList.add('hidden');
+  lobbyError.classList.add('hidden');
+
+  lobbyGameBadge.textContent = def.badge;
+  lobbyTitle.innerHTML = `${def.name} <span>· 3D</span>`;
+  lobbySubtitle.textContent = def.tagline;
+  inputRoomCode.placeholder = `${def.codePrefix}XXXX`;
+
+  const isTrio = def.id === 'trio';
+  trioVariantRow.classList.toggle('hidden', !isTrio);
+  document.getElementById('btn-play-solo').style.background = def.gradient;
+
+  // Adjust camera nicely for the selected game's 3D table backdrop
+  if (isTrio) {
+    cameraCtrl?.focusTable(0);
+    if (cameraCtrl) {
+      cameraCtrl.desiredDistance = 42;
+      cameraCtrl.desiredPhi = 0.74;
+    }
+  } else {
+    cameraCtrl?.focusTable(0);
+  }
+
+  renderPublicRooms(appState.latestStats);
+}
+
+// === RENDER HOME WELCOME PORTAL ("Tabletop Ander Games") ===
+function renderHomeGrid() {
+  const stats = appState.latestStats;
+  const totalOnline = stats?.totalPlayers || 0;
+  homeOnlinePill.textContent = stats
+    ? `🟢 ${totalOnline} jugadores en línea · Servidor conectado`
+    : '⏳ Conectando con Tabletop Ander Games...';
+
+  gamesGrid.innerHTML = '';
+
+  for (const game of Object.values(GAMES_REGISTRY)) {
+    const count = stats?.byGame?.[game.id] || 0;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'game-tile';
+    card.style.setProperty('--tile-accent', game.accent);
+    card.innerHTML = `
+      <div class="game-tile-top">
+        <span class="game-tile-icon">${game.icon}</span>
+        <span class="game-tile-badge">${game.badge}</span>
+      </div>
+      <h3>${game.name}</h3>
+      <p>${game.tagline}</p>
+      <div class="game-tile-meta">
+        <span>👥 ${game.playersLabel}</span>
+        <span>⏱️ ${game.durationLabel}</span>
+        <span>🟢 ${count} jugando</span>
+      </div>
+      <div class="game-tile-cta" style="background:${game.gradient}">Jugar a ${game.name} →</div>
+    `;
+    card.addEventListener('click', () => selectGameForLobby(game.id));
+    gamesGrid.appendChild(card);
+  }
+
+  // Future games teaser card
+  const teaser = document.createElement('div');
+  teaser.className = 'game-tile coming-soon';
+  teaser.innerHTML = `
+    <div class="game-tile-top">
+      <span class="game-tile-icon">✨</span>
+      <span class="game-tile-badge">PRÓXIMAMENTE</span>
+    </div>
+    <h3>Más juegos en camino</h3>
+    <p>Tabletop Ander Games está preparado para seguir añadiendo nuevos juegos de mesa 3D multijugador.</p>
+    <div class="game-tile-meta"><span>🎲 Nuevas mesas 3D próximamente</span></div>
+  `;
+  gamesGrid.appendChild(teaser);
+}
+
 function renderPublicRooms(stats) {
   if (!stats) return;
-  const p = stats.totalPlayers || 0;
-  lobbyOnlineInfo.textContent = `${p} jugadores conectados · 3 mazos oficiales Machi Koro 2`;
+  const count = stats.byGame?.[appState.selectedGame] || 0;
+  lobbyOnlineInfo.textContent = `${count} jugadores en ${GAMES_REGISTRY[appState.selectedGame].name} · Listo para jugar`;
 
-  const joinable = (stats.publicRooms || []).filter((r) => r.canJoin && r.humans > 0);
+  const joinable = (stats.publicRooms || []).filter(
+    (r) => r.gameType === appState.selectedGame && r.canJoin && r.humans > 0
+  );
   if (joinable.length === 0) {
     publicRoomsBox.classList.add('hidden');
     return;
@@ -178,14 +334,13 @@ function renderPublicRooms(stats) {
   for (const r of joinable) {
     const row = document.createElement('div');
     row.className = 'room-join-row';
-    const statusLabel = r.phase === 'lobby' ? `Esperando (${r.humans}/4)` : `En juego (${r.humans}/4 humanos)`;
+    const statusLabel =
+      r.phase === 'lobby' ? `Esperando (${r.humans}/${r.maxPlayers})` : `En juego (${r.humans}/${r.maxPlayers} humanos)`;
     row.innerHTML = `<span><strong>${r.id}</strong> · ${statusLabel}</span>`;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = 'Unirse';
-    btn.addEventListener('click', () => {
-      joinSpecificRoom(r.id);
-    });
+    btn.addEventListener('click', () => joinSpecificRoom(r.id));
     row.appendChild(btn);
     publicRoomsList.appendChild(row);
   }
@@ -193,10 +348,11 @@ function renderPublicRooms(stats) {
 
 function joinSpecificRoom(roomCode) {
   lobbyError.classList.add('hidden');
-  const name = inputName.value.trim() || 'Alcalde';
-  safeSet('mk2_name', name);
+  const name = inputName.value.trim() || 'Jugador';
+  safeSet('tag_name', name);
   const sent = client.send({
     type: 'join',
+    gameType: inferGameTypeFromRoomCode(roomCode) || appState.selectedGame,
     mode: 'private',
     roomCode: String(roomCode).trim().toUpperCase(),
     name,
@@ -212,12 +368,11 @@ function joinSpecificRoom(roomCode) {
 // === WEBSOCKET CLIENT ===
 const client = new GameClient({
   onOpen: () => {
-    lobbyOnlineInfo.textContent = 'Servidor conectado · ¡Listo para jugar!';
-    // Auto-rejoin our active table if mobile momentarily suspended the browser!
     if (appState.roomId && appState.game) {
-      const name = inputName.value.trim() || safeGet('mk2_name', 'Alcalde');
+      const name = inputName.value.trim() || safeGet('tag_name', 'Jugador');
       client.send({
         type: 'rejoin',
+        gameType: appState.selectedGame,
         roomCode: appState.roomId,
         sessionToken: appState.sessionToken,
         name,
@@ -226,49 +381,58 @@ const client = new GameClient({
     }
   },
   onClose: () => {
+    homeOnlinePill.textContent = '🟡 Reconectando con el servidor...';
     lobbyOnlineInfo.textContent = 'Reconectando con el servidor...';
   },
   onError: () => {
+    homeOnlinePill.textContent = '⏳ Despertando servidor en la nube...';
     lobbyOnlineInfo.textContent = 'Despertando servidor en la nube...';
   },
   onMessage: (msg) => {
-    if (msg.type === 'hello') {
-      appState.myPlayerId = msg.playerId;
-      renderPublicRooms(msg.stats);
-    } else if (msg.type === 'lobby_stats') {
+    if (msg.type === 'hello' || msg.type === 'lobby_stats' || msg.type === 'left_room') {
+      if (msg.playerId) appState.myPlayerId = msg.playerId;
+      appState.latestStats = msg.stats;
+      renderHomeGrid();
       renderPublicRooms(msg.stats);
     } else if (msg.type === 'rejoin_failed') {
-      appState.roomId = null;
-      appState.game = null;
-      lobbyOverlay.classList.remove('hidden');
-      waitingOverlay.classList.add('hidden');
-      hud.classList.add('hidden');
-      showToast('La sala anterior cerró por inactividad. Puedes crear una nueva.', 'error');
+      openHomePortal(false);
+      showToast('La sala anterior cerró por inactividad.', 'error');
     } else if (msg.type === 'error') {
       lobbyError.textContent = msg.error;
       lobbyError.classList.remove('hidden');
     } else if (msg.type === 'toast') {
       showToast(msg.text, msg.level);
     } else if (msg.type === 'joined') {
+      appState.selectedGame = msg.gameType || msg.state?.gameType || appState.selectedGame;
       appState.myPlayerId = msg.playerId;
       appState.mySeatIndex = msg.seatIndex;
       appState.roomId = msg.roomId;
       appState.game = msg.state;
 
+      homeOverlay.classList.add('hidden');
       lobbyOverlay.classList.add('hidden');
       lobbyError.classList.add('hidden');
-      tabletop?.syncState(msg.state);
-      cameraCtrl?.focusTable(msg.seatIndex);
+
+      syncActive3DScene(msg.state);
+      if (appState.selectedGame === 'trio') {
+        if (cameraCtrl) {
+          cameraCtrl.desiredTarget.set(0, 0, 0);
+          cameraCtrl.desiredDistance = 41;
+          cameraCtrl.desiredPhi = 0.72;
+          cameraCtrl.desiredTheta = 0;
+        }
+      } else {
+        cameraCtrl?.focusTable(msg.seatIndex);
+      }
+
       processEvents(msg.events);
       renderAll();
-      if (msg.rejoined) {
-        showToast(`✅ Reconectado a la mesa ${msg.roomId}`);
-      }
+      if (msg.rejoined) showToast(`✅ Reconectado a la mesa ${msg.roomId}`);
     } else if (msg.type === 'state') {
       appState.game = msg.state;
       const me = getMe();
       if (me) appState.mySeatIndex = me.seatIndex;
-      tabletop?.syncState(msg.state);
+      syncActive3DScene(msg.state);
       processEvents(msg.events);
       renderAll();
     } else if (msg.type === 'chat' && appState.game) {
@@ -279,13 +443,22 @@ const client = new GameClient({
 });
 client.connect();
 
-// === FULL UI RENDERER ===
+function syncActive3DScene(gameState) {
+  if (!gameState) return;
+  if (gameState.gameType === 'trio') {
+    trioScene?.syncState(gameState);
+  } else {
+    mkScene?.syncState(gameState);
+  }
+}
+
+// === MASTER RENDER DISPATCHER ===
 function renderAll() {
   const g = appState.game;
   if (!g) return;
 
-  // 1. Waiting Room vs Active Game
   if (g.phase === 'lobby') {
+    appState.screen = 'waiting';
     waitingOverlay.classList.remove('hidden');
     hud.classList.add('hidden');
     victoryModal.classList.add('hidden');
@@ -294,49 +467,293 @@ function renderAll() {
     return;
   }
 
+  appState.screen = 'playing';
   waitingOverlay.classList.add('hidden');
   hud.classList.remove('hidden');
   hudRoomId.textContent = g.roomId;
 
-  renderPlayersBar();
-  renderTurnBanner();
-  renderGlobalLandmarks();
-  renderActionBar();
-  renderMarket();
+  const isTrio = g.gameType === 'trio';
+  marketDock.classList.toggle('hidden', isTrio);
+  actionBar.classList.toggle('hidden', isTrio);
+  globalLandmarksStrip.classList.toggle('hidden', isTrio);
+  trioDock.classList.toggle('hidden', !isTrio);
+  trioRevealsStrip.classList.toggle('hidden', !isTrio);
+
+  if (isTrio) {
+    swapModal.classList.add('hidden');
+    renderTrioHUD();
+  } else {
+    renderMachiKoroHUD();
+  }
+
   renderLogAndChat();
-  renderSwapModal();
   renderVictoryModal();
 }
 
+// === SHARED WAITING ROOM ===
 function renderWaitingRoom() {
   const g = appState.game;
-  waitRoomId.textContent = g.roomId;
+  const isTrio = g.gameType === 'trio';
+  const def = GAMES_REGISTRY[g.gameType || 'machikoro2'];
   const isHost = g.hostPlayerId === appState.myPlayerId;
+  const maxSeats = isTrio ? 6 : 4;
 
-  waitingSeats.innerHTML = SEAT_LAYOUTS.map((seat, idx) => {
+  waitRoomId.textContent = g.roomId;
+  waitGameName.textContent = def.name;
+
+  // Trio Simple/Spicy toggle in Waiting Room
+  waitTrioVariant.classList.toggle('hidden', !isTrio);
+  if (isTrio) {
+    document.getElementById('btn-wait-simple').classList.toggle('active', g.variant !== 'spicy');
+    document.getElementById('btn-wait-spicy').classList.toggle('active', g.variant === 'spicy');
+    document.getElementById('btn-wait-simple').disabled = !isHost;
+    document.getElementById('btn-wait-spicy').disabled = !isHost;
+  }
+
+  const rows = [];
+  for (let idx = 0; idx < maxSeats; idx++) {
     const p = g.players[idx];
     if (p) {
-      const statusDot = p.connected === false ? '🟡' : '🟢';
-      return `<div class="seat-row" style="border-left-color:${p.color}">
-        <span>${statusDot} ${p.name} ${p.id === g.hostPlayerId ? '👑' : ''}</span>
-        <span style="color:#94a3b8;font-size:11.5px;">${p.connected === false ? 'Reconectando...' : seat.label}</span>
-      </div>`;
+      const dot = p.connected === false ? '🟡' : '🟢';
+      rows.push(`<div class="seat-row" style="border-left-color:${p.color}">
+        <span>${dot} ${p.name} ${p.id === g.hostPlayerId ? '👑' : ''}</span>
+        <span style="color:#94a3b8;font-size:11.5px;">${p.connected === false ? 'Reconectando...' : `Asiento ${idx + 1}`}</span>
+      </div>`);
+    } else if (idx < 4) {
+      rows.push(`<div class="seat-row" style="border-left-color:#334155;opacity:0.55;">
+        <span>Asiento libre (Bot IA o amigo)</span>
+        <span style="color:#64748b;font-size:11.5px;">Asiento ${idx + 1}</span>
+      </div>`);
     }
-    return `<div class="seat-row" style="border-left-color:#334155;opacity:0.55;">
-      <span>Asiento libre (Bot IA o amigo)</span>
-      <span style="color:#64748b;font-size:11.5px;">${seat.label}</span>
-    </div>`;
-  }).join('');
+  }
+  waitingSeats.innerHTML = rows.join('');
 
+  btnStartBots.style.background = def.gradient;
   btnStartBots.classList.toggle('hidden', !isHost);
   btnStartHumans.classList.toggle('hidden', !isHost || g.players.length < 2);
   waitHostNote.classList.toggle('hidden', isHost);
 }
 
-function renderPlayersBar() {
+// =========================================================================
+// TRÍO HUD RENDERERS
+// =========================================================================
+function renderTrioHUD() {
   const g = appState.game;
-  playersBar.innerHTML = '';
+  const active = g.players[g.turnIndex];
+  const mine = isMyTurn();
+  const canAct = mine && g.phase === 'playing';
 
+  // 1. Top Players Bar (with 1-tap ↓ Menor / ↑ Mayor ask buttons on your turn!)
+  playersBar.innerHTML = '';
+  g.players.forEach((p) => {
+    const isTurn = p.seatIndex === g.turnIndex && g.phase !== 'finished';
+    const isMe = p.id === appState.myPlayerId;
+    const chip = document.createElement('div');
+    chip.className = `player-chip ${isTurn ? 'active-turn' : ''}`;
+    chip.style.borderTopColor = p.color;
+
+    const triosBadges = (p.trios || []).map((v) => `${TRIO_CARDS[v].emoji}${v}`).join(' ');
+    chip.innerHTML = `
+      <div class="chip-top">
+        <span>${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''}</span>
+      </div>
+      <div class="chip-stats">
+        <span style="color:#e9d5ff">🃏 ${p.handCount}</span>
+        <span>${triosBadges || '0 Tríos'}</span>
+      </div>
+    `;
+
+    if (canAct && p.unrevealedCount > 0) {
+      const row = document.createElement('div');
+      row.className = 'chip-ask-row';
+
+      const bLow = document.createElement('button');
+      bLow.type = 'button';
+      bLow.className = 'chip-mini-btn';
+      bLow.style.background = '#2563eb';
+      bLow.textContent = '↓ Menor';
+      bLow.addEventListener('click', (e) => {
+        e.stopPropagation();
+        client.send({ type: 'trio_reveal_hand', targetSeat: p.seatIndex, side: 'min' });
+      });
+
+      const bHigh = document.createElement('button');
+      bHigh.type = 'button';
+      bHigh.className = 'chip-mini-btn';
+      bHigh.style.background = '#9333ea';
+      bHigh.textContent = '↑ Mayor';
+      bHigh.addEventListener('click', (e) => {
+        e.stopPropagation();
+        client.send({ type: 'trio_reveal_hand', targetSeat: p.seatIndex, side: 'max' });
+      });
+
+      row.append(bLow, bHigh);
+      chip.appendChild(row);
+    }
+
+    playersBar.appendChild(chip);
+  });
+
+  // 2. Turn Banner
+  const modeTag = g.variant === 'spicy' ? '🌶️ Picante' : '🃏 Simple';
+  if (g.phase === 'resolving_mismatch') {
+    turnBanner.textContent = `❌ No coinciden · ¡Memoriza las cartas antes de que se giren!`;
+  } else if (g.phase === 'resolving_trio') {
+    turnBanner.textContent = `🎉 ¡TRÍO CONSEGUIDO por ${active?.name}!`;
+  } else if (g.phase === 'finished') {
+    turnBanner.textContent = g.winReason;
+  } else if (mine) {
+    const revCount = (g.turnReveals || []).length;
+    if (revCount === 0) {
+      turnBanner.textContent = `${modeTag} · ¡TU TURNO! Toca una carta 3D del centro o pide Menor/Mayor`;
+    } else if (revCount === 1) {
+      const v = g.turnReveals[0].value;
+      turnBanner.textContent = `🔍 Buscando otro ${TRIO_CARDS[v].emoji} ${v} · Revela una 2ª carta`;
+    } else {
+      const v = g.turnReveals[0].value;
+      turnBanner.textContent = `✨ ¡PAREJA DE ${TRIO_CARDS[v].emoji} ${v}! Busca la 3ª carta para ganar el Trío`;
+    }
+  } else {
+    turnBanner.textContent = `${modeTag} · Turno de ${active?.name || '...'} pensando jugada...`;
+  }
+
+  // 3. Current Turn Reveals Strip
+  const revs = g.turnReveals || [];
+  if (revs.length === 0) {
+    trioRevealsStrip.classList.add('hidden');
+  } else {
+    trioRevealsStrip.classList.remove('hidden');
+    trioRevealsStrip.innerHTML = revs
+      .map((r) => {
+        const def = TRIO_CARDS[r.value];
+        const where =
+          r.source === 'center'
+            ? `Centro #${r.centerIndex + 1}`
+            : `${g.players[r.targetSeat]?.name?.split(' ')[0] || 'Jug.'} ${r.side === 'min' ? '↓' : '↑'}`;
+        return `<div class="trio-reveal-pill ${def.isGolden ? 'golden' : ''}">
+          <span>${def.emoji} ${r.value}</span>
+          <small style="color:#94a3b8;font-weight:500;">${where}</small>
+        </div>`;
+      })
+      .join('');
+  }
+
+  // 4. Bottom Trio Dock (Sorted Hand / Quick Center Grid / Ask Rivals)
+  const myHand = g.myHand || [];
+  const centerLeft = (g.center || []).filter(Boolean).length;
+  document.getElementById('badge-trio-hand').textContent = `(${myHand.length})`;
+  document.getElementById('badge-trio-center').textContent = `(${centerLeft})`;
+
+  trioDockContent.classList.toggle('hidden', appState.trioDockCollapsed);
+  if (appState.trioDockCollapsed) return;
+  trioDockContent.innerHTML = '';
+
+  if (appState.trioDockTab === 'hand') {
+    if (myHand.length === 0) {
+      trioDockContent.innerHTML = `<div style="padding:14px;color:#cbd5e1;font-size:13px;">¡Sin cartas en mano! Sigue jugando usando el centro de la mesa y las manos rivales.</div>`;
+      return;
+    }
+
+    const unrevealedIndices = myHand
+      .map((c, i) => (!c.revealed ? i : -1))
+      .filter((i) => i >= 0);
+    const minIdx = unrevealedIndices[0];
+    const maxIdx = unrevealedIndices[unrevealedIndices.length - 1];
+
+    myHand.forEach((card, idx) => {
+      const def = TRIO_CARDS[card.value];
+      const isMin = idx === minIdx;
+      const isMax = idx === maxIdx;
+      const actionable = canAct && !card.revealed && (isMin || isMax);
+      const linked = getLinkedTrioNumbers(card.value);
+
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = `trio-hand-card ${actionable ? 'actionable' : ''} ${card.revealed ? 'revealed-card' : ''}`;
+      el.style.background = `linear-gradient(155deg, ${def.bg}, #0b1120)`;
+      el.style.borderColor = actionable ? '#facc15' : def.color;
+
+      const edgeLabel = isMin && isMax ? '↓/↑ Tocar' : isMin ? '↓ Menor' : isMax ? '↑ Mayor' : '';
+      const bottomBadge = actionable
+        ? `<div class="trio-card-edge-tag">${edgeLabel}</div>`
+        : `<div class="trio-card-spicy">${def.isGolden ? '👑 GANA' : `🌶️ ${linked.join('·')}`}</div>`;
+
+      el.innerHTML = `
+        <div class="trio-card-num" style="color:${def.isGolden ? '#fde047' : '#fff'}">${card.value}</div>
+        <div class="trio-card-emoji">${def.emoji}</div>
+        ${bottomBadge}
+      `;
+
+      if (actionable) {
+        el.addEventListener('click', () => {
+          const side = isMin ? 'min' : 'max';
+          client.send({ type: 'trio_reveal_hand', targetSeat: appState.mySeatIndex, side });
+        });
+      }
+      trioDockContent.appendChild(el);
+    });
+  } else if (appState.trioDockTab === 'center') {
+    (g.center || []).forEach((slot, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      if (!slot) {
+        btn.className = 'trio-center-btn taken';
+        btn.innerHTML = `<span>#${idx + 1}</span><small>Vacío</small>`;
+        btn.disabled = true;
+      } else if (slot.revealed) {
+        const def = TRIO_CARDS[slot.value];
+        btn.className = 'trio-center-btn';
+        btn.style.background = `linear-gradient(155deg, ${def.bg}, #0b1120)`;
+        btn.style.borderColor = def.color;
+        btn.innerHTML = `<span style="font-size:22px">${slot.value}</span><span style="font-size:22px">${def.emoji}</span>`;
+        btn.disabled = true;
+      } else {
+        btn.className = 'trio-center-btn';
+        btn.disabled = !canAct;
+        btn.style.opacity = canAct ? '1' : '0.55';
+        btn.innerHTML = `<span style="font-size:22px">🎴</span><small>Mesa #${idx + 1}</small>`;
+        if (canAct) {
+          btn.addEventListener('click', () => client.send({ type: 'trio_reveal_center', centerIndex: idx }));
+        }
+      }
+      trioDockContent.appendChild(btn);
+    });
+  } else {
+    // Rivals big thumb-friendly buttons
+    g.players.forEach((p) => {
+      const card = document.createElement('div');
+      card.className = 'trio-rival-ask-card';
+      card.style.borderLeftColor = p.color;
+      const isMe = p.id === appState.myPlayerId;
+      card.innerHTML = `
+        <div class="chip-top">
+          <span>${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''}</span>
+          <span style="color:#e9d5ff">🃏 ${p.unrevealedCount}</span>
+        </div>
+        <div class="trio-ask-btns">
+          <button type="button" class="ask-btn low" ${!canAct || p.unrevealedCount === 0 ? 'disabled' : ''}>↓ Pedir Menor</button>
+          <button type="button" class="ask-btn high" ${!canAct || p.unrevealedCount === 0 ? 'disabled' : ''}>↑ Pedir Mayor</button>
+        </div>
+      `;
+      card.querySelector('.low').addEventListener('click', () => {
+        client.send({ type: 'trio_reveal_hand', targetSeat: p.seatIndex, side: 'min' });
+      });
+      card.querySelector('.high').addEventListener('click', () => {
+        client.send({ type: 'trio_reveal_hand', targetSeat: p.seatIndex, side: 'max' });
+      });
+      trioDockContent.appendChild(card);
+    });
+  }
+}
+
+// =========================================================================
+// MACHI KORO 2 HUD RENDERERS (Preserved & Polished)
+// =========================================================================
+function renderMachiKoroHUD() {
+  const g = appState.game;
+
+  // Players bar
+  playersBar.innerHTML = '';
   g.players.forEach((p) => {
     const active = p.seatIndex === g.turnIndex && g.phase !== 'finished';
     const isMe = p.id === appState.myPlayerId;
@@ -345,122 +762,101 @@ function renderPlayersBar() {
     chip.className = `player-chip ${active ? 'active-turn' : ''}`;
     chip.style.borderTopColor = p.color;
     chip.innerHTML = `
-      <div class="chip-top">
-        <span>${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''}</span>
-      </div>
+      <div class="chip-top"><span>${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''}</span></div>
       <div class="chip-stats">
         <span>🪙 ${p.coins}</span>
         <span style="color:#e2e8f0">🏛️ ${p.landmarks.length}/3</span>
       </div>
     `;
-    chip.addEventListener('click', () => cameraCtrl.focusSeat(p.seatIndex));
+    chip.addEventListener('click', () => cameraCtrl?.focusSeat(p.seatIndex));
     playersBar.appendChild(chip);
   });
-}
 
-function renderTurnBanner() {
-  const g = appState.game;
+  // Turn banner
   const active = g.players[g.turnIndex];
-  if (!active) return;
-
   const mine = isMyTurn();
-  let txt = '';
   if (g.phase === 'setup_buy') {
-    txt = mine
+    turnBanner.textContent = mine
       ? `🏗️ Ronda Inicial ${g.setupRound}/${g.setupTotalRounds} · ¡Compra un establecimiento inicial!`
-      : `🏗️ Ronda Inicial ${g.setupRound}/${g.setupTotalRounds} · Elige ${active.name}...`;
+      : `🏗️ Ronda Inicial ${g.setupRound}/${g.setupTotalRounds} · Elige ${active?.name}...`;
   } else if (g.phase === 'roll') {
-    txt = mine ? '🎲 ¡TU TURNO! Elige tirar 1 o 2 dados' : `🎲 Turno de ${active.name} · Tirando dados...`;
+    turnBanner.textContent = mine ? '🎲 ¡TU TURNO! Elige tirar 1 o 2 dados' : `🎲 Turno de ${active?.name} · Tirando dados...`;
   } else if (g.phase === 'reroll_decision') {
-    const r = g.lastRoll;
-    txt = mine
-      ? `📡 Torre de Radio · Sacaste ${r.sum}: ¿mantener o relanzar?`
-      : `📡 ${active.name} decide con la Torre de Radio (${r.sum})...`;
+    turnBanner.textContent = mine
+      ? `📡 Torre de Radio · Sacaste ${g.lastRoll?.sum}: ¿mantener o relanzar?`
+      : `📡 ${active?.name} decide con la Torre de Radio...`;
   } else if (g.phase === 'swap_decision') {
-    txt = mine ? '💼 Centro de Negocios · Elige el intercambio' : `💼 ${active.name} está intercambiando cartas...`;
+    turnBanner.textContent = mine ? '💼 Centro de Negocios · Elige el intercambio' : `💼 ${active?.name} intercambia cartas...`;
   } else if (g.phase === 'buy') {
-    const rollStr = g.lastRoll ? `🎲 ${g.lastRoll.dice.join('+')} = ${g.lastRoll.sum} · ` : '';
-    txt = mine ? `${rollStr}¡Compra 1 carta o pasa turno!` : `${rollStr}${active.name} está construyendo...`;
+    const r = g.lastRoll ? `🎲 ${g.lastRoll.dice.join('+')} = ${g.lastRoll.sum} · ` : '';
+    turnBanner.textContent = mine ? `${r}¡Compra 1 carta o pasa turno!` : `${r}${active?.name} está construyendo...`;
   } else if (g.phase === 'finished') {
-    txt = g.winReason;
+    turnBanner.textContent = g.winReason;
   }
 
-  turnBanner.textContent = txt;
-}
-
-function renderGlobalLandmarks() {
-  const g = appState.game;
+  // Global Landmarks Strip
   const builtGlobals = [];
   for (const p of g.players) {
     for (const lmId of p.landmarks) {
       const lm = LANDMARKS[lmId];
-      if (lm && lm.scope === 'global') {
-        builtGlobals.push(lm);
-      }
+      if (lm && lm.scope === 'global') builtGlobals.push(lm);
     }
   }
   if (builtGlobals.length === 0) {
     globalLandmarksStrip.classList.add('hidden');
-    return;
+  } else {
+    globalLandmarksStrip.classList.remove('hidden');
+    globalLandmarksStrip.innerHTML = builtGlobals
+      .map((lm) => `<span class="global-lm-pill" title="${lm.desc}">${lm.emoji} ${lm.name}</span>`)
+      .join('');
   }
-  globalLandmarksStrip.classList.remove('hidden');
-  globalLandmarksStrip.innerHTML = builtGlobals
-    .map((lm) => `<span class="global-lm-pill" title="${lm.desc}">${lm.emoji} ${lm.name}</span>`)
-    .join('');
-}
 
-function renderActionBar() {
-  const g = appState.game;
+  // Action Bar
   actionBar.innerHTML = '';
   actionBar.classList.toggle('dock-collapsed', appState.dockCollapsed);
-
-  if (!isMyTurn() || g.phase === 'finished' || g.phase === 'swap_decision') {
+  if (!mine || g.phase === 'finished' || g.phase === 'swap_decision') {
     actionBar.classList.add('hidden');
-    return;
+  } else {
+    actionBar.classList.remove('hidden');
+    if (g.phase === 'roll') {
+      const b1 = document.createElement('button');
+      b1.className = 'act-btn act-roll-1';
+      b1.textContent = '🎲 Tirar 1 Dado';
+      b1.addEventListener('click', () => client.send({ type: 'roll', diceCount: 1 }));
+      const b2 = document.createElement('button');
+      b2.className = 'act-btn act-roll-2';
+      b2.textContent = '🎲🎲 Tirar 2 Dados';
+      b2.addEventListener('click', () => client.send({ type: 'roll', diceCount: 2 }));
+      actionBar.append(b1, b2);
+    } else if (g.phase === 'reroll_decision') {
+      const bK = document.createElement('button');
+      bK.className = 'act-btn act-keep';
+      bK.textContent = `✅ Mantener (${g.lastRoll?.sum})`;
+      bK.addEventListener('click', () => client.send({ type: 'keep_roll' }));
+      const b1 = document.createElement('button');
+      b1.className = 'act-btn act-roll-1';
+      b1.textContent = '🔄 Relanzar 1 Dado';
+      b1.addEventListener('click', () => client.send({ type: 'roll', diceCount: 1 }));
+      const b2 = document.createElement('button');
+      b2.className = 'act-btn act-roll-2';
+      b2.textContent = '🔄 Relanzar 2 Dados';
+      b2.addEventListener('click', () => client.send({ type: 'roll', diceCount: 2 }));
+      actionBar.append(bK, b1, b2);
+    } else if (g.phase === 'buy' || g.phase === 'setup_buy') {
+      const hasAirport = g.phase === 'buy' && g.players.some((p) => p.landmarks.includes('airport'));
+      const bPass = document.createElement('button');
+      bPass.className = 'act-btn act-pass';
+      bPass.textContent = hasAirport ? '✈️ Pasar (+5🪙 Aeropuerto)' : '⏭️ Pasar / Ahorrar';
+      bPass.addEventListener('click', () => client.send({ type: 'pass' }));
+      actionBar.appendChild(bPass);
+    }
   }
 
-  actionBar.classList.remove('hidden');
-
-  if (g.phase === 'roll') {
-    const b1 = document.createElement('button');
-    b1.className = 'act-btn act-roll-1';
-    b1.textContent = '🎲 Tirar 1 Dado';
-    b1.addEventListener('click', () => client.send({ type: 'roll', diceCount: 1 }));
-
-    const b2 = document.createElement('button');
-    b2.className = 'act-btn act-roll-2';
-    b2.textContent = '🎲🎲 Tirar 2 Dados';
-    b2.addEventListener('click', () => client.send({ type: 'roll', diceCount: 2 }));
-
-    actionBar.append(b1, b2);
-  } else if (g.phase === 'reroll_decision') {
-    const bKeep = document.createElement('button');
-    bKeep.className = 'act-btn act-keep';
-    bKeep.textContent = `✅ Mantener (${g.lastRoll?.sum})`;
-    bKeep.addEventListener('click', () => client.send({ type: 'keep_roll' }));
-
-    const bR1 = document.createElement('button');
-    bR1.className = 'act-btn act-roll-1';
-    bR1.textContent = '🔄 Relanzar 1 Dado';
-    bR1.addEventListener('click', () => client.send({ type: 'roll', diceCount: 1 }));
-
-    const bR2 = document.createElement('button');
-    bR2.className = 'act-btn act-roll-2';
-    bR2.textContent = '🔄 Relanzar 2 Dados';
-    bR2.addEventListener('click', () => client.send({ type: 'roll', diceCount: 2 }));
-
-    actionBar.append(bKeep, bR1, bR2);
-  } else if (g.phase === 'buy' || g.phase === 'setup_buy') {
-    const hasAirport = g.phase === 'buy' && g.players.some((p) => p.landmarks.includes('airport'));
-    const bPass = document.createElement('button');
-    bPass.className = 'act-btn act-pass';
-    bPass.textContent = hasAirport ? '✈️ Pasar (+5🪙 Aeropuerto)' : '⏭️ Pasar / Ahorrar';
-    bPass.addEventListener('click', () => client.send({ type: 'pass' }));
-    actionBar.appendChild(bPass);
-  }
+  renderMachiKoroMarket();
+  renderSwapModal();
 }
 
-function renderMarket() {
+function renderMachiKoroMarket() {
   const g = appState.game;
   const me = getMe();
   const canBuyNow = isMyTurn() && (g.phase === 'buy' || g.phase === 'setup_buy');
@@ -471,10 +867,8 @@ function renderMarket() {
 
   marketCards.classList.toggle('hidden', appState.dockCollapsed);
   if (appState.dockCollapsed) return;
-
   marketCards.innerHTML = '';
 
-  // My Town summary tab
   if (appState.activeMarketRow === 'my_town') {
     if (!me) return;
     const ests = Object.entries(me.establishments);
@@ -482,21 +876,16 @@ function renderMarket() {
       marketCards.innerHTML = `<div style="padding:14px;color:#94a3b8;font-size:13px;">Aún no tienes edificios. ¡Compra tu primer establecimiento en el Mazo 1–6!</div>`;
       return;
     }
-
     for (const lmId of me.landmarks) {
       const lm = LANDMARKS[lmId];
       const el = document.createElement('div');
       el.className = 'mk-card';
       el.innerHTML = `
         <div class="mk-card-head" style="background:#b45309;"><span>🏛️ MONUMENTO</span><span>${lm.scope === 'global' ? 'TODOS' : 'TUYO'}</span></div>
-        <div class="mk-card-body">
-          <div class="mk-card-title">${lm.emoji} ${lm.name}</div>
-          <div class="mk-card-desc">${lm.desc}</div>
-        </div>
+        <div class="mk-card-body"><div class="mk-card-title">${lm.emoji} ${lm.name}</div><div class="mk-card-desc">${lm.desc}</div></div>
       `;
       marketCards.appendChild(el);
     }
-
     for (const [cardId, qty] of ests) {
       const c = ESTABLISHMENTS[cardId];
       const col = CARD_COLORS[c.color];
@@ -515,7 +904,6 @@ function renderMarket() {
     return;
   }
 
-  // Landmarks Market Row
   if (appState.activeMarketRow === 'landmarks') {
     const ownedCount = me ? me.landmarks.length : 0;
     for (const slot of g.market.landmarks) {
@@ -539,28 +927,23 @@ function renderMarket() {
           </div>
         </div>
       `;
-      if (allowed) {
-        btn.addEventListener('click', () => client.send({ type: 'buy', rowKey: 'landmarks', cardId: slot.cardId }));
-      }
+      if (allowed) btn.addEventListener('click', () => client.send({ type: 'buy', rowKey: 'landmarks', cardId: slot.cardId }));
       marketCards.appendChild(btn);
     }
     return;
   }
 
-  // Establishments Rows (low 1-6 | high 7-12)
   const rowKey = appState.activeMarketRow;
   for (const slot of g.market[rowKey] || []) {
     const c = ESTABLISHMENTS[slot.cardId];
     const col = CARD_COLORS[c.color];
     const allowed = canBuyNow && (me?.coins || 0) >= c.cost;
-
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `mk-card ${allowed ? 'can-buy' : 'disabled'}`;
     btn.innerHTML = `
       <div class="mk-card-head" style="background:${col.hex};">
-        <span>🎲 ${formatRolls(c.rolls)}</span>
-        <span>${ICONS[c.icon].emoji} ×${slot.count}</span>
+        <span>🎲 ${formatRolls(c.rolls)}</span><span>${ICONS[c.icon].emoji} ×${slot.count}</span>
       </div>
       <div class="mk-card-body">
         <div class="mk-card-title">${c.emoji} ${c.name}</div>
@@ -571,16 +954,14 @@ function renderMarket() {
         </div>
       </div>
     `;
-    if (allowed) {
-      btn.addEventListener('click', () => client.send({ type: 'buy', rowKey, cardId: slot.cardId }));
-    }
+    if (allowed) btn.addEventListener('click', () => client.send({ type: 'buy', rowKey, cardId: slot.cardId }));
     marketCards.appendChild(btn);
   }
 }
 
 function renderSwapModal() {
   const g = appState.game;
-  if (g.phase !== 'swap_decision' || !isMyTurn()) {
+  if (g.gameType !== 'machikoro2' || g.phase !== 'swap_decision' || !isMyTurn()) {
     swapModal.classList.add('hidden');
     return;
   }
@@ -628,6 +1009,7 @@ function renderSwapModal() {
   swapContent.append(myCol, rivalCol);
 }
 
+// === SHARED VICTORY & LOG/CHAT ===
 function renderVictoryModal() {
   const g = appState.game;
   if (g.phase !== 'finished') {
@@ -639,12 +1021,17 @@ function renderVictoryModal() {
   victoryTitle.textContent = winner ? `🏆 ¡${winner.name} Gana!` : '¡Fin de la Partida!';
   victoryReason.textContent = g.winReason;
 
-  const sorted = [...g.players].sort((a, b) => b.landmarks.length - a.landmarks.length || b.coins - a.coins);
+  const isTrio = g.gameType === 'trio';
+  const sorted = [...g.players].sort((a, b) =>
+    isTrio
+      ? b.trios.length - a.trios.length
+      : b.landmarks.length - a.landmarks.length || b.coins - a.coins
+  );
   victoryStandings.innerHTML = sorted
     .map(
       (p, i) => `<div class="seat-row" style="border-left-color:${p.color}">
         <span>#${i + 1} ${p.name}</span>
-        <span>🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}</span>
+        <span>${isTrio ? `🃏 ${p.trios.length} Tríos (${p.trios.join(', ') || '-'})` : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`}</span>
       </div>`
     )
     .join('');
@@ -653,28 +1040,18 @@ function renderVictoryModal() {
 function renderLogAndChat() {
   const g = appState.game;
   if (!g) return;
-  logList.innerHTML = g.log
+  logList.innerHTML = (g.log || [])
     .map((item) => `<div class="log-item" style="border-left-color:${item.color}">${item.text}</div>`)
     .join('');
-
-  chatList.innerHTML = g.chat
+  chatList.innerHTML = (g.chat || [])
     .map((m) => `<div class="log-item" style="border-left-color:${m.color}"><strong style="color:${m.color}">${m.sender}:</strong> ${m.text}</div>`)
     .join('');
   chatList.scrollTop = chatList.scrollHeight;
 }
 
-// === INIT LOBBY & CONTROLS ===
+// === INIT PORTAL, LOBBY & CONTROLS ===
 function initUI() {
-  const params = new URLSearchParams(window.location.search);
-  const invited = params.get('room');
-  if (invited) {
-    const cleanCode = invited.trim().toUpperCase();
-    inputRoomCode.value = cleanCode;
-    inviteBannerCode.textContent = cleanCode;
-    inviteBanner.classList.remove('hidden');
-  }
-
-  inputName.value = safeGet('mk2_name', 'Alcalde');
+  inputName.value = safeGet('tag_name', safeGet('mk2_name', 'Ander'));
 
   PLAYER_COLORS.forEach((hex, idx) => {
     const sw = document.createElement('button');
@@ -689,21 +1066,50 @@ function initUI() {
     colorPicker.appendChild(sw);
   });
 
+  // Home & Back buttons
+  document.getElementById('btn-back-home').addEventListener('click', () => openHomePortal(false));
+  document.getElementById('btn-wait-leave').addEventListener('click', () => openHomePortal(true));
+  document.getElementById('btn-hud-home').addEventListener('click', () => openHomePortal(true));
+  document.getElementById('btn-victory-home').addEventListener('click', () => openHomePortal(true));
+
+  // Trio variant selector (Lobby)
+  const btnVarSimple = document.getElementById('btn-var-simple');
+  const btnVarSpicy = document.getElementById('btn-var-spicy');
+  btnVarSimple.addEventListener('click', () => {
+    appState.trioVariant = 'simple';
+    btnVarSimple.classList.add('active');
+    btnVarSpicy.classList.remove('active');
+  });
+  btnVarSpicy.addEventListener('click', () => {
+    appState.trioVariant = 'spicy';
+    btnVarSpicy.classList.add('active');
+    btnVarSimple.classList.remove('active');
+  });
+
+  // Trio variant selector (Waiting Room)
+  document.getElementById('btn-wait-simple').addEventListener('click', () => {
+    client.send({ type: 'trio_set_variant', variant: 'simple' });
+  });
+  document.getElementById('btn-wait-spicy').addEventListener('click', () => {
+    client.send({ type: 'trio_set_variant', variant: 'spicy' });
+  });
+
   const joinWithMode = (mode) => {
     lobbyError.classList.add('hidden');
-    const name = inputName.value.trim() || 'Alcalde';
-    safeSet('mk2_name', name);
+    const name = inputName.value.trim() || 'Jugador';
+    safeSet('tag_name', name);
     const sentImmediately = client.send({
       type: 'join',
+      gameType: appState.selectedGame,
       mode,
       roomCode: inputRoomCode.value.trim().toUpperCase(),
       name,
       color: appState.selectedColor,
-      sessionToken: appState.sessionToken
+      sessionToken: appState.sessionToken,
+      variant: appState.trioVariant
     });
     if (!sentImmediately) {
-      lobbyOnlineInfo.textContent = '⏳ Conectando con la mesa... entraremos automáticamente.';
-      lobbyError.textContent = '⏳ Conectando con el servidor... entrarás a la partida en cuanto responda.';
+      lobbyError.textContent = '⏳ Conectando con el servidor... entrarás en cuanto responda.';
       lobbyError.classList.remove('hidden');
     }
   };
@@ -716,27 +1122,27 @@ function initUI() {
   document.getElementById('btn-create-private').addEventListener('click', () => joinWithMode('create'));
   document.getElementById('btn-join-private').addEventListener('click', () => {
     if (!inputRoomCode.value.trim()) {
-      lobbyError.textContent = 'Escribe el código de la sala privada (ej. MK2-7K4B).';
+      lobbyError.textContent = 'Escribe el código de la sala privada.';
       lobbyError.classList.remove('hidden');
       return;
     }
     joinWithMode('private');
   });
 
-  // Waiting room & HUD invite sharing (native mobile Share Sheet + clipboard fallback)
-  const copyInvite = async () => {
+  const shareInvite = async () => {
     if (!appState.roomId) return;
+    const gameName = GAMES_REGISTRY[appState.selectedGame]?.name || 'Tabletop Ander Games';
     const url = `${window.location.origin}/?room=${encodeURIComponent(appState.roomId)}`;
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `Machi Koro 2 — Mesa ${appState.roomId}`,
-          text: `¡Únete a mi partida de Machi Koro 2 3D! Código: ${appState.roomId}`,
+          title: `Tabletop Ander Games — ${gameName} (${appState.roomId})`,
+          text: `¡Únete a mi partida de ${gameName}! Código: ${appState.roomId}`,
           url
         });
         return;
       } catch {
-        // Fallback to clipboard if user cancels share sheet
+        // fallback to clipboard
       }
     }
     try {
@@ -747,14 +1153,14 @@ function initUI() {
     }
   };
 
-  document.getElementById('btn-copy-invite').addEventListener('click', copyInvite);
-  document.getElementById('btn-room-badge').addEventListener('click', copyInvite);
+  document.getElementById('btn-copy-invite').addEventListener('click', shareInvite);
+  document.getElementById('btn-room-badge').addEventListener('click', shareInvite);
 
   btnStartBots.addEventListener('click', () => client.send({ type: 'start_game', fillWithBots: true, totalSeats: 4 }));
   btnStartHumans.addEventListener('click', () => client.send({ type: 'start_game', fillWithBots: false }));
   document.getElementById('btn-rematch').addEventListener('click', () => client.send({ type: 'start_game', fillWithBots: true, totalSeats: 4 }));
 
-  // Market row tabs
+  // Machi Koro 2 Dock tabs
   document.querySelectorAll('.dock-tab[data-row]').forEach((tab) => {
     tab.addEventListener('click', () => {
       appState.activeMarketRow = tab.dataset.row;
@@ -762,29 +1168,60 @@ function initUI() {
       document.getElementById('btn-collapse-dock').textContent = '▾';
       document.querySelectorAll('.dock-tab[data-row]').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
-      renderMarket();
-      renderActionBar();
+      renderMachiKoroMarket();
     });
   });
 
   document.getElementById('btn-collapse-dock').addEventListener('click', (e) => {
     appState.dockCollapsed = !appState.dockCollapsed;
     e.currentTarget.textContent = appState.dockCollapsed ? '▴' : '▾';
-    renderMarket();
-    renderActionBar();
+    renderMachiKoroHUD();
+  });
+
+  // Trio Dock tabs
+  document.querySelectorAll('.dock-tab[data-trio-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      appState.trioDockTab = tab.dataset.trioTab;
+      appState.trioDockCollapsed = false;
+      document.getElementById('btn-collapse-trio').textContent = '▾';
+      document.querySelectorAll('.dock-tab[data-trio-tab]').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      renderTrioHUD();
+    });
+  });
+
+  document.getElementById('btn-collapse-trio').addEventListener('click', (e) => {
+    appState.trioDockCollapsed = !appState.trioDockCollapsed;
+    e.currentTarget.textContent = appState.trioDockCollapsed ? '▴' : '▾';
+    renderTrioHUD();
   });
 
   // Camera buttons
-  document.getElementById('btn-cam-table').addEventListener('click', () => cameraCtrl?.focusTable(Math.max(0, appState.mySeatIndex)));
-  document.getElementById('btn-cam-my-town').addEventListener('click', () => cameraCtrl?.focusSeat(Math.max(0, appState.mySeatIndex)));
+  document.getElementById('btn-cam-table').addEventListener('click', () => {
+    if (appState.selectedGame === 'trio' && cameraCtrl) {
+      cameraCtrl.desiredTarget.set(0, 0, 0);
+      cameraCtrl.desiredDistance = 42;
+      cameraCtrl.desiredPhi = 0.72;
+    } else {
+      cameraCtrl?.focusTable(Math.max(0, appState.mySeatIndex));
+    }
+  });
+  document.getElementById('btn-cam-my-town').addEventListener('click', () => {
+    if (appState.selectedGame === 'trio' && cameraCtrl) {
+      cameraCtrl.desiredTarget.set(0, 0, 10);
+      cameraCtrl.desiredDistance = 26;
+      cameraCtrl.desiredPhi = 0.88;
+    } else {
+      cameraCtrl?.focusSeat(Math.max(0, appState.mySeatIndex));
+    }
+  });
   document.getElementById('btn-cam-dice').addEventListener('click', () => cameraCtrl?.focusDice());
   document.getElementById('btn-cam-rotate').addEventListener('click', () => cameraCtrl?.rotateStep(45));
 
-  // Quality toggle
   document.getElementById('btn-toggle-quality').addEventListener('click', () => {
-    if (!tabletop) return;
-    const next = tabletop.qualityMode === 'high' ? 'perf' : 'high';
-    tabletop.setQuality(next);
+    if (!mkScene) return;
+    const next = mkScene.qualityMode === 'high' ? 'perf' : 'high';
+    mkScene.setQuality(next);
     showToast(next === 'high' ? '✨ Calidad Ultra 3D activada' : '⚡ Modo Rendimiento Móvil activado');
   });
 
@@ -817,7 +1254,7 @@ function initUI() {
     chatInput.value = '';
   });
 
-  // Swap modal confirm / skip
+  // Machi Koro 2 Swap modal
   document.getElementById('btn-confirm-swap').addEventListener('click', () => {
     if (!appState.swapMyCard || appState.swapTargetSeat === null || !appState.swapTheirCard) {
       showToast('Selecciona 1 carta tuya y 1 carta rival.', 'error');
@@ -834,21 +1271,40 @@ function initUI() {
     appState.swapTargetSeat = null;
     appState.swapTheirCard = null;
   });
+  document.getElementById('btn-skip-swap').addEventListener('click', () => client.send({ type: 'swap', skip: true }));
 
-  document.getElementById('btn-skip-swap').addEventListener('click', () => {
-    client.send({ type: 'swap', skip: true });
-  });
+  // Check if opened via direct invite link (?room=TRI-XXXX or ?room=MK2-XXXX)
+  renderHomeGrid();
+  const params = new URLSearchParams(window.location.search);
+  const invited = params.get('room');
+  if (invited) {
+    const cleanCode = invited.trim().toUpperCase();
+    const inferred = inferGameTypeFromRoomCode(cleanCode) || 'machikoro2';
+    selectGameForLobby(inferred);
+    inputRoomCode.value = cleanCode;
+    inviteBannerCode.textContent = cleanCode;
+    inviteBanner.classList.remove('hidden');
+  }
 }
 
-// === 60FPS ANIMATION LOOP ===
+// === 60FPS RENDER LOOP (Switches cleanly between Machi Koro 2 & Trío 3D scenes!) ===
 let lastTime = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
-  const idleOrbit = !appState.game || appState.game.phase === 'lobby';
+  const idleOrbit = appState.screen === 'home' || appState.screen === 'lobby' || appState.screen === 'waiting';
   cameraCtrl?.update(dt, idleOrbit);
-  tabletop?.render(dt);
+
+  const showTrio =
+    (appState.game?.gameType === 'trio') ||
+    (appState.screen === 'lobby' && appState.selectedGame === 'trio');
+
+  if (showTrio && trioScene) {
+    trioScene.render(dt);
+  } else {
+    mkScene?.render(dt);
+  }
 }
 
 initUI();

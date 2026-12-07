@@ -1,7 +1,7 @@
 {
-  "name": "machi-koro-2-3d",
-  "version": "2.0.0",
-  "description": "Juego de tablero 3D multijugador de Machi Koro 2 en navegador (ratón + táctil)",
+  "name": "tabletop-ander-games",
+  "version": "3.0.0",
+  "description": "Tabletop Ander Games — Plataforma multijugador 3D de juegos de mesa en navegador (Machi Koro 2, Trío y más)",
   "type": "module",
   "scripts": {
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",

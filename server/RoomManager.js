@@ -1,42 +1,60 @@
 import { MachiKoroGame } from './MachiKoroGame.js';
+import { TrioGame } from './TrioGame.js';
+import { GAMES_REGISTRY, inferGameTypeFromRoomCode } from '../shared/gamesRegistry.js';
 
-const EMPTY_PRIVATE_TTL_MS = 5 * 60 * 1000; // Keep private rooms alive 5 min (for sharing links on mobile!)
+const EMPTY_PRIVATE_TTL_MS = 5 * 60 * 1000;
 
-function generateRoomCode() {
+function generateRoomCode(gameType) {
+  const prefix = GAMES_REGISTRY[gameType]?.codePrefix || 'TAG-';
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = 'MK2-';
+  let out = prefix;
   for (let i = 0; i < 4; i++) {
     out += chars[Math.floor(Math.random() * chars.length)];
   }
   return out;
 }
 
+function createGameInstance(gameType, roomId, isPublic) {
+  if (gameType === 'trio') {
+    return new TrioGame(roomId, isPublic);
+  }
+  const mk = new MachiKoroGame(roomId, isPublic);
+  mk.gameType = 'machikoro2';
+  return mk;
+}
+
 export class RoomManager {
   constructor() {
-    this.rooms = new Map(); // roomId -> { id, game, clients: Map<playerId, ws>, emptySince }
-    this.ensurePublicRoom();
+    this.rooms = new Map(); // roomId -> { id, gameType, game, clients: Map<playerId, ws>, emptySince }
+    this.ensurePublicRoom('machikoro2');
+    this.ensurePublicRoom('trio');
   }
 
-  ensurePublicRoom() {
-    // 1. Prefer a public table currently waiting in lobby with < 4 players
+  ensurePublicRoom(gameType = 'machikoro2') {
+    const type = GAMES_REGISTRY[gameType] ? gameType : 'machikoro2';
+    const maxP = GAMES_REGISTRY[type].maxPlayers;
+
+    // 1. Prefer an open public lobby for this game
     for (const room of this.rooms.values()) {
-      if (room.game.isPublic && room.game.phase === 'lobby' && room.game.players.length < 4) {
+      if (room.gameType === type && room.game.isPublic && room.game.phase === 'lobby' && room.game.players.length < maxP) {
         return room;
       }
     }
-    // 2. Otherwise join an active public table that still has AI seats available!
+    // 2. Otherwise join an ongoing public table of this game with an AI seat available
     for (const room of this.rooms.values()) {
-      if (room.game.isPublic && room.game.phase !== 'finished' && room.game.players.some((p) => p.isAI)) {
+      if (room.gameType === type && room.game.isPublic && room.game.phase !== 'finished' && room.game.players.some((p) => p.isAI)) {
         return room;
       }
     }
-    // 3. Otherwise create a fresh public table
+    // 3. Create a fresh public table for this game
+    const basePrefix = type === 'trio' ? 'TRIO-' : 'MK2-MESA-';
     let idx = 1;
-    while (this.rooms.has(`MESA-${idx}`)) idx++;
-    const id = `MESA-${idx}`;
+    while (this.rooms.has(`${basePrefix}${idx}`)) idx++;
+    const id = `${basePrefix}${idx}`;
     const room = {
       id,
-      game: new MachiKoroGame(id, true),
+      gameType: type,
+      game: createGameInstance(type, id, true),
       clients: new Map(),
       emptySince: null
     };
@@ -44,14 +62,16 @@ export class RoomManager {
     return room;
   }
 
-  createPrivateRoom() {
-    let code = generateRoomCode();
+  createPrivateRoom(gameType = 'machikoro2') {
+    const type = GAMES_REGISTRY[gameType] ? gameType : 'machikoro2';
+    let code = generateRoomCode(type);
     while (this.rooms.has(code)) {
-      code = generateRoomCode();
+      code = generateRoomCode(type);
     }
     const room = {
       id: code,
-      game: new MachiKoroGame(code, false),
+      gameType: type,
+      game: createGameInstance(type, code, false),
       clients: new Map(),
       emptySince: null
     };
@@ -59,10 +79,17 @@ export class RoomManager {
     return room;
   }
 
-  joinRoom({ mode, roomCode, playerId, ws, name, color, sessionToken }) {
+  joinRoom({ gameType, mode, roomCode, playerId, ws, name, color, sessionToken, variant }) {
     let room = null;
+    const resolvedType = GAMES_REGISTRY[gameType]
+      ? gameType
+      : inferGameTypeFromRoomCode(roomCode) || 'machikoro2';
+
     if (mode === 'create' || mode === 'solo') {
-      room = this.createPrivateRoom();
+      room = this.createPrivateRoom(resolvedType);
+      if (resolvedType === 'trio' && variant === 'spicy') {
+        room.game.variant = 'spicy';
+      }
     } else if ((mode === 'private' || mode === 'rejoin') && roomCode) {
       const normalized = String(roomCode).trim().toUpperCase().replace(/\s+/g, '');
       room = this.rooms.get(normalized);
@@ -73,13 +100,12 @@ export class RoomManager {
         };
       }
     } else {
-      room = this.ensurePublicRoom();
+      room = this.ensurePublicRoom(resolvedType);
     }
 
     const res = room.game.addHumanPlayer(playerId, name, color, sessionToken);
     if (!res.ok) return res;
 
-    // Replace any stale socket referencing the same seat
     for (const [oldPid, oldWs] of room.clients.entries()) {
       if (!room.game.players.some((p) => p.id === oldPid) && oldWs !== ws) {
         room.clients.delete(oldPid);
@@ -89,7 +115,6 @@ export class RoomManager {
     room.clients.set(playerId, ws);
     room.emptySince = null;
 
-    // Quick Solo vs 3 AI Bots starts immediately!
     if (mode === 'solo') {
       room.game.startGame(playerId, true, 4);
     }
@@ -108,15 +133,26 @@ export class RoomManager {
     }
   }
 
+  getStatePayloadFor(room, playerId) {
+    if (typeof room.game.getStateForPlayer === 'function') {
+      return room.game.getStateForPlayer(playerId);
+    }
+    return { gameType: room.gameType, ...room.game.getState() };
+  }
+
   broadcastState(room) {
     const events = room.game.drainEvents();
-    const payload = JSON.stringify({
-      type: 'state',
-      state: room.game.getState(),
-      events
-    });
-    for (const ws of room.clients.values()) {
-      if (ws.readyState === 1) ws.send(payload);
+    for (const [pid, ws] of room.clients.entries()) {
+      if (ws.readyState === 1) {
+        ws.send(
+          JSON.stringify({
+            type: 'state',
+            gameType: room.gameType,
+            state: this.getStatePayloadFor(room, pid),
+            events
+          })
+        );
+      }
     }
   }
 
@@ -135,7 +171,6 @@ export class RoomManager {
         this.broadcastState(room);
       }
 
-      // Clean up abandoned rooms ONLY after grace period!
       if (room.clients.size === 0 && room.emptySince) {
         const emptyFor = now - room.emptySince;
         if (!room.game.isPublic && emptyFor > EMPTY_PRIVATE_TTL_MS) {
@@ -143,7 +178,7 @@ export class RoomManager {
           continue;
         }
         if (room.game.isPublic && room.game.phase !== 'lobby' && emptyFor > 90000) {
-          room.game = new MachiKoroGame(room.id, true);
+          room.game = createGameInstance(room.gameType, room.id, true);
           room.emptySince = null;
           continue;
         }
@@ -156,20 +191,23 @@ export class RoomManager {
     }
   }
 
-  getJoinableRooms() {
+  getJoinableRooms(filterGameType = null) {
     const list = [];
     for (const room of this.rooms.values()) {
       if (!room.game.isPublic) continue;
+      if (filterGameType && room.gameType !== filterGameType) continue;
+      const maxP = GAMES_REGISTRY[room.gameType]?.maxPlayers || 4;
       const humans = room.game.getReservedHumanCount();
       const canJoin =
-        (room.game.phase === 'lobby' && room.game.players.length < 4) ||
+        (room.game.phase === 'lobby' && room.game.players.length < maxP) ||
         (room.game.phase !== 'finished' && room.game.players.some((p) => p.isAI));
       if (!canJoin && humans === 0) continue;
       list.push({
         id: room.id,
+        gameType: room.gameType,
         phase: room.game.phase,
         humans,
-        totalPlayers: room.game.players.length,
+        maxPlayers: maxP,
         canJoin
       });
     }
@@ -178,11 +216,16 @@ export class RoomManager {
 
   getStats() {
     let totalPlayers = 0;
+    const byGame = { machikoro2: 0, trio: 0 };
     for (const room of this.rooms.values()) {
       totalPlayers += room.clients.size;
+      if (byGame[room.gameType] !== undefined) {
+        byGame[room.gameType] += room.clients.size;
+      }
     }
     return {
       totalPlayers,
+      byGame,
       activeRooms: this.rooms.size,
       publicRooms: this.getJoinableRooms()
     };

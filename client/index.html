@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#0c1220" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>Machi Koro 2 — Tablero 3D Multijugador</title>
+    <title>Tabletop Ander Games — Juegos de Mesa 3D Multijugador</title>
     <link rel="manifest" href="/manifest.json" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -20,20 +20,46 @@
   </head>
   <body>
     <div id="app">
-      <!-- 3D Tabletop WebGL Viewport -->
+      <!-- Shared 3D WebGL Tabletop Viewport -->
       <canvas id="game-canvas"></canvas>
 
-      <!-- Floating 3D-to-2D Coin Transfer Popups -->
+      <!-- Floating 3D-to-2D Popups -->
       <div id="world-overlay" aria-hidden="true"></div>
 
-      <!-- ENTRY LOBBY OVERLAY -->
-      <div id="lobby-overlay" class="overlay-screen">
+      <!-- ========================================================= -->
+      <!-- 1. HOME WELCOME PORTAL — TABLETOP ANDER GAMES             -->
+      <!-- ========================================================= -->
+      <div id="home-overlay" class="overlay-screen">
+        <div class="home-shell">
+          <div class="home-header">
+            <div class="lobby-badge">🎲 CLUB DE JUEGOS DE MESA 3D · MULTIJUGADOR</div>
+            <h1 class="home-title">Tabletop <span>Ander Games</span></h1>
+            <p class="home-subtitle">
+              Elige tu juego de mesa favorito, invita a tus amigos con un enlace o reta a nuestros bots IA desde PC o móvil.
+            </p>
+            <div id="home-online-pill" class="home-online-pill">🟢 Conectando con el servidor...</div>
+          </div>
+
+          <div id="games-grid" class="games-grid"></div>
+
+          <div class="home-footer-note">
+            🖱️ Optimizado para ratón y pantalla táctil · Sin descargas · Salas privadas y públicas en tiempo real
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- 2. GAME LOBBY OVERLAY (Machi Koro 2 OR Trío)              -->
+      <!-- ========================================================= -->
+      <div id="lobby-overlay" class="overlay-screen hidden">
         <div class="lobby-card">
-          <div class="lobby-badge">JUEGO DE TABLERO 3D · MULTIJUGADOR</div>
-          <h1 class="lobby-title">Machi Koro <span>2 · 3D</span></h1>
-          <p class="lobby-subtitle">
-            Tira 1 o 2 dados, construye tu ciudad costera desde los 3 mazos oficiales del mercado y sé el primero en alzar 3 Monumentos (o la Plataforma Espacial).
-          </p>
+          <div class="lobby-nav-row">
+            <button id="btn-back-home" class="back-home-btn">← Tabletop Ander Games</button>
+            <span id="lobby-game-badge" class="lobby-badge" style="margin:0;">3D MULTIJUGADOR</span>
+          </div>
+
+          <h1 id="lobby-title" class="lobby-title">Machi Koro <span>2 · 3D</span></h1>
+          <p id="lobby-subtitle" class="lobby-subtitle"></p>
 
           <div class="lobby-form">
             <!-- Prominent Invite Card when opening ?room=CODE -->
@@ -47,15 +73,24 @@
             </div>
 
             <div class="form-row">
-              <label for="input-name">Tu nombre de alcalde</label>
-              <input id="input-name" type="text" maxlength="18" placeholder="Ej. Alex" />
+              <label for="input-name">Tu nombre</label>
+              <input id="input-name" type="text" maxlength="18" placeholder="Ej. Ander" />
             </div>
             <div class="form-row">
-              <label>Color de tablero</label>
+              <label>Color de jugador</label>
               <div id="color-picker" class="color-picker"></div>
             </div>
 
-            <!-- Live Active Public Tables -->
+            <!-- Trio Mode Picker (only shown when Trio is selected) -->
+            <div id="trio-variant-row" class="form-row hidden">
+              <label>Reglas de Trío</label>
+              <div class="variant-toggle">
+                <button type="button" id="btn-var-simple" class="var-btn active">🃏 Simple (3 Tríos o 7s)</button>
+                <button type="button" id="btn-var-spicy" class="var-btn">🌶️ Picante (2 Conectados o 7s)</button>
+              </div>
+            </div>
+
+            <!-- Live Active Public Tables for Selected Game -->
             <div id="public-rooms-box" class="public-rooms-box hidden">
               <div class="form-row"><label>🟢 Mesas abiertas ahora (toca para unirte)</label></div>
               <div id="public-rooms-list" class="public-rooms-list"></div>
@@ -76,7 +111,7 @@
               <div class="private-row">
                 <button id="btn-create-private" class="btn-secondary">🔑 Crear Mesa Privada</button>
                 <div class="join-code-box">
-                  <input id="input-room-code" type="text" maxlength="12" placeholder="MK2-XXXX" />
+                  <input id="input-room-code" type="text" maxlength="14" placeholder="CÓDIGO DE SALA" />
                   <button id="btn-join-private" class="btn-accent">Unirse</button>
                 </div>
               </div>
@@ -85,26 +120,37 @@
           </div>
 
           <div class="lobby-tips">
-            <span>🖱️ Ratón: Arrastra para mover · Clic der. / rueda orbitar y zoom</span>
-            <span>📱 Táctil: 1 dedo mover · 2 dedos pellizco zoom y rotar</span>
+            <span>🖱️ Ratón: Arrastra mover · Clic der. / rueda orbitar y zoom</span>
+            <span>📱 Táctil: 1 dedo mover o tocar · 2 dedos pellizco zoom y rotar</span>
           </div>
         </div>
       </div>
 
-      <!-- WAITING ROOM OVERLAY (Phase === 'lobby') -->
+      <!-- ========================================================= -->
+      <!-- 3. WAITING ROOM OVERLAY (Shared by all games)             -->
+      <!-- ========================================================= -->
       <div id="waiting-overlay" class="overlay-screen hidden">
         <div class="lobby-card">
-          <div class="lobby-badge">MESA DE ESPERA · <span id="wait-room-id">MESA-1</span></div>
-          <h2 class="lobby-title" style="font-size:24px;">Esperando <span>Jugadores</span></h2>
-          <p class="lobby-subtitle">Comparte el enlace con hasta 3 amigos o completa los asientos libres con Bots IA inteligentes.</p>
+          <div class="lobby-nav-row">
+            <button id="btn-wait-leave" class="back-home-btn">← Salir de la mesa</button>
+            <div class="lobby-badge" style="margin:0;">MESA · <span id="wait-room-id">MESA-1</span></div>
+          </div>
+          <h2 class="lobby-title" style="font-size:24px;margin-top:8px;">Esperando <span id="wait-game-name">Jugadores</span></h2>
+          <p class="lobby-subtitle">Comparte el enlace con amigos o completa los asientos libres con Bots IA.</p>
+
+          <!-- Trio Variant Toggle inside Waiting Room (Host) -->
+          <div id="wait-trio-variant" class="variant-toggle hidden" style="margin-bottom:10px;">
+            <button type="button" id="btn-wait-simple" class="var-btn active">🃏 Modo Simple</button>
+            <button type="button" id="btn-wait-spicy" class="var-btn">🌶️ Modo Picante</button>
+          </div>
 
           <div id="waiting-seats" class="waiting-seats"></div>
 
           <div class="lobby-actions" style="margin-top:14px;">
-            <button id="btn-copy-invite" class="btn-secondary">🔗 Copiar enlace de invitación</button>
+            <button id="btn-copy-invite" class="btn-secondary">🔗 Invitar amigos (Compartir / Copiar)</button>
             <button id="btn-start-bots" class="btn-primary hidden">
               <span>🎲 Iniciar Partida (completar con Bots IA)</span>
-              <small>Partida completa de 4 jugadores</small>
+              <small>Mesa completa lista al instante</small>
             </button>
             <button id="btn-start-humans" class="btn-accent hidden" style="padding:11px;">
               👥 Iniciar solo con jugadores sentados
@@ -116,38 +162,42 @@
         </div>
       </div>
 
-      <!-- IN-GAME HUD -->
+      <!-- ========================================================= -->
+      <!-- 4. UNIFIED IN-GAME HUD (Switches cleanly per game)        -->
+      <!-- ========================================================= -->
       <div id="hud" class="hud hidden">
-        <!-- Top Players Ribbon + Utility Buttons -->
         <header class="hud-top">
           <div id="players-bar" class="players-bar"></div>
           <div class="hud-top-actions">
-            <button id="btn-room-badge" class="icon-pill" title="Copiar enlace de la mesa">
-              <span>🔗</span><span id="hud-room-id">MK2</span>
+            <button id="btn-hud-home" class="icon-btn" title="Volver a Tabletop Ander Games">🏠</button>
+            <button id="btn-room-badge" class="icon-pill" title="Compartir enlace de la mesa">
+              <span>🔗</span><span id="hud-room-id">SALA</span>
             </button>
             <button id="btn-toggle-log" class="icon-btn" title="Historial y Chat">💬</button>
             <button id="btn-toggle-quality" class="icon-btn" title="Calidad 3D">⚙️</button>
           </div>
         </header>
 
-        <!-- Turn Status & Last Roll Pill -->
         <div id="turn-banner" class="turn-banner"></div>
 
-        <!-- Global Active Landmarks Strip -->
+        <!-- Machi Koro 2: Global Active Landmarks Strip -->
         <div id="global-landmarks-strip" class="global-landmarks-strip hidden"></div>
+
+        <!-- Trío: Current Turn Revealed Cards Strip -->
+        <div id="trio-reveals-strip" class="trio-reveals-strip hidden"></div>
 
         <!-- Quick Ergonomic Camera Buttons -->
         <div class="camera-controls">
-          <button id="btn-cam-table" class="cam-btn" title="Ver tablero completo">🗺️</button>
-          <button id="btn-cam-my-town" class="cam-btn" title="Mi ciudad">🏘️</button>
-          <button id="btn-cam-dice" class="cam-btn" title="Ver dados">🎲</button>
+          <button id="btn-cam-table" class="cam-btn" title="Ver mesa completa">🗺️</button>
+          <button id="btn-cam-my-town" class="cam-btn" title="Mi zona">🏘️</button>
+          <button id="btn-cam-dice" class="cam-btn" title="Centro de mesa">🎯</button>
           <button id="btn-cam-rotate" class="cam-btn" title="Rotar 45°">🔄</button>
         </div>
 
-        <!-- Floating Tactile Action Bar (Roll 1/2 Dice, Reroll, Pass) -->
+        <!-- Machi Koro 2 Floating Action Bar -->
         <div id="action-bar" class="action-bar hidden"></div>
 
-        <!-- History & Chat Drawer -->
+        <!-- History & Chat Drawer (Shared) -->
         <aside id="log-drawer" class="chat-drawer hidden">
           <div class="drawer-header">
             <strong>📜 Registro & Chat</strong>
@@ -165,8 +215,8 @@
           </form>
         </aside>
 
-        <!-- Bottom 3-Row Official Machi Koro 2 Market Drawer -->
-        <footer id="market-dock" class="hud-bottom">
+        <!-- MACHI KORO 2: Bottom 3-Row Market Dock -->
+        <footer id="market-dock" class="hud-bottom hidden">
           <div class="dock-header-row">
             <div class="dock-tabs">
               <button class="dock-tab active" data-row="low">🎲 Mazo 1–6 <span id="badge-low" class="tab-count"></span></button>
@@ -178,9 +228,22 @@
           </div>
           <div id="market-cards" class="market-cards"></div>
         </footer>
+
+        <!-- TRÍO: Bottom Sorted Hand & Quick Center Table Dock -->
+        <footer id="trio-dock" class="hud-bottom hidden">
+          <div class="dock-header-row">
+            <div class="dock-tabs">
+              <button class="dock-tab active" data-trio-tab="hand">🃏 Tu Mano Ordenada <span id="badge-trio-hand" class="tab-count"></span></button>
+              <button class="dock-tab" data-trio-tab="center">🎴 Cartas del Centro <span id="badge-trio-center" class="tab-count"></span></button>
+              <button class="dock-tab" data-trio-tab="rivals">👥 Pedir a Rivales</button>
+            </div>
+            <button id="btn-collapse-trio" class="collapse-btn" title="Plegar o desplegar">▾</button>
+          </div>
+          <div id="trio-dock-content" class="trio-dock-content"></div>
+        </footer>
       </div>
 
-      <!-- BUSINESS CENTER SWAP MODAL -->
+      <!-- MACHI KORO 2: BUSINESS CENTER SWAP MODAL -->
       <div id="swap-modal" class="overlay-screen hidden">
         <div class="lobby-card" style="max-width:520px;">
           <div class="lobby-badge">💼 CENTRO DE NEGOCIOS (6)</div>
@@ -194,14 +257,17 @@
         </div>
       </div>
 
-      <!-- VICTORY MODAL -->
+      <!-- SHARED VICTORY MODAL -->
       <div id="victory-modal" class="overlay-screen hidden">
         <div class="lobby-card" style="text-align:center;">
           <div class="lobby-badge">🏆 FIN DE LA PARTIDA</div>
           <h2 id="victory-title" class="lobby-title" style="font-size:28px;">¡Victoria!</h2>
           <p id="victory-reason" class="lobby-subtitle"></p>
           <div id="victory-standings" class="waiting-seats" style="text-align:left;margin-bottom:16px;"></div>
-          <button id="btn-rematch" class="btn-primary">🔄 Jugar Revancha</button>
+          <div class="lobby-actions">
+            <button id="btn-rematch" class="btn-primary">🔄 Jugar Revancha</button>
+            <button id="btn-victory-home" class="btn-secondary">🏠 Volver a Tabletop Ander Games</button>
+          </div>
         </div>
       </div>
 
