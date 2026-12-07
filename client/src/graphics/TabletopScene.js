@@ -15,6 +15,11 @@ import {
   buildEstablishmentMiniature,
   buildLandmarkMiniature
 } from './MiniatureFactory.js';
+import {
+  createSkyDome,
+  AmbientParticleField,
+  SparkleBurstSystem
+} from './SceneAtmosphere.js';
 
 // Exact Euler rotations so BoxGeometry (+X=3, -X=4, +Y=1, -Y=6, +Z=2, -Z=5) shows target value on TOP (+Y)
 const DIE_TOP_ROTATIONS = {
@@ -33,7 +38,7 @@ export class TabletopScene {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#0c1220');
-    this.scene.fog = new THREE.FogExp2('#0c1220', 0.0042);
+    this.scene.fog = new THREE.FogExp2('#111c33', 0.0036);
 
     this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.6, 360);
 
@@ -47,12 +52,35 @@ export class TabletopScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.18;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene.environment = createTabletopEnvironmentMap(this.renderer);
     this.mats = createTabletopMaterials();
     this.dieMats = createDieFaceMaterials();
+
+    // Atmospheric coastal twilight sky + gentle golden dust + celebration bursts
+    this.scene.add(
+      createSkyDome({
+        topColor: '#071126',
+        midColor: '#172c54',
+        bottomColor: '#3b2839',
+        stars: true,
+        sunColor: 'rgba(251, 191, 36, 0.45)',
+        sunY: 0.2
+      })
+    );
+    this.particles = new AmbientParticleField(this.scene, {
+      count: 90,
+      color: 0xfde047,
+      size: 0.34,
+      radius: 36,
+      minY: 1.5,
+      maxY: 18,
+      driftY: 0.25,
+      opacity: 0.55
+    });
+    this.sparkles = new SparkleBurstSystem(this.scene);
 
     // Scene collections
     this.seatVisuals = []; // 4 player boards
@@ -427,6 +455,7 @@ export class TabletopScene {
           s.die.position.copy(s.endPos);
           s.die.quaternion.copy(s.targetQuat);
         }
+        this.sparkles?.burst(new THREE.Vector3(0, 1.8, 0), [0xfacc15, 0x38bdf8, 0xfbbf24], 16);
         this.diceAnim = null;
       }
     }
@@ -472,6 +501,9 @@ export class TabletopScene {
     for (const w of this.spinningWheels) {
       w.rotation.z += dt * 0.45;
     }
+
+    this.particles?.update(dt);
+    this.sparkles?.update(dt);
 
     this.renderer.render(this.scene, this.camera);
   }

@@ -59,6 +59,7 @@ CloudGame/
 │       ├── network/GameClient.js
 │       ├── controls/CameraController.js
 │       └── graphics/
+│           ├── SceneAtmosphere.js # SkyDomes atmosféricos, partículas 3D, props y chispas
 │           ├── ProceduralTextures.js
 │           ├── MiniatureFactory.js
 │           ├── TabletopScene.js   # Escena 3D de Machi Koro 2

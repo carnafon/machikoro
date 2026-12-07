@@ -3,6 +3,12 @@ import {
   PETS_CARDS,
   getPetsSeatTransforms
 } from '@shared/petsCards.js';
+import {
+  createSkyDome,
+  AmbientParticleField,
+  SparkleBurstSystem,
+  createRoyalCrownProp
+} from './SceneAtmosphere.js';
 
 function makeCanvas(w, h) {
   const canvas = document.createElement('canvas');
@@ -207,6 +213,29 @@ export class PetsScene {
 
     this.setupLighting();
     this.buildThroneTable();
+
+    this.scene.add(
+      createSkyDome({
+        topColor: '#0c0414',
+        midColor: '#2e0b36',
+        bottomColor: '#5c1138',
+        stars: true
+      })
+    );
+    this.particles = new AmbientParticleField(this.scene, {
+      count: 105,
+      color: 0xfacc15,
+      size: 0.32,
+      radius: 26,
+      minY: 1.0,
+      maxY: 15,
+      driftY: 0.35,
+      opacity: 0.68
+    });
+    this.sparkles = new SparkleBurstSystem(this.scene);
+    this.floatingCrown = createRoyalCrownProp();
+    this.floatingCrown.position.set(0, 4.4, 0);
+    this.scene.add(this.floatingCrown);
   }
 
   setupLighting() {
@@ -401,6 +430,10 @@ export class PetsScene {
     });
   }
 
+  triggerCelebration() {
+    this.sparkles?.burst(new THREE.Vector3(0, 3.2, 0), [0xfacc15, 0xec4899, 0xa855f7], 28);
+  }
+
   render(dt) {
     this.elapsed += dt;
     for (const dome of this.shieldDomes) {
@@ -408,6 +441,12 @@ export class PetsScene {
       const s = 1 + Math.sin(this.elapsed * 3.5) * 0.03;
       dome.scale.set(s, s, s);
     }
+    if (this.floatingCrown) {
+      this.floatingCrown.position.y = 4.5 + Math.sin(this.elapsed * 2.2) * 0.32;
+      this.floatingCrown.rotation.y += dt * 0.75;
+    }
+    this.particles?.update(dt);
+    this.sparkles?.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
 }

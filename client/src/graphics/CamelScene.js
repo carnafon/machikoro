@@ -7,6 +7,11 @@ import {
   getTrackSpaceTransform,
   getFinishSpaceTransform
 } from '@shared/camelCards.js';
+import {
+  createSkyDome,
+  AmbientParticleField,
+  SparkleBurstSystem
+} from './SceneAtmosphere.js';
 
 function makeCanvas(w, h) {
   const canvas = document.createElement('canvas');
@@ -248,13 +253,40 @@ function createCamelMesh(camelId) {
 }
 
 export class CamelScene {
-  constructor(sharedRenderer, sharedCamera) {
+  constructor(sharedRenderer, sharedCamera, envMap = null) {
     this.renderer = sharedRenderer;
     this.camera = sharedCamera;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x1f140a);
-    this.scene.fog = new THREE.FogExp2(0x28180c, 0.0085);
+    this.scene.background = new THREE.Color(0x281608);
+    this.scene.fog = new THREE.FogExp2(0x3a1f0c, 0.0052);
+    if (envMap) this.scene.environment = envMap;
+
+    // Golden Egyptian sunset sky with glowing desert sun!
+    this.scene.add(
+      createSkyDome({
+        topColor: '#1b1130',
+        midColor: '#8c3718',
+        bottomColor: '#eab308',
+        stars: true,
+        sunColor: 'rgba(253, 224, 71, 0.85)',
+        sunY: 0.25
+      })
+    );
+
+    // Wind-blown golden desert sand motes
+    this.sandParticles = new AmbientParticleField(this.scene, {
+      count: 120,
+      color: 0xfde68a,
+      size: 0.34,
+      radius: 30,
+      minY: 0.5,
+      maxY: 13,
+      driftY: 0.14,
+      driftX: 0.85,
+      opacity: 0.6
+    });
+    this.sparkles = new SparkleBurstSystem(this.scene);
 
     this.camels = new Map(); // camelId -> { mesh, targetPos, targetRotY }
     this.desertTilesGroup = new THREE.Group();
@@ -269,10 +301,26 @@ export class CamelScene {
     this.buildDesertBoard();
     this.buildTrack();
     this.buildPyramid();
+    this.buildDistantHorizon();
     this.buildAllCamels();
 
     this.scene.add(this.desertTilesGroup);
     this.scene.add(this.rolledDiceGroup);
+  }
+
+  buildDistantHorizon() {
+    const distantMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.9 });
+    const farPyramids = [
+      [-34, -36, 13, 10],
+      [38, -32, 11, 8.5],
+      [8, -46, 16, 12.5]
+    ];
+    for (const [px, pz, r, h] of farPyramids) {
+      const p = new THREE.Mesh(new THREE.ConeGeometry(r, h, 4), distantMat);
+      p.position.set(px, h * 0.5 - 2.5, pz);
+      p.rotation.y = Math.PI / 4;
+      this.scene.add(p);
+    }
   }
 
   buildLights() {
@@ -446,6 +494,7 @@ export class CamelScene {
       this.flyingDie = null;
     }
     const cDef = ALL_CAMELS_BY_ID[roll.camelId] || ALL_CAMELS_BY_ID.blue;
+    this.sparkles?.burst(new THREE.Vector3(0, 5.4, -1.2), [0xfacc15, new THREE.Color(cDef.hex).getHex(), 0xfb923c], 22);
     const mat = createDieFaceMaterial(cDef.hex, roll.value, Boolean(cDef.crazy));
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.15, 1.15), mat);
     mesh.castShadow = true;
@@ -561,6 +610,9 @@ export class CamelScene {
         this.flyingDie = null;
       }
     }
+
+    this.sandParticles?.update(dt);
+    this.sparkles?.update(dt);
 
     this.renderer.render(this.scene, this.camera);
   }

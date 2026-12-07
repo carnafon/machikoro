@@ -4,6 +4,12 @@ import {
   getLinkedTrioNumbers,
   getTrioSeatTransforms
 } from '@shared/trioCards.js';
+import {
+  createSkyDome,
+  AmbientParticleField,
+  SparkleBurstSystem,
+  createCandleProp
+} from './SceneAtmosphere.js';
 
 function makeCanvas(w, h) {
   const canvas = document.createElement('canvas');
@@ -204,8 +210,37 @@ export class TrioScene {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#0c091a');
-    this.scene.fog = new THREE.FogExp2('#0c091a', 0.0045);
+    this.scene.fog = new THREE.FogExp2('#120c29', 0.0038);
     if (envMap) this.scene.environment = envMap;
+
+    this.scene.add(
+      createSkyDome({
+        topColor: '#070414',
+        midColor: '#1e1042',
+        bottomColor: '#3b1557',
+        stars: true
+      })
+    );
+    this.particles = new AmbientParticleField(this.scene, {
+      count: 100,
+      color: 0xe879f9,
+      size: 0.32,
+      radius: 26,
+      minY: 1.0,
+      maxY: 15,
+      driftY: 0.32,
+      opacity: 0.65
+    });
+    this.sparkles = new SparkleBurstSystem(this.scene);
+    this.candles = [];
+    this.elapsed = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const candle = createCandleProp(1.25);
+      candle.position.set(Math.cos(a) * 14.5, 0.12, Math.sin(a) * 14.5);
+      this.scene.add(candle);
+      this.candles.push(candle);
+    }
 
     this.cardGeo = new THREE.BoxGeometry(2.4, 0.09, 3.35);
     this.edgeMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.4 });
@@ -467,7 +502,12 @@ export class TrioScene {
     return typeof hit.userData?.centerIndex === 'number' ? hit.userData.centerIndex : null;
   }
 
+  triggerCelebration() {
+    this.sparkles?.burst(new THREE.Vector3(0, 2.2, 0), [0xfacc15, 0xc084fc, 0xf472b6, 0x38bdf8], 32);
+  }
+
   render(dt) {
+    this.elapsed += dt;
     // Smooth 3D mid-air card flip animation!
     for (const actor of this.centerCardActors.values()) {
       const diff = actor.targetFlip - actor.currentFlip;
@@ -481,6 +521,17 @@ export class TrioScene {
       const lift = Math.sin(actor.currentFlip) * 1.85;
       actor.mesh.position.y = 0.24 + lift + (actor.targetFlip > 1 ? 0.14 : 0);
     }
+
+    for (let i = 0; i < this.candles.length; i++) {
+      const fl = this.candles[i].userData.flame;
+      if (fl) {
+        const s = 0.92 + Math.sin(this.elapsed * 11 + i * 1.7) * 0.14;
+        fl.scale.set(s, 0.88 + Math.cos(this.elapsed * 9 + i) * 0.18, s);
+      }
+    }
+
+    this.particles?.update(dt);
+    this.sparkles?.update(dt);
 
     this.renderer.render(this.scene, this.camera);
   }

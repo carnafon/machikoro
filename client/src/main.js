@@ -100,7 +100,11 @@ const appState = {
   camelDockTab: 'leg', // 'leg' | 'tile' | 'overall'
   camelDockCollapsed: false,
   camelTileType: 'oasis', // 'oasis' | 'mirage'
-  camelOverallMode: 'winner' // 'winner' | 'loser'
+  camelOverallMode: 'winner', // 'winner' | 'loser'
+
+  // Visual showcase state
+  previewGame: 'camelup',
+  victoryConfettiFired: false
 };
 
 // === DOM REFS ===
@@ -201,7 +205,7 @@ try {
   fujiScene = new FujiScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
   tavernScene = new TavernScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
   petsScene = new PetsScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
-  camelScene = new CamelScene(mkScene.renderer, mkScene.camera);
+  camelScene = new CamelScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
   cameraCtrl = new CameraController(mkScene.camera, canvas, {
     onTap: (clientX, clientY) => {
       if (
@@ -273,6 +277,7 @@ function processEvents(events = []) {
       if (ev.toSeat >= 0) spawnCoinPopup(ev.toSeat, `+${ev.amount}🪙`, false);
       if (ev.fromSeat >= 0 && ev.toSeat >= 0) spawnCoinPopup(ev.fromSeat, `-${ev.amount}🪙`, true);
     } else if (ev.type === 'trio_won') {
+      trioScene?.triggerCelebration();
       const def = TRIO_CARDS[ev.value];
       showToast(`🎉 ¡TRÍO de ${def.emoji} ${ev.value} (${def.name})!`);
     } else if (ev.type === 'fuji_flushed') {
@@ -288,6 +293,7 @@ function processEvents(events = []) {
       const pName = appState.game?.players?.[ev.seat]?.name || 'Jugador';
       showToast(`💀 ${pName} eliminado: ${ev.reason}`, 'error');
     } else if (ev.type === 'pets_round_won') {
+      petsScene?.triggerCelebration();
       const wName = appState.game?.players?.[ev.winnerSeat]?.name || 'Ganador';
       showToast(`👑 ¡${wName} gana la Ronda ${ev.round}!`);
     } else if (ev.type === 'camel_roll') {
@@ -336,6 +342,7 @@ function openHomePortal(leaveServerRoom = false) {
 function selectGameForLobby(gameId) {
   const def = GAMES_REGISTRY[gameId] || GAMES_REGISTRY.machikoro2;
   appState.selectedGame = def.id;
+  appState.previewGame = def.id;
   appState.screen = 'lobby';
 
   homeOverlay.classList.add('hidden');
@@ -378,7 +385,7 @@ function renderHomeGrid() {
   const stats = appState.latestStats;
   const totalOnline = stats?.totalPlayers || 0;
   homeOnlinePill.textContent = stats
-    ? `🟢 ${totalOnline} jugadores en línea · Servidor conectado`
+    ? `🟢 ${totalOnline} jugadores en línea · 6 mesas 3D activas`
     : '⏳ Conectando con Tabletop Ander Games...';
 
   gamesGrid.innerHTML = '';
@@ -389,8 +396,9 @@ function renderHomeGrid() {
     card.type = 'button';
     card.className = 'game-tile';
     card.style.setProperty('--tile-accent', game.accent);
+    card.style.setProperty('--tile-gradient', game.gradient);
     card.innerHTML = `
-      <div class="game-tile-top">
+      <div class="game-tile-banner" style="background:${game.gradient}">
         <span class="game-tile-icon">${game.icon}</span>
         <span class="game-tile-badge">${game.badge}</span>
       </div>
@@ -403,6 +411,12 @@ function renderHomeGrid() {
       </div>
       <div class="game-tile-cta" style="background:${game.gradient}">Jugar a ${game.name} →</div>
     `;
+    card.addEventListener('mouseenter', () => {
+      appState.previewGame = game.id;
+    });
+    card.addEventListener('focus', () => {
+      appState.previewGame = game.id;
+    });
     card.addEventListener('click', () => selectGameForLobby(game.id));
     gamesGrid.appendChild(card);
   }
@@ -599,6 +613,7 @@ function renderAll() {
   appState.screen = 'playing';
   waitingOverlay.classList.add('hidden');
   hud.classList.remove('hidden');
+  hud.dataset.game = g.gameType || 'machikoro2';
   hudRoomId.textContent = g.roomId;
 
   const isTrio = g.gameType === 'trio';
@@ -2082,12 +2097,32 @@ function renderSwapModal() {
   swapContent.append(myCol, rivalCol);
 }
 
+function spawnVictoryConfetti() {
+  const colors = ['#facc15', '#38bdf8', '#ec4899', '#10b981', '#a855f7', '#fb923c'];
+  for (let i = 0; i < 42; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti-piece';
+    el.style.left = `${Math.random() * 100}%`;
+    el.style.background = colors[i % colors.length];
+    el.style.animationDelay = `${(Math.random() * 0.9).toFixed(2)}s`;
+    el.style.animationDuration = `${(2.1 + Math.random() * 1.4).toFixed(2)}s`;
+    el.style.transform = `rotate(${Math.floor(Math.random() * 360)}deg)`;
+    worldOverlay.appendChild(el);
+    setTimeout(() => el.remove(), 3800);
+  }
+}
+
 // === SHARED VICTORY & LOG/CHAT ===
 function renderVictoryModal() {
   const g = appState.game;
   if (g.phase !== 'finished') {
     victoryModal.classList.add('hidden');
+    appState.victoryConfettiFired = false;
     return;
+  }
+  if (!appState.victoryConfettiFired) {
+    appState.victoryConfettiFired = true;
+    spawnVictoryConfetti();
   }
   victoryModal.classList.remove('hidden');
   const isTrio = g.gameType === 'trio';
@@ -2537,7 +2572,7 @@ function loop(now) {
 
   const activeType =
     appState.game?.gameType ||
-    (appState.screen === 'lobby' ? appState.selectedGame : 'machikoro2');
+    (appState.screen === 'lobby' ? appState.selectedGame : appState.previewGame || 'camelup');
 
   if (activeType === 'trio' && trioScene) {
     trioScene.render(dt);

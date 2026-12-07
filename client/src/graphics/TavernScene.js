@@ -4,6 +4,13 @@ import {
   TAVERN_TARGET_COINS,
   getTavernTableTransforms
 } from '@shared/tavernCards.js';
+import {
+  createSkyDome,
+  AmbientParticleField,
+  SparkleBurstSystem,
+  createCandleProp,
+  createTavernBarrel
+} from './SceneAtmosphere.js';
 
 function makeCanvas(w, h) {
   const canvas = document.createElement('canvas');
@@ -179,6 +186,39 @@ export class TavernScene {
 
     this.setupLighting();
     this.buildTavernRoom();
+
+    this.scene.add(
+      createSkyDome({
+        topColor: '#160b07',
+        midColor: '#3a1a0e',
+        bottomColor: '#5c2612',
+        sunColor: 'rgba(251, 146, 60, 0.35)',
+        sunY: 0.16
+      })
+    );
+    this.embers = new AmbientParticleField(this.scene, {
+      count: 95,
+      color: 0xfb923c,
+      size: 0.3,
+      radius: 26,
+      minY: 0.6,
+      maxY: 14,
+      driftY: 0.65,
+      opacity: 0.72
+    });
+    this.sparkles = new SparkleBurstSystem(this.scene);
+    this.candles = [];
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const barrel = createTavernBarrel();
+      barrel.position.set(Math.cos(a) * 18.5, 0, Math.sin(a) * 18.5);
+      this.scene.add(barrel);
+
+      const candle = createCandleProp(1.0);
+      candle.position.set(Math.cos(a) * 18.5, 2.1, Math.sin(a) * 18.5);
+      this.scene.add(candle);
+      this.candles.push(candle);
+    }
   }
 
   setupLighting() {
@@ -365,6 +405,7 @@ export class TavernScene {
   }
 
   triggerRoundPayouts(payouts = []) {
+    this.sparkles?.burst(new THREE.Vector3(0, 3.0, 0), [0xfacc15, 0xfb923c, 0x4ade80], 26);
     const transforms = getTavernTableTransforms(this.lastPlayerCount);
     const coinGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.14, 16);
     for (const item of payouts) {
@@ -431,6 +472,16 @@ export class TavernScene {
         this.flyingCoins.splice(i, 1);
       }
     }
+
+    for (let i = 0; i < (this.candles || []).length; i++) {
+      const fl = this.candles[i].userData.flame;
+      if (fl) {
+        const s = 0.92 + Math.sin(this.elapsed * 12 + i * 2.1) * 0.14;
+        fl.scale.set(s, 0.9 + Math.cos(this.elapsed * 10 + i) * 0.2, s);
+      }
+    }
+    this.embers?.update(dt);
+    this.sparkles?.update(dt);
 
     this.renderer.render(this.scene, this.camera);
   }

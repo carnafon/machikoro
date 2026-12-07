@@ -4,6 +4,12 @@ import {
   getFujiCardStyle,
   getFujiSeatTransforms
 } from '@shared/fujiCards.js';
+import {
+  createSkyDome,
+  AmbientParticleField,
+  SparkleBurstSystem,
+  createJapaneseLantern
+} from './SceneAtmosphere.js';
 
 function makeCanvas(w, h) {
   const canvas = document.createElement('canvas');
@@ -226,8 +232,38 @@ export class FujiScene {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#120a14');
-    this.scene.fog = new THREE.FogExp2('#120a14', 0.0042);
+    this.scene.fog = new THREE.FogExp2('#1c0d1b', 0.0036);
     if (envMap) this.scene.environment = envMap;
+
+    this.scene.add(
+      createSkyDome({
+        topColor: '#0e0a1f',
+        midColor: '#3b1028',
+        bottomColor: '#7c1d2e',
+        stars: true,
+        sunColor: 'rgba(251, 113, 133, 0.55)',
+        sunY: 0.22
+      })
+    );
+    // Falling Sakura Petals in 3D!
+    this.sakura = new AmbientParticleField(this.scene, {
+      count: 130,
+      color: 0xf9a8d4,
+      size: 0.38,
+      radius: 28,
+      minY: 0.4,
+      maxY: 16,
+      driftY: -0.65,
+      driftX: 0.45,
+      opacity: 0.8
+    });
+    this.sparkles = new SparkleBurstSystem(this.scene);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const lantern = createJapaneseLantern();
+      lantern.position.set(Math.cos(a) * 16.4, 0.12, Math.sin(a) * 16.4);
+      this.scene.add(lantern);
+    }
 
     this.cardGeo = new THREE.BoxGeometry(2.7, 0.09, 3.75);
     this.edgeMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.4 });
@@ -449,6 +485,7 @@ export class FujiScene {
     const flushedMesh = this.createCardMesh(value);
     const start = new THREE.Vector3(tr.x * 0.57, 0.4, tr.z * 0.57);
     const discardPos = new THREE.Vector3(2.1, 0.9, 0);
+    this.sparkles?.burst(start.clone().add(new THREE.Vector3(0, 1.2, 0)), [0xfacc15, 0xef4444, 0xf9a8d4], 16);
     flushedMesh.position.copy(start);
     this.scene.add(flushedMesh);
     this.flyingCards.push({ mesh: flushedMesh, start, end: discardPos, t: 0, duration: 0.65, spin: 12 });
@@ -477,6 +514,9 @@ export class FujiScene {
         this.flyingCards.splice(i, 1);
       }
     }
+
+    this.sakura?.update(dt);
+    this.sparkles?.update(dt);
 
     this.renderer.render(this.scene, this.camera);
   }
