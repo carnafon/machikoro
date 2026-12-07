@@ -1373,6 +1373,7 @@ body,
 #hud[data-game='littletavern'] { --game-accent: #34d399; --game-glow: rgba(16, 185, 129, 0.45); }
 #hud[data-game='powerhungrypets'] { --game-accent: #f472b6; --game-glow: rgba(236, 72, 153, 0.48); }
 #hud[data-game='camelup'] { --game-accent: #facc15; --game-glow: rgba(234, 179, 8, 0.48); }
+#hud[data-game='deadofwinter'] { --game-accent: #38bdf8; --game-glow: rgba(56, 189, 248, 0.52); }
 
 /* Specular top-edge luxury glassmorphism */
 .home-shell,

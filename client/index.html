@@ -293,6 +293,20 @@
           </div>
           <div id="camel-dock-content" class="trio-dock-content"></div>
         </footer>
+
+        <!-- DEAD OF WINTER: Actions/Dice, Hand, Map & Secret Objective Dock -->
+        <footer id="dow-dock" class="hud-bottom hidden">
+          <div class="dock-header-row">
+            <div class="dock-tabs">
+              <button class="dock-tab active" data-dow-tab="actions">⚡ Acciones <span id="badge-dow-dice" class="tab-count"></span></button>
+              <button class="dock-tab" data-dow-tab="hand">🎒 Mano <span id="badge-dow-hand" class="tab-count"></span></button>
+              <button class="dock-tab" data-dow-tab="map">🗺️ Mapa (7 Zonas)</button>
+              <button class="dock-tab" data-dow-tab="secret">🕵️ Misión Secreta</button>
+            </div>
+            <button id="btn-collapse-dow" class="collapse-btn" title="Plegar o desplegar">▾</button>
+          </div>
+          <div id="dow-dock-content" class="trio-dock-content"></div>
+        </footer>
       </div>
 
       <!-- MACHI KORO 2: BUSINESS CENTER SWAP MODAL -->
@@ -333,6 +347,19 @@
           <div class="lobby-actions" style="margin-top:12px;flex-direction:row;">
             <button id="btn-confirm-pets-play" class="btn-primary" style="flex:1;">Confirmar Jugada</button>
             <button id="btn-cancel-pets-play" class="btn-secondary">Cancelar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- DEAD OF WINTER: CROSSROAD EVENT MODAL -->
+      <div id="dow-crossroad-modal" class="overlay-screen hidden">
+        <div class="lobby-card" style="max-width:500px;">
+          <div class="lobby-badge">🔀 ENCRUCIJADA INVERNAL</div>
+          <h2 id="dow-cr-title" class="lobby-title" style="font-size:23px;">Evento de <span>Encrucijada</span></h2>
+          <p id="dow-cr-story" class="lobby-subtitle" style="font-size:14px;color:#e2e8f0;"></p>
+          <div class="lobby-actions" style="margin-top:14px;">
+            <button id="btn-dow-cr-a" class="btn-primary" style="background:linear-gradient(135deg,#0284c7,#2563eb);">Opción A</button>
+            <button id="btn-dow-cr-b" class="btn-primary" style="background:linear-gradient(135deg,#dc2626,#991b1b);">Opción B</button>
           </div>
         </div>
       </div>

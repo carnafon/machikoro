@@ -19,12 +19,14 @@ import {
 } from '@shared/tavernCards.js';
 import { PETS_CARDS } from '@shared/petsCards.js';
 import { RACING_CAMELS, ALL_CAMELS_BY_ID } from '@shared/camelCards.js';
+import { DOW_LOCATIONS, DOW_LOCATION_LIST, DOW_ITEM_TYPES } from '@shared/dowCards.js';
 import { TabletopScene } from './graphics/TabletopScene.js';
 import { TrioScene } from './graphics/TrioScene.js';
 import { FujiScene } from './graphics/FujiScene.js';
 import { TavernScene } from './graphics/TavernScene.js';
 import { PetsScene } from './graphics/PetsScene.js';
 import { CamelScene } from './graphics/CamelScene.js';
+import { DeadOfWinterScene } from './graphics/DeadOfWinterScene.js';
 import { CameraController } from './controls/CameraController.js';
 import { GameClient } from './network/GameClient.js';
 
@@ -57,7 +59,7 @@ function getOrCreateSessionToken() {
 // === UNIFIED APP STATE ===
 const appState = {
   screen: 'home', // 'home' | 'lobby' | 'waiting' | 'playing'
-  selectedGame: 'machikoro2', // 'machikoro2' | 'trio' | 'fujiflush' | 'littletavern' | 'powerhungrypets' | 'camelup'
+  selectedGame: 'machikoro2',
   trioVariant: 'simple', // 'simple' | 'spicy'
   sessionToken: getOrCreateSessionToken(),
   myPlayerId: null,
@@ -102,8 +104,14 @@ const appState = {
   camelTileType: 'oasis', // 'oasis' | 'mirage'
   camelOverallMode: 'winner', // 'winner' | 'loser'
 
+  // Dead of Winter UI state
+  dowDockTab: 'actions', // 'actions' | 'hand' | 'map' | 'secret'
+  dowDockCollapsed: false,
+  dowSelectedSurvivorId: null,
+  dowSelectedDieIdx: 0,
+
   // Visual showcase state
-  previewGame: 'camelup',
+  previewGame: 'deadofwinter',
   victoryConfettiFired: false
 };
 
@@ -168,6 +176,13 @@ const petsModalDesc = document.getElementById('pets-modal-desc');
 const petsModalBody = document.getElementById('pets-modal-body');
 const camelDock = document.getElementById('camel-dock');
 const camelDockContent = document.getElementById('camel-dock-content');
+const dowDock = document.getElementById('dow-dock');
+const dowDockContent = document.getElementById('dow-dock-content');
+const dowCrossroadModal = document.getElementById('dow-crossroad-modal');
+const dowCrTitle = document.getElementById('dow-cr-title');
+const dowCrStory = document.getElementById('dow-cr-story');
+const btnDowCrA = document.getElementById('btn-dow-cr-a');
+const btnDowCrB = document.getElementById('btn-dow-cr-b');
 
 const logDrawer = document.getElementById('log-drawer');
 const logList = document.getElementById('log-list');
@@ -197,6 +212,7 @@ let fujiScene = null;
 let tavernScene = null;
 let petsScene = null;
 let camelScene = null;
+let dowScene = null;
 let cameraCtrl = null;
 
 try {
@@ -206,6 +222,7 @@ try {
   tavernScene = new TavernScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
   petsScene = new PetsScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
   camelScene = new CamelScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
+  dowScene = new DeadOfWinterScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
   cameraCtrl = new CameraController(mkScene.camera, canvas, {
     onTap: (clientX, clientY) => {
       if (
@@ -302,6 +319,21 @@ function processEvents(events = []) {
       const f = ALL_CAMELS_BY_ID[ev.first];
       const s = ALL_CAMELS_BY_ID[ev.second];
       showToast(`💰 ¡Fin Etapa ${ev.leg}! 1.º ${f?.emoji} ${f?.name} · 2.º ${s?.emoji} ${s?.name}`);
+    } else if (ev.type === 'dow_kill') {
+      dowScene?.triggerKill(ev.location);
+    } else if (ev.type === 'dow_exposure') {
+      dowScene?.triggerExposure(ev.location, ev.roll);
+      if (ev.roll === 'bite') showToast('🧟‍♂️ ¡MORDEDURA LETAL en el Dado de Exposición!', 'error');
+      else if (ev.roll === 'frostbite') showToast('🥶 ¡Congelación en el Dado de Exposición!', 'error');
+      else if (ev.roll === 'wound') showToast('🩸 1 Herida por el Dado de Exposición', 'error');
+    } else if (ev.type === 'dow_colony_phase') {
+      const cr = ev.crisis;
+      showToast(
+        cr?.passed
+          ? `✅ Fase de Colonia: Crisis "${cr.name}" superada`
+          : `💥 Fase de Colonia: ¡Crisis "${cr?.name}" fallida! (-2 Moral)`,
+        cr?.passed ? 'info' : 'error'
+      );
     }
   }
 }
@@ -333,6 +365,7 @@ function openHomePortal(leaveServerRoom = false) {
   swapModal.classList.add('hidden');
   tavernEventModal.classList.add('hidden');
   petsTargetModal.classList.add('hidden');
+  dowCrossroadModal.classList.add('hidden');
   inviteBanner.classList.add('hidden');
   inputRoomCode.value = '';
 
@@ -361,17 +394,18 @@ function selectGameForLobby(gameId) {
   const isTavern = def.id === 'littletavern';
   const isPets = def.id === 'powerhungrypets';
   const isCamel = def.id === 'camelup';
+  const isDow = def.id === 'deadofwinter';
   trioVariantRow.classList.toggle('hidden', !isTrio);
   const btnSolo = document.getElementById('btn-play-solo');
   btnSolo.style.background = def.gradient;
   const botCount = (def.defaultBotsTotal || 4) - 1;
   btnSolo.querySelector('span').textContent = `🎲 Partida Rápida (Tú vs ${botCount} Bots IA)`;
 
-  if (isTrio || isFuji || isTavern || isPets || isCamel) {
+  if (isTrio || isFuji || isTavern || isPets || isCamel || isDow) {
     cameraCtrl?.focusTable(0);
     if (cameraCtrl) {
-      cameraCtrl.desiredDistance = isCamel ? 48 : isFuji ? 46 : isTavern ? 44 : 42;
-      cameraCtrl.desiredPhi = isPets || isCamel ? 0.72 : 0.74;
+      cameraCtrl.desiredDistance = isCamel || isDow ? 48 : isFuji ? 46 : isTavern ? 44 : 42;
+      cameraCtrl.desiredPhi = isPets || isCamel || isDow ? 0.72 : 0.74;
     }
   } else {
     cameraCtrl?.focusTable(0);
@@ -385,7 +419,7 @@ function renderHomeGrid() {
   const stats = appState.latestStats;
   const totalOnline = stats?.totalPlayers || 0;
   homeOnlinePill.textContent = stats
-    ? `🟢 ${totalOnline} jugadores en línea · 6 mesas 3D activas`
+    ? `🟢 ${totalOnline} jugadores en línea · 7 mesas 3D activas`
     : '⏳ Conectando con Tabletop Ander Games...';
 
   gamesGrid.innerHTML = '';
@@ -539,12 +573,13 @@ const client = new GameClient({
         appState.selectedGame === 'fujiflush' ||
         appState.selectedGame === 'littletavern' ||
         appState.selectedGame === 'powerhungrypets' ||
-        appState.selectedGame === 'camelup'
+        appState.selectedGame === 'camelup' ||
+        appState.selectedGame === 'deadofwinter'
       ) {
         if (cameraCtrl) {
           cameraCtrl.desiredTarget.set(0, 0, 0);
           cameraCtrl.desiredDistance =
-            appState.selectedGame === 'camelup'
+            appState.selectedGame === 'camelup' || appState.selectedGame === 'deadofwinter'
               ? 48
               : appState.selectedGame === 'fujiflush'
                 ? 46
@@ -588,6 +623,8 @@ function syncActive3DScene(gameState) {
     petsScene?.syncState(gameState);
   } else if (gameState.gameType === 'camelup') {
     camelScene?.syncState(gameState);
+  } else if (gameState.gameType === 'deadofwinter') {
+    dowScene?.syncState(gameState);
   } else {
     mkScene?.syncState(gameState);
   }
@@ -606,6 +643,7 @@ function renderAll() {
     swapModal.classList.add('hidden');
     tavernEventModal.classList.add('hidden');
     petsTargetModal.classList.add('hidden');
+    dowCrossroadModal.classList.add('hidden');
     renderWaitingRoom();
     return;
   }
@@ -621,25 +659,24 @@ function renderAll() {
   const isTavern = g.gameType === 'littletavern';
   const isPets = g.gameType === 'powerhungrypets';
   const isCamel = g.gameType === 'camelup';
-  const isMK = !isTrio && !isFuji && !isTavern && !isPets && !isCamel;
+  const isDow = g.gameType === 'deadofwinter';
+  const isMK = !isTrio && !isFuji && !isTavern && !isPets && !isCamel && !isDow;
 
   marketDock.classList.toggle('hidden', !isMK);
   globalLandmarksStrip.classList.toggle('hidden', !isMK);
   trioDock.classList.toggle('hidden', !isTrio);
   trioRevealsStrip.classList.toggle('hidden', !isTrio);
   fujiDock.classList.toggle('hidden', !isFuji);
-  fujiStatusStrip.classList.toggle('hidden', !isFuji && !isTavern && !isPets && !isCamel);
+  fujiStatusStrip.classList.toggle('hidden', !isFuji && !isTavern && !isPets && !isCamel && !isDow);
   tavernDock.classList.toggle('hidden', !isTavern);
   petsDock.classList.toggle('hidden', !isPets);
   camelDock.classList.toggle('hidden', !isCamel);
-  actionBar.classList.toggle('hidden', !isMK && !isTavern && !isPets && !isCamel);
+  dowDock.classList.toggle('hidden', !isDow);
+  actionBar.classList.toggle('hidden', !isMK && !isTavern && !isPets && !isCamel && !isDow);
 
-  if (!isTavern) {
-    tavernEventModal.classList.add('hidden');
-  }
-  if (!isPets) {
-    petsTargetModal.classList.add('hidden');
-  }
+  if (!isTavern) tavernEventModal.classList.add('hidden');
+  if (!isPets) petsTargetModal.classList.add('hidden');
+  if (!isDow) dowCrossroadModal.classList.add('hidden');
 
   if (isTrio) {
     swapModal.classList.add('hidden');
@@ -656,12 +693,379 @@ function renderAll() {
   } else if (isCamel) {
     swapModal.classList.add('hidden');
     renderCamelHUD();
+  } else if (isDow) {
+    swapModal.classList.add('hidden');
+    renderDeadOfWinterHUD();
   } else {
     renderMachiKoroHUD();
   }
 
   renderLogAndChat();
   renderVictoryModal();
+}
+
+// =========================================================================
+// DEAD OF WINTER HUD & CROSSROADS RENDERER
+// =========================================================================
+function renderDeadOfWinterHUD() {
+  const g = appState.game;
+  const me = getMe();
+  const active = g.players[g.turnIndex];
+  const mine = isMyTurn() && g.phase === 'playing';
+  const myAlive = (me?.survivors || []).filter((s) => s.alive);
+  const myDice = me?.dice || [];
+  const myHand = g.myHand || [];
+
+  // Ensure valid selected survivor & die index
+  if (!myAlive.some((s) => s.id === appState.dowSelectedSurvivorId)) {
+    appState.dowSelectedSurvivorId = myAlive[0]?.id || null;
+  }
+  if (appState.dowSelectedDieIdx >= myDice.length) {
+    appState.dowSelectedDieIdx = 0;
+  }
+  const selSurv = myAlive.find((s) => s.id === appState.dowSelectedSurvivorId) || myAlive[0] || null;
+  const selDieVal = myDice[appState.dowSelectedDieIdx] ?? null;
+
+  // 1. Top Players Bar
+  playersBar.innerHTML = '';
+  g.players.forEach((p) => {
+    const isTurn = p.seatIndex === g.turnIndex && g.phase === 'playing';
+    const isMe = p.id === appState.myPlayerId;
+    const chip = document.createElement('div');
+    chip.className = `player-chip ${isTurn ? 'active-turn' : ''}`;
+    chip.style.borderTopColor = p.color;
+
+    const survIcons = (p.survivors || [])
+      .map((s) => (s.alive ? `${s.emoji}${DOW_LOCATIONS[s.location]?.emoji || ''}` : '💀'))
+      .join(' ');
+    chip.innerHTML = `
+      <div class="chip-top">
+        <span>${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''}</span>
+      </div>
+      <div class="chip-stats">
+        <span>🎲 ${p.dice.length}</span>
+        <span style="color:#cbd5e1">🎒 ${p.handCount}</span>
+        <span>${p.contributedThisRound ? '📦✓' : ''}</span>
+      </div>
+      <div style="font-size:11.5px;margin-top:2px;">${survIcons}</div>
+    `;
+    playersBar.appendChild(chip);
+  });
+
+  // 2. Turn Banner
+  if (g.phase === 'finished') {
+    turnBanner.textContent = g.winReason;
+  } else if (g.phase === 'round_summary') {
+    const cr = g.lastColonyReport?.crisis;
+    turnBanner.textContent = cr
+      ? `❄️ Fin Ronda ${g.round} · Crisis "${cr.name}": ${cr.passed ? '✅ Superada' : '💥 Fallida'} (${cr.matching} válidas${cr.sabotage ? `, ⚠️ ${cr.sabotage} sabotaje` : ''})`
+      : `❄️ Fin Ronda ${g.round} · Fase de Colonia resuelta`;
+  } else if (g.phase === 'crossroad_choice') {
+    turnBanner.textContent = `🔀 ¡ENCRUCIJADA INVERNAL! ${active?.name} debe tomar una decisión difícil...`;
+  } else if (mine) {
+    turnBanner.textContent = `❄️ Ronda ${g.round}/${g.maxRounds} · ¡TU TURNO! Usa tus dados, mueve supervivientes o aporta a la Crisis`;
+  } else {
+    turnBanner.textContent = `❄️ Ronda ${g.round}/${g.maxRounds} · Turno de ${active?.name || '...'} sobreviviendo al frío...`;
+  }
+
+  // 3. Colony Status Strip (Morale, Food, Waste, Main Objective Progress & Active Crisis)
+  fujiStatusStrip.classList.remove('hidden');
+  const mainObj = g.mainObjective;
+  const mainProg =
+    mainObj?.id === 'samples'
+      ? `🧬 ${g.totalKills}/${mainObj.targetKills} zombis`
+      : mainObj?.id === 'stockpile'
+        ? `🥫 ${g.foodSupply}/6 comida`
+        : `🛡️ ${g.totalBarricades}/${mainObj?.targetBarricades || 4} barr.`;
+  const cr = g.currentCrisis;
+  fujiStatusStrip.innerHTML = `
+    <div class="trio-reveal-pill" style="border-color:${g.morale <= 2 ? '#ef4444' : '#38bdf8'};">
+      <span style="color:${g.morale <= 2 ? '#f87171' : '#f472b6'}">❤️ Moral ${g.morale}</span>
+      <span>🥫 ${g.foodSupply}</span>
+      <span style="color:${g.waste >= 7 ? '#fb923c' : '#cbd5e1'}">🗑️ ${g.waste}/10</span>
+      <span style="color:#94a3b8">|</span>
+      <span style="color:#fde047">🎯 ${mainProg}</span>
+      ${cr ? `<span style="color:#94a3b8">|</span><span>⚠️ ${cr.emoji} ${cr.name} (${g.crisisContributedCount}/${g.crisisGoal})</span>` : ''}
+    </div>
+  `;
+
+  // 4. Floating Action Bar (End Turn OR Start Next Round)
+  actionBar.innerHTML = '';
+  actionBar.classList.toggle('dock-collapsed', appState.dowDockCollapsed);
+  if (g.phase === 'round_summary') {
+    actionBar.classList.remove('hidden');
+    const bNext = document.createElement('button');
+    bNext.className = 'act-btn act-keep';
+    bNext.textContent = `▶️ Empezar Ronda ${g.round + 1}/${g.maxRounds}`;
+    bNext.addEventListener('click', () => client.send({ type: 'dow_next_round' }));
+    actionBar.appendChild(bNext);
+  } else if (mine) {
+    actionBar.classList.remove('hidden');
+    const bEnd = document.createElement('button');
+    bEnd.className = 'act-btn act-pass';
+    bEnd.style.borderColor = '#38bdf8';
+    bEnd.textContent = '⏭️ Terminar mi Turno';
+    bEnd.addEventListener('click', () => client.send({ type: 'dow_end_turn' }));
+    actionBar.appendChild(bEnd);
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  // 5. Crossroad Choice Modal
+  if (g.phase === 'crossroad_choice' && g.activeCrossroad) {
+    const card = g.activeCrossroad.card;
+    dowCrossroadModal.classList.remove('hidden');
+    dowCrTitle.textContent = card.title;
+    dowCrStory.textContent = card.story;
+    btnDowCrA.textContent = card.optionA.label;
+    btnDowCrB.textContent = card.optionB.label;
+  } else {
+    dowCrossroadModal.classList.add('hidden');
+  }
+
+  // 6. Bottom Dock Badges & Content
+  const bDice = document.getElementById('badge-dow-dice');
+  if (bDice) bDice.textContent = `(${myDice.length}🎲)`;
+  const bHand = document.getElementById('badge-dow-hand');
+  if (bHand) bHand.textContent = `(${myHand.length})`;
+
+  dowDockContent.classList.toggle('hidden', appState.dowDockCollapsed);
+  if (appState.dowDockCollapsed) return;
+  dowDockContent.innerHTML = '';
+
+  if (appState.dowDockTab === 'actions') {
+    // Panel 1: Selectable Action Dice & Survivors
+    const leftBox = document.createElement('div');
+    leftBox.className = 'trio-rival-ask-card';
+    leftBox.style.minWidth = '225px';
+    leftBox.innerHTML = `<div style="font-size:11.5px;color:#94a3b8;font-weight:700;">1. TUS DADOS DE ACCIÓN:</div>`;
+    const diceRow = document.createElement('div');
+    diceRow.style.display = 'flex';
+    diceRow.style.gap = '6px';
+    diceRow.style.flexWrap = 'wrap';
+    if (myDice.length === 0) {
+      diceRow.innerHTML = `<span style="font-size:12px;color:#64748b;">Sin dados restantes (puedes mover, usar cartas o terminar turno)</span>`;
+    } else {
+      myDice.forEach((val, idx) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `dock-tab ${appState.dowSelectedDieIdx === idx ? 'active' : ''}`;
+        b.style.minWidth = '42px';
+        b.style.fontSize = '15px';
+        b.textContent = `🎲${val}`;
+        b.addEventListener('click', () => {
+          appState.dowSelectedDieIdx = idx;
+          renderDeadOfWinterHUD();
+        });
+        diceRow.appendChild(b);
+      });
+    }
+    leftBox.appendChild(diceRow);
+
+    const survTitle = document.createElement('div');
+    survTitle.style.cssText = 'font-size:11.5px;color:#94a3b8;font-weight:700;margin-top:6px;';
+    survTitle.textContent = '2. ELIGE SUPERVIVIENTE:';
+    leftBox.appendChild(survTitle);
+
+    myAlive.forEach((s) => {
+      const loc = DOW_LOCATIONS[s.location];
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `swap-item ${selSurv?.id === s.id ? 'selected' : ''}`;
+      b.style.padding = '6px 8px';
+      b.style.fontSize = '11.5px';
+      const dmg = `${'🩸'.repeat(s.wounds)}${'🥶'.repeat(s.frostbite)}` || '💚 Sano';
+      b.textContent = `${s.emoji} ${s.name} · ${loc?.emoji} ${loc?.name} · ⚔️${s.attack}+ 🔍${s.search}+ (${dmg})`;
+      b.addEventListener('click', () => {
+        appState.dowSelectedSurvivorId = s.id;
+        renderDeadOfWinterHUD();
+      });
+      leftBox.appendChild(b);
+    });
+    dowDockContent.appendChild(leftBox);
+
+    // Panel 2: Direct 1-Tap Actions for Selected Survivor
+    if (selSurv) {
+      const locState = g.locations?.[selSurv.location] || { zombies: 0, barricades: 0, deckCount: 0 };
+      const actBox = document.createElement('div');
+      actBox.className = 'trio-rival-ask-card';
+      actBox.style.minWidth = '240px';
+      actBox.innerHTML = `<div style="font-size:11.5px;color:#94a3b8;font-weight:700;">3. ACCIONES DE ${selSurv.name.toUpperCase()} (${DOW_LOCATIONS[selSurv.location]?.name}):</div>`;
+
+      const grid = document.createElement('div');
+      grid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;';
+
+      const addAct = (label, enabled, bg, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ask-btn';
+        b.style.background = bg;
+        b.style.padding = '9px 7px';
+        b.disabled = !mine || !enabled;
+        b.textContent = label;
+        b.addEventListener('click', onClick);
+        grid.appendChild(b);
+      };
+
+      addAct(
+        `⚔️ Atacar (${selSurv.attack}+)`,
+        selDieVal !== null && selDieVal >= selSurv.attack && locState.zombies > 0,
+        'linear-gradient(135deg,#dc2626,#991b1b)',
+        () => client.send({ type: 'dow_attack', survivorId: selSurv.id, dieIndex: appState.dowSelectedDieIdx })
+      );
+      addAct(
+        `🔍 Buscar (${selSurv.search}+)`,
+        selDieVal !== null && selDieVal >= selSurv.search && selSurv.location !== 'colony' && locState.deckCount > 0,
+        'linear-gradient(135deg,#0284c7,#2563eb)',
+        () => client.send({ type: 'dow_search', survivorId: selSurv.id, dieIndex: appState.dowSelectedDieIdx })
+      );
+      addAct(
+        '🧱 Barricada (cualq.)',
+        selDieVal !== null && locState.barricades < 4,
+        'linear-gradient(135deg,#b45309,#d97706)',
+        () => client.send({ type: 'dow_barricade', survivorId: selSurv.id, dieIndex: appState.dowSelectedDieIdx })
+      );
+      addAct(
+        `🧹 Limpiar (${g.waste})`,
+        selDieVal !== null && selSurv.location === 'colony' && g.waste > 0,
+        'linear-gradient(135deg,#059669,#10b981)',
+        () => client.send({ type: 'dow_clean', survivorId: selSurv.id, dieIndex: appState.dowSelectedDieIdx })
+      );
+
+      actBox.appendChild(grid);
+      dowDockContent.appendChild(actBox);
+
+      // Panel 3: Quick Move to Another Zone (Free 1x/round or Safe with Fuel!)
+      const moveBox = document.createElement('div');
+      moveBox.className = 'trio-rival-ask-card';
+      moveBox.style.minWidth = '245px';
+      const hasFuel = myHand.some((c) => c.type === 'fuel');
+      moveBox.innerHTML = `<div style="font-size:11.5px;color:#94a3b8;font-weight:700;">4. MOVER (${selSurv.movedThisRound ? 'Ya se movió esta ronda' : 'Gratis · Dado Exposición'}):</div>`;
+      const mGrid = document.createElement('div');
+      mGrid.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;';
+      for (const loc of DOW_LOCATION_LIST) {
+        if (loc.id === selSurv.location) continue;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip-mini-btn';
+        b.style.background = 'rgba(56,189,248,0.18)';
+        b.style.border = `1px solid ${loc.color}`;
+        b.style.padding = '6px 8px';
+        b.disabled = !mine || selSurv.movedThisRound;
+        b.style.opacity = mine && !selSurv.movedThisRound ? '1' : '0.4';
+        b.textContent = `${loc.emoji} ${loc.name}`;
+        b.addEventListener('click', () =>
+          client.send({ type: 'dow_move', survivorId: selSurv.id, targetLocId: loc.id, useFuel: false })
+        );
+        mGrid.appendChild(b);
+      }
+      moveBox.appendChild(mGrid);
+      if (hasFuel && mine && !selSurv.movedThisRound) {
+        const fuelNote = document.createElement('div');
+        fuelNote.style.cssText = 'font-size:10.5px;color:#fdba74;margin-top:4px;';
+        fuelNote.textContent = '⛽ Tienes Combustible: viaja sin peligro desde la pestaña Mapa.';
+        moveBox.appendChild(fuelNote);
+      }
+      dowDockContent.appendChild(moveBox);
+    }
+  } else if (appState.dowDockTab === 'hand') {
+    if (myHand.length === 0) {
+      dowDockContent.innerHTML = `<div style="padding:14px;color:#94a3b8;font-size:13px;">Sin cartas en tu mochila. ¡Muévete a un edificio exterior y busca suministros!</div>`;
+    } else {
+      for (const card of myHand) {
+        const def = DOW_ITEM_TYPES[card.type] || DOW_ITEM_TYPES.junk;
+        const matchesCrisis = g.currentCrisis?.needType === card.type;
+        const el = document.createElement('div');
+        el.className = 'mk-card';
+        el.style.width = '178px';
+        el.style.borderColor = matchesCrisis ? '#facc15' : def.color;
+        el.innerHTML = `
+          <div class="mk-card-head" style="background:${def.bg};border-bottom:2px solid ${def.color};">
+            <span>${def.emoji} ${def.name}</span>
+            <span>${matchesCrisis ? '⚠️ CRISIS' : ''}</span>
+          </div>
+          <div class="mk-card-body">
+            <div class="mk-card-desc">${def.desc}</div>
+            <div style="display:flex;gap:5px;margin-top:4px;">
+              ${
+                ['food', 'medicine', 'weapon', 'tool'].includes(card.type)
+                  ? `<button type="button" class="ask-btn low btn-use-item" ${!mine ? 'disabled' : ''}>▶ Usar</button>`
+                  : ''
+              }
+              <button type="button" class="ask-btn high btn-crisis-item" ${!mine ? 'disabled' : ''}>📦 Crisis</button>
+            </div>
+          </div>
+        `;
+        const useBtn = el.querySelector('.btn-use-item');
+        if (useBtn) {
+          useBtn.addEventListener('click', () =>
+            client.send({ type: 'dow_use_card', cardUid: card.uid, survivorId: selSurv?.id || null })
+          );
+        }
+        el.querySelector('.btn-crisis-item').addEventListener('click', () =>
+          client.send({ type: 'dow_contribute_crisis', cardUid: card.uid })
+        );
+        dowDockContent.appendChild(el);
+      }
+    }
+  } else if (appState.dowDockTab === 'map') {
+    const hasFuel = myHand.some((c) => c.type === 'fuel');
+    for (const loc of DOW_LOCATION_LIST) {
+      const st = g.locations?.[loc.id] || { zombies: 0, barricades: 0, deckCount: 0 };
+      const canMoveHere = mine && selSurv && !selSurv.movedThisRound && selSurv.location !== loc.id;
+      const el = document.createElement('div');
+      el.className = 'mk-card';
+      el.style.width = '175px';
+      el.style.borderColor = st.zombies >= loc.maxZombies ? '#ef4444' : loc.color;
+      el.innerHTML = `
+        <div class="mk-card-head" style="background:${loc.roofColor};border-bottom:2px solid ${loc.color};">
+          <span>${loc.emoji} ${loc.name}</span>
+          <span>🧟${st.zombies}/${loc.maxZombies}</span>
+        </div>
+        <div class="mk-card-body">
+          <div class="mk-card-desc">${loc.specialty}<br/>🧱 Barricadas: ${st.barricades} ${loc.isColony ? '' : `· 📦 ${st.deckCount}`}</div>
+          <div style="display:flex;gap:4px;margin-top:4px;">
+            <button type="button" class="ask-btn low btn-mv" ${!canMoveHere ? 'disabled' : ''}>🏃 Mover</button>
+            ${
+              hasFuel
+                ? `<button type="button" class="ask-btn high btn-mv-fuel" ${!canMoveHere ? 'disabled' : ''}>⛽ Seguro</button>`
+                : ''
+            }
+          </div>
+        </div>
+      `;
+      el.querySelector('.btn-mv').addEventListener('click', () =>
+        client.send({ type: 'dow_move', survivorId: selSurv.id, targetLocId: loc.id, useFuel: false })
+      );
+      const fb = el.querySelector('.btn-mv-fuel');
+      if (fb) {
+        fb.addEventListener('click', () =>
+          client.send({ type: 'dow_move', survivorId: selSurv.id, targetLocId: loc.id, useFuel: true })
+        );
+      }
+      dowDockContent.appendChild(el);
+    }
+  } else {
+    // Secret Objective Dossier (Private to Viewer!)
+    const obj = g.myObjective;
+    const isBetrayer = Boolean(obj?.isBetrayer);
+    const card = document.createElement('div');
+    card.className = 'trio-rival-ask-card';
+    card.style.minWidth = '310px';
+    card.style.borderLeftColor = isBetrayer ? '#ef4444' : '#38bdf8';
+    card.innerHTML = `
+      <div class="chip-top">
+        <span style="color:${isBetrayer ? '#f87171' : '#38bdf8'};font-size:13.5px;">${isBetrayer ? '🗡️ ERES EL TRAIDOR SECRETO' : '🛡️ SUPERVIVIENTE LEAL'}</span>
+        <span style="color:${g.myObjectiveMet ? '#4ade80' : '#fde047'}">${g.myObjectiveMet ? '✅ Cumplida' : '⏳ En curso'}</span>
+      </div>
+      <div style="font-size:13px;font-weight:700;">${obj?.emoji || '🎯'} ${obj?.name || 'Objetivo Secreto'}</div>
+      <div style="font-size:12px;color:#cbd5e1;line-height:1.4;">${obj?.desc || ''}</div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:4px;border-top:1px solid rgba(255,255,255,0.08);padding-top:4px;">
+        🎯 Objetivo Principal de la Colonia: <b>${g.mainObjective?.name}</b> — ${g.mainObjective?.desc}
+      </div>
+    `;
+    dowDockContent.appendChild(card);
+  }
 }
 
 // =========================================================================
@@ -2130,8 +2534,16 @@ function renderVictoryModal() {
   const isTavern = g.gameType === 'littletavern';
   const isPets = g.gameType === 'powerhungrypets';
   const isCamel = g.gameType === 'camelup';
+  const isDow = g.gameType === 'deadofwinter';
 
-  if ((isFuji || isCamel) && Array.isArray(g.winnerSeats) && g.winnerSeats.length > 1) {
+  if (isDow) {
+    if (Array.isArray(g.winnerSeats) && g.winnerSeats.length > 0) {
+      const names = g.winnerSeats.map((s) => g.players[s]?.name).filter(Boolean).join(', ');
+      victoryTitle.textContent = `❄️ ¡Sobreviven y Ganan: ${names}!`;
+    } else {
+      victoryTitle.textContent = '💀 ¡El Invierno ha Vencido!';
+    }
+  } else if ((isFuji || isCamel) && Array.isArray(g.winnerSeats) && g.winnerSeats.length > 1) {
     const names = g.winnerSeats.map((s) => g.players[s]?.name).filter(Boolean).join(' & ');
     victoryTitle.textContent = `🤝 ¡${names} Ganan!`;
   } else {
@@ -2149,7 +2561,9 @@ function renderVictoryModal() {
           ? b.coins - a.coins
           : isPets
             ? b.tokens - a.tokens
-            : b.landmarks.length - a.landmarks.length || b.coins - a.coins
+            : isDow
+              ? Number(b.wonMatch) - Number(a.wonMatch)
+              : b.landmarks.length - a.landmarks.length || b.coins - a.coins
   );
   victoryStandings.innerHTML = sorted
     .map((p, i) => {
@@ -2165,7 +2579,9 @@ function renderVictoryModal() {
               ? `🐪 🪙 ${p.coins} monedas`
               : isPets
                 ? `👑 ${p.tokens}/${g.tokensToWin} Fichas`
-                : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
+                : isDow
+                  ? `${p.revealedObjective?.isBetrayer ? '🗡️ TRAIDOR' : '🛡️ Leal'} · ${p.wonMatch ? '🏆 ¡GANÓ!' : '💀 Falló'}`
+                  : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
       return `<div class="seat-row" style="border-left-color:${p.color}">
         <span>#${i + 1} ${p.name}</span>
         <span>${right}</span>
@@ -2449,6 +2865,27 @@ function initUI() {
     renderCamelHUD();
   });
 
+  // Dead of Winter Dock tabs, collapse toggle & Crossroad choice buttons
+  document.querySelectorAll('.dock-tab[data-dow-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      appState.dowDockTab = tab.dataset.dowTab;
+      appState.dowDockCollapsed = false;
+      document.getElementById('btn-collapse-dow').textContent = '▾';
+      document.querySelectorAll('.dock-tab[data-dow-tab]').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      renderDeadOfWinterHUD();
+    });
+  });
+
+  document.getElementById('btn-collapse-dow').addEventListener('click', (e) => {
+    appState.dowDockCollapsed = !appState.dowDockCollapsed;
+    e.currentTarget.textContent = appState.dowDockCollapsed ? '▴' : '▾';
+    renderDeadOfWinterHUD();
+  });
+
+  btnDowCrA.addEventListener('click', () => client.send({ type: 'dow_crossroad_choice', choice: 'A' }));
+  btnDowCrB.addEventListener('click', () => client.send({ type: 'dow_crossroad_choice', choice: 'B' }));
+
   // Camera buttons
   document.getElementById('btn-cam-table').addEventListener('click', () => {
     if (
@@ -2456,12 +2893,13 @@ function initUI() {
         appState.selectedGame === 'fujiflush' ||
         appState.selectedGame === 'littletavern' ||
         appState.selectedGame === 'powerhungrypets' ||
-        appState.selectedGame === 'camelup') &&
+        appState.selectedGame === 'camelup' ||
+        appState.selectedGame === 'deadofwinter') &&
       cameraCtrl
     ) {
       cameraCtrl.desiredTarget.set(0, 0, 0);
       cameraCtrl.desiredDistance =
-        appState.selectedGame === 'camelup'
+        appState.selectedGame === 'camelup' || appState.selectedGame === 'deadofwinter'
           ? 48
           : appState.selectedGame === 'fujiflush'
             ? 46
@@ -2479,7 +2917,8 @@ function initUI() {
         appState.selectedGame === 'fujiflush' ||
         appState.selectedGame === 'littletavern' ||
         appState.selectedGame === 'powerhungrypets' ||
-        appState.selectedGame === 'camelup') &&
+        appState.selectedGame === 'camelup' ||
+        appState.selectedGame === 'deadofwinter') &&
       cameraCtrl
     ) {
       cameraCtrl.desiredTarget.set(0, 0, 10);
@@ -2547,7 +2986,7 @@ function initUI() {
   });
   document.getElementById('btn-skip-swap').addEventListener('click', () => client.send({ type: 'swap', skip: true }));
 
-  // Check if opened via direct invite link (?room=CAM-XXXX, PET-XXXX, TAV-XXXX, FUJ-XXXX, TRI-XXXX or MK2-XXXX)
+  // Check if opened via direct invite link (?room=DOW-XXXX, CAM-XXXX, PET-XXXX, TAV-XXXX, FUJ-XXXX, TRI-XXXX or MK2-XXXX)
   renderHomeGrid();
   const params = new URLSearchParams(window.location.search);
   const invited = params.get('room');
@@ -2561,7 +3000,7 @@ function initUI() {
   }
 }
 
-// === 60FPS RENDER LOOP (Switches cleanly across all 6 Tabletop Ander Games 3D scenes!) ===
+// === 60FPS RENDER LOOP (Switches cleanly across all 7 Tabletop Ander Games 3D scenes!) ===
 let lastTime = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
@@ -2572,7 +3011,7 @@ function loop(now) {
 
   const activeType =
     appState.game?.gameType ||
-    (appState.screen === 'lobby' ? appState.selectedGame : appState.previewGame || 'camelup');
+    (appState.screen === 'lobby' ? appState.selectedGame : appState.previewGame || 'deadofwinter');
 
   if (activeType === 'trio' && trioScene) {
     trioScene.render(dt);
@@ -2584,6 +3023,8 @@ function loop(now) {
     petsScene.render(dt);
   } else if (activeType === 'camelup' && camelScene) {
     camelScene.render(dt);
+  } else if (activeType === 'deadofwinter' && dowScene) {
+    dowScene.render(dt);
   } else {
     mkScene?.render(dt);
   }

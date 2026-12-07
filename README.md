@@ -26,6 +26,9 @@ Plataforma web multijugador en **3D ultrarealista (Three.js PBR)** para jugar a 
 ### 6. 🐪 Camel Up (3D · 2–8 jugadores)
 - Reglas oficiales de *Camel Up (2.ª Edición)*: pista desértica 3D de **16 casillas** rodeando la Gran Pirámide, **5 camellos de carrera** apilables en 3D (`Azul, Verde, Amarillo, Morado, Rojo`) + **2 camellos locos** (`Blanco, Negro`) que corren en sentido contrario y arrastran las pilas encima, pirámide con **6 dados** (salen 5 por etapa con `+1🪙` por ficha de pirámide), **Boletos de Etapa** (`5 / 3 / 2 / 2`), losetas de **Oasis (`+1` encima)** y **Espejismo (`-1` debajo)** con `+1🪙` al dueño, y **Apuestas Finales secretas** a Ganador/Perdedor Final (`8 / 5 / 3 / 2 / 1🪙`).
 
+### 7. ❄️ Dead of Winter (3D · 2–5 jugadores)
+- Supervivencia zombi semi-cooperativa en pleno invierno 3D: **La Colonia central** con hoguera y **6 localizaciones exteriores nevadas** (Comisaría, Supermercado, Hospital, Gasolinera, Escuela, Biblioteca), **Objetivo Principal común**, **Objetivos Secretos privados con posible Traidor secreto**, **Dado de Exposición de 12 caras** (ileso, herida, congelación o mordedura letal), **Dados de Acción**, **Crisis por ronda con aportaciones secretas y posible sabotaje**, **Encrucijadas (Crossroads)** interactivas y Fase de Colonia con alimentación, basura y oleadas zombi.
+
 ---
 
 ## Arquitectura Multi-Juego Extensible
@@ -40,7 +43,8 @@ CloudGame/
 │   ├── fujiCards.js         # Baraja oficial de 90 cartas (2–20) de Fuji Flush
 │   ├── tavernCards.js       # Clanes, propinas y eventos de Little Tavern
 │   ├── petsCards.js         # Baraja oficial de 21 cartas (0–10) de Power Hungry Pets
-│   └── camelCards.js        # Camellos, premios y pista 3D de 16 casillas de Camel Up
+│   ├── camelCards.js        # Camellos, premios y pista 3D de 16 casillas de Camel Up
+│   └── dowCards.js          # Localizaciones, supervivientes, crisis y encrucijadas de Dead of Winter
 ├── server/
 │   ├── index.js                # Servidor Express + WebSocket multi-juego
 │   ├── RoomManager.js          # Salas multi-juego, gracia móvil de 5 min y reconexión
@@ -49,25 +53,27 @@ CloudGame/
 │   ├── FujiFlushGame.js        # Motor autoritativo de Fuji Flush + IA táctica
 │   ├── LittleTavernGame.js     # Motor autoritativo de Little Tavern + IA pícara
 │   ├── PowerHungryPetsGame.js  # Motor autoritativo de Power Hungry Pets + IA deductiva
-│   └── CamelUpGame.js          # Motor autoritativo de Camel Up (2.ª Ed.) + IA apostadora
+│   ├── CamelUpGame.js          # Motor autoritativo de Camel Up (2.ª Ed.) + IA apostadora
+│   └── DeadOfWinterGame.js     # Motor autoritativo de Dead of Winter + IA leal y traidora
 ├── client/
 │   ├── index.html           # Home "Tabletop Ander Games" + Lobbies + HUDs
 │   ├── public/manifest.json # Manifiesto PWA móvil
 │   └── src/
-│       ├── main.js          # Navegación Home ↔ Juegos, HUDs de los 6 juegos
+│       ├── main.js          # Navegación Home ↔ Juegos, HUDs de los 7 juegos
 │       ├── styles/main.css
 │       ├── network/GameClient.js
 │       ├── controls/CameraController.js
 │       └── graphics/
-│           ├── SceneAtmosphere.js # SkyDomes atmosféricos, partículas 3D, props y chispas
+│           ├── SceneAtmosphere.js   # SkyDomes atmosféricos, partículas 3D, props y chispas
 │           ├── ProceduralTextures.js
 │           ├── MiniatureFactory.js
-│           ├── TabletopScene.js   # Escena 3D de Machi Koro 2
-│           ├── TrioScene.js       # Escena 3D de Trío
-│           ├── FujiScene.js       # Escena 3D de Fuji Flush
-│           ├── TavernScene.js     # Escena 3D de Little Tavern (mesas de roble y taberna)
-│           ├── PetsScene.js       # Escena 3D de Power Hungry Pets (trono real, coronas y escudos)
-│           └── CamelScene.js      # Escena 3D de Camel Up (desierto, pirámide y camellos apilables)
+│           ├── TabletopScene.js     # Escena 3D de Machi Koro 2
+│           ├── TrioScene.js         # Escena 3D de Trío
+│           ├── FujiScene.js         # Escena 3D de Fuji Flush
+│           ├── TavernScene.js       # Escena 3D de Little Tavern (mesas de roble y taberna)
+│           ├── PetsScene.js         # Escena 3D de Power Hungry Pets (trono real, coronas y escudos)
+│           ├── CamelScene.js        # Escena 3D de Camel Up (desierto, pirámide y camellos apilables)
+│           └── DeadOfWinterScene.js # Escena 3D de Dead of Winter (tormenta de nieve, colonia y zombis)
 ├── render.yaml
 └── package.json
 ```

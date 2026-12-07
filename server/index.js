@@ -24,7 +24,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'tabletop-ander-games',
-    games: ['machikoro2', 'trio', 'fujiflush', 'littletavern', 'powerhungrypets', 'camelup'],
+    games: ['machikoro2', 'trio', 'fujiflush', 'littletavern', 'powerhungrypets', 'camelup', 'deadofwinter'],
     uptimeSec: Math.round(process.uptime()),
     ...roomManager.getStats()
   });
@@ -163,6 +163,42 @@ wss.on('connection', (ws) => {
     if (msg.type === 'start_game') {
       const defaultTotal = currentRoom.gameType === 'fujiflush' ? 5 : 4;
       res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || defaultTotal);
+    } else if (currentRoom.gameType === 'deadofwinter') {
+      // === DEAD OF WINTER ACTIONS ===
+      switch (msg.type) {
+        case 'dow_move':
+          res = game.moveSurvivor(playerId, msg.survivorId, msg.targetLocId, Boolean(msg.useFuel));
+          break;
+        case 'dow_attack':
+          res = game.attackZombie(playerId, msg.survivorId, msg.dieIndex);
+          break;
+        case 'dow_search':
+          res = game.searchLocation(playerId, msg.survivorId, msg.dieIndex);
+          break;
+        case 'dow_barricade':
+          res = game.buildBarricade(playerId, msg.survivorId, msg.dieIndex);
+          break;
+        case 'dow_clean':
+          res = game.cleanWaste(playerId, msg.survivorId, msg.dieIndex);
+          break;
+        case 'dow_use_card':
+          res = game.useItemCard(playerId, msg.cardUid, msg.survivorId);
+          break;
+        case 'dow_contribute_crisis':
+          res = game.contributeCrisis(playerId, msg.cardUid);
+          break;
+        case 'dow_crossroad_choice':
+          res = game.resolveCrossroad(playerId, msg.choice);
+          break;
+        case 'dow_end_turn':
+          res = game.endTurn(playerId);
+          break;
+        case 'dow_next_round':
+          res = game.continueNextRound();
+          break;
+        default:
+          return;
+      }
     } else if (currentRoom.gameType === 'camelup') {
       // === CAMEL UP ACTIONS ===
       switch (msg.type) {

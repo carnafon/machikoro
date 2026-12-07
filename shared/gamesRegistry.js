@@ -101,11 +101,28 @@ export const GAMES_REGISTRY = {
     maxPlayers: 8,
     defaultBotsTotal: 4,
     available: true
+  },
+  deadofwinter: {
+    id: 'deadofwinter',
+    name: 'Dead of Winter',
+    tagline: 'Supervivencia zombi semi-cooperativa en pleno invierno 3D: controla supervivientes, afronta crisis y encrucijadas... ¡y vigila al posible Traidor!',
+    badge: '3D · SUPERVIVENCIA & TRAIDOR',
+    playersLabel: '2–5 jugadores',
+    durationLabel: '25–40 min',
+    icon: '❄️',
+    accent: '#38bdf8',
+    gradient: 'linear-gradient(135deg, #0284c7, #991b1b)',
+    codePrefix: 'DOW-',
+    minPlayers: 2,
+    maxPlayers: 5,
+    defaultBotsTotal: 4,
+    available: true
   }
 };
 
 export function inferGameTypeFromRoomCode(code) {
   const upper = String(code || '').trim().toUpperCase();
+  if (upper.startsWith('DOW-')) return 'deadofwinter';
   if (upper.startsWith('CAM-')) return 'camelup';
   if (upper.startsWith('PET-')) return 'powerhungrypets';
   if (upper.startsWith('TAV-')) return 'littletavern';
