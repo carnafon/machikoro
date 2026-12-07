@@ -17,10 +17,12 @@ import {
   TAVERN_TARGET_COINS,
   calculateTableTips
 } from '@shared/tavernCards.js';
+import { PETS_CARDS } from '@shared/petsCards.js';
 import { TabletopScene } from './graphics/TabletopScene.js';
 import { TrioScene } from './graphics/TrioScene.js';
 import { FujiScene } from './graphics/FujiScene.js';
 import { TavernScene } from './graphics/TavernScene.js';
+import { PetsScene } from './graphics/PetsScene.js';
 import { CameraController } from './controls/CameraController.js';
 import { GameClient } from './network/GameClient.js';
 
@@ -53,7 +55,7 @@ function getOrCreateSessionToken() {
 // === UNIFIED APP STATE ===
 const appState = {
   screen: 'home', // 'home' | 'lobby' | 'waiting' | 'playing'
-  selectedGame: 'machikoro2', // 'machikoro2' | 'trio' | 'fujiflush' | 'littletavern'
+  selectedGame: 'machikoro2', // 'machikoro2' | 'trio' | 'fujiflush' | 'littletavern' | 'powerhungrypets'
   trioVariant: 'simple', // 'simple' | 'spicy'
   sessionToken: getOrCreateSessionToken(),
   myPlayerId: null,
@@ -83,7 +85,14 @@ const appState = {
   tavEvModalOpen: false,
   tavEvMyGuestIdx: null,
   tavEvRivalSeat: null,
-  tavEvRivalGuestIdx: null
+  tavEvRivalGuestIdx: null,
+
+  // Power Hungry Pets UI state
+  petsDockTab: 'hand', // 'hand' | 'guide'
+  petsDockCollapsed: false,
+  petsPendingCard: null, // { uid, value }
+  petsTargetSeat: null,
+  petsGuessValue: null
 };
 
 // === DOM REFS ===
@@ -139,6 +148,12 @@ const tavernEventModal = document.getElementById('tavern-event-modal');
 const tavEvTitle = document.getElementById('tav-ev-title');
 const tavEvDesc = document.getElementById('tav-ev-desc');
 const tavEvBody = document.getElementById('tav-ev-body');
+const petsDock = document.getElementById('pets-dock');
+const petsDockContent = document.getElementById('pets-dock-content');
+const petsTargetModal = document.getElementById('pets-target-modal');
+const petsModalTitle = document.getElementById('pets-modal-title');
+const petsModalDesc = document.getElementById('pets-modal-desc');
+const petsModalBody = document.getElementById('pets-modal-body');
 
 const logDrawer = document.getElementById('log-drawer');
 const logList = document.getElementById('log-list');
@@ -166,6 +181,7 @@ let mkScene = null;
 let trioScene = null;
 let fujiScene = null;
 let tavernScene = null;
+let petsScene = null;
 let cameraCtrl = null;
 
 try {
@@ -173,6 +189,7 @@ try {
   trioScene = new TrioScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
   fujiScene = new FujiScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
   tavernScene = new TavernScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
+  petsScene = new PetsScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
   cameraCtrl = new CameraController(mkScene.camera, canvas, {
     onTap: (clientX, clientY) => {
       if (
@@ -255,6 +272,12 @@ function processEvents(events = []) {
     } else if (ev.type === 'tavern_round_scored') {
       tavernScene?.triggerRoundPayouts(ev.payouts || []);
       showToast(`💰 ¡Fin de Ronda ${ev.round}! Propinas cobradas.`);
+    } else if (ev.type === 'pets_eliminated') {
+      const pName = appState.game?.players?.[ev.seat]?.name || 'Jugador';
+      showToast(`💀 ${pName} eliminado: ${ev.reason}`, 'error');
+    } else if (ev.type === 'pets_round_won') {
+      const wName = appState.game?.players?.[ev.winnerSeat]?.name || 'Ganador';
+      showToast(`👑 ¡${wName} gana la Ronda ${ev.round}!`);
     }
   }
 }
@@ -269,6 +292,9 @@ function openHomePortal(leaveServerRoom = false) {
   appState.game = null;
   appState.mySeatIndex = -1;
   appState.tavEvModalOpen = false;
+  appState.petsPendingCard = null;
+  appState.petsTargetSeat = null;
+  appState.petsGuessValue = null;
 
   // Clean URL ?room= param without reloading
   if (window.location.search.includes('room=')) {
@@ -282,6 +308,7 @@ function openHomePortal(leaveServerRoom = false) {
   victoryModal.classList.add('hidden');
   swapModal.classList.add('hidden');
   tavernEventModal.classList.add('hidden');
+  petsTargetModal.classList.add('hidden');
   inviteBanner.classList.add('hidden');
   inputRoomCode.value = '';
 
@@ -307,17 +334,18 @@ function selectGameForLobby(gameId) {
   const isTrio = def.id === 'trio';
   const isFuji = def.id === 'fujiflush';
   const isTavern = def.id === 'littletavern';
+  const isPets = def.id === 'powerhungrypets';
   trioVariantRow.classList.toggle('hidden', !isTrio);
   const btnSolo = document.getElementById('btn-play-solo');
   btnSolo.style.background = def.gradient;
   const botCount = (def.defaultBotsTotal || 4) - 1;
   btnSolo.querySelector('span').textContent = `🎲 Partida Rápida (Tú vs ${botCount} Bots IA)`;
 
-  if (isTrio || isFuji || isTavern) {
+  if (isTrio || isFuji || isTavern || isPets) {
     cameraCtrl?.focusTable(0);
     if (cameraCtrl) {
       cameraCtrl.desiredDistance = isFuji ? 46 : isTavern ? 44 : 42;
-      cameraCtrl.desiredPhi = 0.74;
+      cameraCtrl.desiredPhi = isPets ? 0.72 : 0.74;
     }
   } else {
     cameraCtrl?.focusTable(0);
@@ -476,11 +504,12 @@ const client = new GameClient({
       if (
         appState.selectedGame === 'trio' ||
         appState.selectedGame === 'fujiflush' ||
-        appState.selectedGame === 'littletavern'
+        appState.selectedGame === 'littletavern' ||
+        appState.selectedGame === 'powerhungrypets'
       ) {
         if (cameraCtrl) {
           cameraCtrl.desiredTarget.set(0, 0, 0);
-          cameraCtrl.desiredDistance = appState.selectedGame === 'fujiflush' ? 46 : 43;
+          cameraCtrl.desiredDistance = appState.selectedGame === 'fujiflush' ? 46 : appState.selectedGame === 'powerhungrypets' ? 42 : 43;
           cameraCtrl.desiredPhi = 0.72;
           cameraCtrl.desiredTheta = 0;
         }
@@ -514,6 +543,8 @@ function syncActive3DScene(gameState) {
     fujiScene?.syncState(gameState);
   } else if (gameState.gameType === 'littletavern') {
     tavernScene?.syncState(gameState);
+  } else if (gameState.gameType === 'powerhungrypets') {
+    petsScene?.syncState(gameState);
   } else {
     mkScene?.syncState(gameState);
   }
@@ -531,6 +562,7 @@ function renderAll() {
     victoryModal.classList.add('hidden');
     swapModal.classList.add('hidden');
     tavernEventModal.classList.add('hidden');
+    petsTargetModal.classList.add('hidden');
     renderWaitingRoom();
     return;
   }
@@ -543,19 +575,24 @@ function renderAll() {
   const isTrio = g.gameType === 'trio';
   const isFuji = g.gameType === 'fujiflush';
   const isTavern = g.gameType === 'littletavern';
-  const isMK = !isTrio && !isFuji && !isTavern;
+  const isPets = g.gameType === 'powerhungrypets';
+  const isMK = !isTrio && !isFuji && !isTavern && !isPets;
 
   marketDock.classList.toggle('hidden', !isMK);
   globalLandmarksStrip.classList.toggle('hidden', !isMK);
   trioDock.classList.toggle('hidden', !isTrio);
   trioRevealsStrip.classList.toggle('hidden', !isTrio);
   fujiDock.classList.toggle('hidden', !isFuji);
-  fujiStatusStrip.classList.toggle('hidden', !isFuji && !isTavern);
+  fujiStatusStrip.classList.toggle('hidden', !isFuji && !isTavern && !isPets);
   tavernDock.classList.toggle('hidden', !isTavern);
-  actionBar.classList.toggle('hidden', !isMK && !isTavern);
+  petsDock.classList.toggle('hidden', !isPets);
+  actionBar.classList.toggle('hidden', !isMK && !isTavern && !isPets);
 
   if (!isTavern) {
     tavernEventModal.classList.add('hidden');
+  }
+  if (!isPets) {
+    petsTargetModal.classList.add('hidden');
   }
 
   if (isTrio) {
@@ -567,12 +604,309 @@ function renderAll() {
   } else if (isTavern) {
     swapModal.classList.add('hidden');
     renderTavernHUD();
+  } else if (isPets) {
+    swapModal.classList.add('hidden');
+    renderPetsHUD();
   } else {
     renderMachiKoroHUD();
   }
 
   renderLogAndChat();
   renderVictoryModal();
+}
+
+// =========================================================================
+// POWER HUNGRY PETS HUD & TARGET/GUESS MODAL RENDERERS
+// =========================================================================
+function renderPetsHUD() {
+  const g = appState.game;
+  const me = getMe();
+  const active = g.players[g.turnIndex];
+  const mine = isMyTurn() && g.phase === 'playing' && me && !me.eliminated;
+
+  const myHand = g.myHand || [];
+  const has7 = myHand.some((c) => c.value === 7);
+  const has8or10 = myHand.some((c) => c.value === 8 || c.value === 10);
+  const mustPlay7 = has7 && has8or10;
+
+  // 1. Top Players Bar (Crowns, Shield/Eliminated state, and discard trail)
+  playersBar.innerHTML = '';
+  g.players.forEach((p) => {
+    const isTurn = p.seatIndex === g.turnIndex && g.phase === 'playing';
+    const isMe = p.id === appState.myPlayerId;
+    const chip = document.createElement('div');
+    chip.className = `player-chip ${isTurn ? 'active-turn' : ''}`;
+    chip.style.borderTopColor = p.color;
+    if (p.eliminated) chip.style.opacity = '0.52';
+
+    let statusBadge = `🃏 ${p.handCount}`;
+    if (p.eliminated) {
+      statusBadge = '<span style="color:#f87171;">💀 Caído</span>';
+    } else if (p.revealedCard !== null && p.revealedCard !== undefined) {
+      const rDef = PETS_CARDS[p.revealedCard];
+      statusBadge = `<span style="color:#fde047;">${rDef.emoji} ${p.revealedCard}</span>`;
+    } else if (p.protected) {
+      statusBadge = '<span style="color:#4ade80;">🐢 Escudo</span>';
+    }
+
+    const recentDiscards = (p.discard || [])
+      .slice(-5)
+      .map((v) => `${PETS_CARDS[v]?.emoji || ''}${v}`)
+      .join(' ');
+
+    chip.innerHTML = `
+      <div class="chip-top">
+        <span>${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''}</span>
+      </div>
+      <div class="chip-stats">
+        <span style="color:#fde047">👑 ${p.tokens}/${g.tokensToWin}</span>
+        <span>${statusBadge}</span>
+      </div>
+      <div style="font-size:11px;margin-top:2px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${recentDiscards || '—'}</div>
+    `;
+    playersBar.appendChild(chip);
+  });
+
+  // 2. Turn Banner
+  if (g.phase === 'finished') {
+    turnBanner.textContent = g.winReason;
+  } else if (g.phase === 'round_summary') {
+    turnBanner.textContent = g.lastRoundSummary || `👑 Fin de Ronda ${g.round}`;
+  } else if (mine) {
+    turnBanner.textContent = mustPlay7
+      ? '🐹 ¡Regla del Hámster! Tienes 7 junto a 8 o 10: debes jugar el 7 obligatoriamente'
+      : `🐾 Ronda ${g.round} · ¡TU TURNO! Elige 1 de tus cartas para jugarla`;
+  } else if (me?.eliminated) {
+    turnBanner.textContent = `💀 Eliminado esta ronda · Turno de ${active?.name || '...'}`;
+  } else {
+    turnBanner.textContent = `🐾 Ronda ${g.round} · Turno de ${active?.name || '...'} tramando jugada...`;
+  }
+
+  // 3. Status Strip (Deck count + 2p removed face-up + Private Spy/Dig Hint!)
+  fujiStatusStrip.classList.remove('hidden');
+  const removedHtml =
+    (g.removedFaceUp || []).length > 0
+      ? ` · Fuera: ${g.removedFaceUp.map((v) => `${PETS_CARDS[v].emoji}${v}`).join(' ')}`
+      : '';
+  const hintHtml = g.privateHint
+    ? `<div class="trio-reveal-pill golden" style="border-color:#f472b6;"><span>🔮 ${g.privateHint}</span></div>`
+    : '';
+  fujiStatusStrip.innerHTML = `
+    <div class="trio-reveal-pill" style="border-color:#ec4899;">
+      <span>🎴 Mazo: ${g.drawCount}</span>
+      <span style="color:#94a3b8">|</span>
+      <span>🃏 Oculta: ${g.hasSetAside ? '1' : '0'}${removedHtml}</span>
+    </div>
+    ${hintHtml}
+  `;
+
+  // 4. Floating Action Bar (Next Round button during round_summary)
+  actionBar.innerHTML = '';
+  actionBar.classList.toggle('dock-collapsed', appState.petsDockCollapsed);
+  if (g.phase === 'round_summary') {
+    actionBar.classList.remove('hidden');
+    const bNext = document.createElement('button');
+    bNext.className = 'act-btn act-keep';
+    bNext.textContent = `▶️ Empezar Ronda ${g.round + 1}`;
+    bNext.addEventListener('click', () => client.send({ type: 'pets_next_round' }));
+    actionBar.appendChild(bNext);
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  // 5. Bottom Pets Dock (Hand OR Live 21-Card Counter Guide)
+  const badgeHand = document.getElementById('badge-pets-hand');
+  if (badgeHand) badgeHand.textContent = `(${myHand.length})`;
+
+  petsDockContent.classList.toggle('hidden', appState.petsDockCollapsed);
+  if (!appState.petsDockCollapsed) {
+    petsDockContent.innerHTML = '';
+
+    if (appState.petsDockTab === 'hand') {
+      if (me?.eliminated) {
+        petsDockContent.innerHTML = `<div style="padding:14px;color:#fca5a5;font-weight:600;font-size:13px;">💀 Has sido eliminado en esta ronda. ¡Espera al desenlace para volver a jugar en la Ronda ${g.round + 1}!</div>`;
+      } else if (myHand.length === 0) {
+        petsDockContent.innerHTML = `<div style="padding:14px;color:#cbd5e1;font-size:13px;">Sin cartas en mano.</div>`;
+      } else {
+        for (const card of myHand) {
+          const def = PETS_CARDS[card.value];
+          const lockedBy7 = mustPlay7 && card.value !== 7;
+          const canPlayCard = mine && !lockedBy7;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `mk-card ${canPlayCard ? 'can-buy' : 'disabled'}`;
+          btn.style.width = '188px';
+          btn.style.borderColor = canPlayCard
+            ? mustPlay7 && card.value === 7
+              ? '#facc15'
+              : def.color
+            : 'rgba(255,255,255,0.18)';
+
+          let footBadge = `<span style="color:#94a3b8">${def.short}</span>`;
+          if (lockedBy7) {
+            footBadge = `<span style="color:#f87171;font-weight:700;">🔒 Juega el 7</span>`;
+          } else if (canPlayCard && mustPlay7 && card.value === 7) {
+            footBadge = `<span style="color:#fde047;font-weight:800;">⚡ OBLIGATORIA</span>`;
+          } else if (canPlayCard && card.value === 10) {
+            footBadge = `<span style="color:#f87171;font-weight:800;">⚠️ ¡TE ELIMINA!</span>`;
+          } else if (canPlayCard) {
+            footBadge = `<span style="color:#4ade80;font-weight:700;">▶ Jugar carta</span>`;
+          }
+
+          btn.innerHTML = `
+            <div class="mk-card-head" style="background:${def.bg};border-bottom:2px solid ${def.color};">
+              <span style="font-size:15px;font-weight:900;">${card.value} · ${def.emoji} ${def.name}</span>
+              <span>×${def.copies}</span>
+            </div>
+            <div class="mk-card-body">
+              <div class="mk-card-desc">${def.desc}</div>
+              <div class="mk-card-foot">${footBadge}</div>
+            </div>
+          `;
+
+          if (canPlayCard) {
+            btn.addEventListener('click', () => {
+              const validRivals = g.players.filter(
+                (p) => p.seatIndex !== appState.mySeatIndex && !p.eliminated && !p.protected
+              );
+              const needsModal =
+                card.value === 10 ||
+                def.target === 'any' ||
+                ((def.target === 'rival' || def.target === 'rival_and_guess') && validRivals.length > 0);
+
+              if (!needsModal) {
+                client.send({ type: 'pets_play', cardUid: card.uid, targetSeat: null, guessValue: null });
+              } else {
+                appState.petsPendingCard = card;
+                appState.petsGuessValue = null;
+                if (def.target === 'rival' || def.target === 'rival_and_guess') {
+                  appState.petsTargetSeat = validRivals.length === 1 ? validRivals[0].seatIndex : null;
+                } else {
+                  appState.petsTargetSeat = null;
+                }
+                renderPetsTargetModal();
+              }
+            });
+          }
+
+          petsDockContent.appendChild(btn);
+        }
+      }
+    } else {
+      // Live 21-card public counter (0..10)
+      const seenCounts = {};
+      for (const p of g.players) {
+        for (const v of p.discard || []) seenCounts[v] = (seenCounts[v] || 0) + 1;
+      }
+      for (const v of g.removedFaceUp || []) {
+        seenCounts[v] = (seenCounts[v] || 0) + 1;
+      }
+
+      for (let v = 0; v <= 10; v++) {
+        const def = PETS_CARDS[v];
+        const seen = seenCounts[v] || 0;
+        const exhausted = seen >= def.copies;
+        const el = document.createElement('div');
+        el.className = 'mk-card';
+        el.style.width = '158px';
+        el.style.opacity = exhausted ? '0.52' : '1';
+        el.innerHTML = `
+          <div class="mk-card-head" style="background:${def.bg};border-bottom:2px solid ${def.color};">
+            <span>${v} · ${def.emoji} ${def.name}</span>
+            <span style="color:${exhausted ? '#f87171' : '#fde047'}">${seen}/${def.copies}</span>
+          </div>
+          <div class="mk-card-body">
+            <div class="mk-card-desc">${def.desc}</div>
+          </div>
+        `;
+        petsDockContent.appendChild(el);
+      }
+    }
+  }
+
+  // Keep target modal synced or closed if turn ended
+  if (appState.petsPendingCard) {
+    renderPetsTargetModal();
+  }
+}
+
+function renderPetsTargetModal() {
+  const g = appState.game;
+  const card = appState.petsPendingCard;
+  const stillInHand = card && (g?.myHand || []).some((c) => c.uid === card.uid);
+
+  if (!g || g.gameType !== 'powerhungrypets' || g.phase !== 'playing' || !isMyTurn() || !stillInHand) {
+    appState.petsPendingCard = null;
+    appState.petsTargetSeat = null;
+    appState.petsGuessValue = null;
+    petsTargetModal.classList.add('hidden');
+    return;
+  }
+
+  const def = PETS_CARDS[card.value];
+  petsTargetModal.classList.remove('hidden');
+  petsModalTitle.innerHTML = `${def.emoji} ${card.value} · <span>${def.name}</span>`;
+  petsModalDesc.textContent =
+    card.value === 10
+      ? '⚠️ ¡ATENCIÓN! Si juegas o descartas al Rey Gato (10), quedarás ELIMINADO al instante. ¿Seguro que quieres jugarlo?'
+      : def.desc;
+  petsModalBody.innerHTML = '';
+
+  if (card.value === 10) return;
+
+  // Target selection column
+  const validTargets =
+    def.target === 'any'
+      ? g.players.filter((p) => !p.eliminated && (p.seatIndex === appState.mySeatIndex || !p.protected))
+      : g.players.filter((p) => p.seatIndex !== appState.mySeatIndex && !p.eliminated && !p.protected);
+
+  const targetCol = document.createElement('div');
+  targetCol.className = 'swap-col';
+  targetCol.innerHTML = `<h4>${def.target === 'any' ? 'Elige un jugador (o a ti mismo):' : 'Elige un rival objetivo:'}</h4>`;
+
+  validTargets.forEach((p) => {
+    const isMe = p.seatIndex === appState.mySeatIndex;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `swap-item ${appState.petsTargetSeat === p.seatIndex ? 'selected' : ''}`;
+    b.style.borderLeft = `4px solid ${p.color}`;
+    b.textContent = `${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''} · 👑 ${p.tokens}`;
+    b.addEventListener('click', () => {
+      appState.petsTargetSeat = p.seatIndex;
+      renderPetsTargetModal();
+    });
+    targetCol.appendChild(b);
+  });
+  petsModalBody.appendChild(targetCol);
+
+  // Guess number column for card 1 (Pez Bola Cristal)
+  if (def.target === 'rival_and_guess') {
+    const guessCol = document.createElement('div');
+    guessCol.className = 'swap-col';
+    guessCol.innerHTML = '<h4>Adivina su carta (0 o 2–10):</h4>';
+    const guessGrid = document.createElement('div');
+    guessGrid.style.display = 'grid';
+    guessGrid.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+    guessGrid.style.gap = '6px';
+
+    for (const val of [0, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+      const cDef = PETS_CARDS[val];
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `swap-item ${appState.petsGuessValue === val ? 'selected' : ''}`;
+      b.style.padding = '8px 6px';
+      b.style.fontSize = '12px';
+      b.textContent = `${val} ${cDef.emoji} ${cDef.name.split(' ')[0]}`;
+      b.addEventListener('click', () => {
+        appState.petsGuessValue = val;
+        renderPetsTargetModal();
+      });
+      guessGrid.appendChild(b);
+    }
+    guessCol.appendChild(guessGrid);
+    petsModalBody.appendChild(guessCol);
+  }
 }
 
 // =========================================================================
@@ -1491,6 +1825,7 @@ function renderVictoryModal() {
   const isTrio = g.gameType === 'trio';
   const isFuji = g.gameType === 'fujiflush';
   const isTavern = g.gameType === 'littletavern';
+  const isPets = g.gameType === 'powerhungrypets';
 
   if (isFuji && Array.isArray(g.winnerSeats) && g.winnerSeats.length > 1) {
     const names = g.winnerSeats.map((s) => g.players[s]?.name).filter(Boolean).join(' & ');
@@ -1508,7 +1843,9 @@ function renderVictoryModal() {
         ? a.handCount - b.handCount
         : isTavern
           ? b.coins - a.coins
-          : b.landmarks.length - a.landmarks.length || b.coins - a.coins
+          : isPets
+            ? b.tokens - a.tokens
+            : b.landmarks.length - a.landmarks.length || b.coins - a.coins
   );
   victoryStandings.innerHTML = sorted
     .map((p, i) => {
@@ -1520,7 +1857,9 @@ function renderVictoryModal() {
             : `🃏 ${p.handCount} cartas`
           : isTavern
             ? `🍺 🪙 ${p.coins} monedas`
-            : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
+            : isPets
+              ? `👑 ${p.tokens}/${g.tokensToWin} Fichas`
+              : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
       return `<div class="seat-row" style="border-left-color:${p.color}">
         <span>#${i + 1} ${p.name}</span>
         <span>${right}</span>
@@ -1732,16 +2071,71 @@ function initUI() {
     tavernEventModal.classList.add('hidden');
   });
 
+  // Power Hungry Pets Dock tabs & collapse toggle
+  document.querySelectorAll('.dock-tab[data-pets-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      appState.petsDockTab = tab.dataset.petsTab;
+      appState.petsDockCollapsed = false;
+      document.getElementById('btn-collapse-pets').textContent = '▾';
+      document.querySelectorAll('.dock-tab[data-pets-tab]').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      renderPetsHUD();
+    });
+  });
+
+  document.getElementById('btn-collapse-pets').addEventListener('click', (e) => {
+    appState.petsDockCollapsed = !appState.petsDockCollapsed;
+    e.currentTarget.textContent = appState.petsDockCollapsed ? '▴' : '▾';
+    renderPetsHUD();
+  });
+
+  // Power Hungry Pets Target & Guess modal confirm / cancel
+  document.getElementById('btn-confirm-pets-play').addEventListener('click', () => {
+    const card = appState.petsPendingCard;
+    if (!card) return;
+    const def = PETS_CARDS[card.value];
+
+    if (card.value !== 10) {
+      if (appState.petsTargetSeat === null) {
+        showToast('Selecciona un jugador objetivo.', 'error');
+        return;
+      }
+      if (def.target === 'rival_and_guess' && appState.petsGuessValue === null) {
+        showToast('Selecciona qué carta crees que tiene (0 o 2–10).', 'error');
+        return;
+      }
+    }
+
+    client.send({
+      type: 'pets_play',
+      cardUid: card.uid,
+      targetSeat: appState.petsTargetSeat,
+      guessValue: appState.petsGuessValue
+    });
+    appState.petsPendingCard = null;
+    appState.petsTargetSeat = null;
+    appState.petsGuessValue = null;
+    petsTargetModal.classList.add('hidden');
+  });
+
+  document.getElementById('btn-cancel-pets-play').addEventListener('click', () => {
+    appState.petsPendingCard = null;
+    appState.petsTargetSeat = null;
+    appState.petsGuessValue = null;
+    petsTargetModal.classList.add('hidden');
+  });
+
   // Camera buttons
   document.getElementById('btn-cam-table').addEventListener('click', () => {
     if (
       (appState.selectedGame === 'trio' ||
         appState.selectedGame === 'fujiflush' ||
-        appState.selectedGame === 'littletavern') &&
+        appState.selectedGame === 'littletavern' ||
+        appState.selectedGame === 'powerhungrypets') &&
       cameraCtrl
     ) {
       cameraCtrl.desiredTarget.set(0, 0, 0);
-      cameraCtrl.desiredDistance = appState.selectedGame === 'fujiflush' ? 46 : 43;
+      cameraCtrl.desiredDistance = appState.selectedGame === 'fujiflush' ? 46 : appState.selectedGame === 'powerhungrypets' ? 42 : 43;
       cameraCtrl.desiredPhi = 0.72;
     } else {
       cameraCtrl?.focusTable(Math.max(0, appState.mySeatIndex));
@@ -1751,7 +2145,8 @@ function initUI() {
     if (
       (appState.selectedGame === 'trio' ||
         appState.selectedGame === 'fujiflush' ||
-        appState.selectedGame === 'littletavern') &&
+        appState.selectedGame === 'littletavern' ||
+        appState.selectedGame === 'powerhungrypets') &&
       cameraCtrl
     ) {
       cameraCtrl.desiredTarget.set(0, 0, 10);
@@ -1819,7 +2214,7 @@ function initUI() {
   });
   document.getElementById('btn-skip-swap').addEventListener('click', () => client.send({ type: 'swap', skip: true }));
 
-  // Check if opened via direct invite link (?room=TAV-XXXX, ?room=FUJ-XXXX, ?room=TRI-XXXX or ?room=MK2-XXXX)
+  // Check if opened via direct invite link (?room=PET-XXXX, ?room=TAV-XXXX, ?room=FUJ-XXXX, ?room=TRI-XXXX or ?room=MK2-XXXX)
   renderHomeGrid();
   const params = new URLSearchParams(window.location.search);
   const invited = params.get('room');
@@ -1833,7 +2228,7 @@ function initUI() {
   }
 }
 
-// === 60FPS RENDER LOOP (Switches cleanly across all 4 Tabletop Ander Games 3D scenes!) ===
+// === 60FPS RENDER LOOP (Switches cleanly across all 5 Tabletop Ander Games 3D scenes!) ===
 let lastTime = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
@@ -1852,6 +2247,8 @@ function loop(now) {
     fujiScene.render(dt);
   } else if (activeType === 'littletavern' && tavernScene) {
     tavernScene.render(dt);
+  } else if (activeType === 'powerhungrypets' && petsScene) {
+    petsScene.render(dt);
   } else {
     mkScene?.render(dt);
   }

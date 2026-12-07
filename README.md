@@ -20,6 +20,9 @@ Plataforma web multijugador en **3D ultrarealista (Three.js PBR)** para jugar a 
 ### 4. 🍺 Little Tavern (3D · 3–5 jugadores)
 - Reglas oficiales de *Little Tavern* (Repos Production): 7 clanes fantásticos + **Billy Billy** (Elfos, Enanos, Goblins tacaños `-2🪙`, Billy Billy, Nobles exclusivos, Románticos en pareja, Brujas globales y Aventureros), mesas de roble 3D con 4 sillas interactivas, paso de turno al receptor del cliente, **5 Pergaminos de Evento** (`-1🪙`) y carrera de rondas hasta **25 monedas**.
 
+### 5. 👑 Power Hungry Pets (3D · 2–6 jugadores)
+- Reglas oficiales de *Power Hungry Pets* (Exploding Kittens): baraja exacta de **21 cartas** del `0` al `10`, 1 carta misteriosa apartada boca abajo (+ 2 cartas boca arriba en partidas de 2 jugadores), robo automático al iniciar tu turno, **regla obligatoria del Hámster (`7`)** si llevas `8` o `10`, escudo 3D traslúcido de **Tortuga (`4`)**, espionaje privado de **Ratón (`2`)**, trampa letal de **¡No es Mascota! (`9`)** que elimina al atacante, victoria del **Robot Aspirador (`0`)** sobre el **Rey Gato (`10`)** en desempate final, contador en vivo de las 21 cartas y Fichas de Corona (`3` fichas en 2–3p / `2` en 4–6p).
+
 ---
 
 ## Arquitectura Multi-Juego Extensible
@@ -32,19 +35,21 @@ CloudGame/
 │   ├── boardLayout.js       # Coordenadas 3D de Machi Koro 2
 │   ├── trioCards.js         # Baraja de 36 cartas y reglas Simple/Picante de Trío
 │   ├── fujiCards.js         # Baraja oficial de 90 cartas (2–20) de Fuji Flush
-│   └── tavernCards.js       # Clanes, propinas y eventos de Little Tavern
+│   ├── tavernCards.js       # Clanes, propinas y eventos de Little Tavern
+│   └── petsCards.js         # Baraja oficial de 21 cartas (0–10) de Power Hungry Pets
 ├── server/
-│   ├── index.js             # Servidor Express + WebSocket multi-juego
-│   ├── RoomManager.js       # Salas multi-juego, gracia móvil de 5 min y reconexión
-│   ├── MachiKoroGame.js     # Motor autoritativo de Machi Koro 2
-│   ├── TrioGame.js          # Motor autoritativo de Trío con privacidad de manos
-│   ├── FujiFlushGame.js     # Motor autoritativo de Fuji Flush + IA táctica
-│   └── LittleTavernGame.js  # Motor autoritativo de Little Tavern + IA pícara
+│   ├── index.js                # Servidor Express + WebSocket multi-juego
+│   ├── RoomManager.js          # Salas multi-juego, gracia móvil de 5 min y reconexión
+│   ├── MachiKoroGame.js        # Motor autoritativo de Machi Koro 2
+│   ├── TrioGame.js             # Motor autoritativo de Trío con privacidad de manos
+│   ├── FujiFlushGame.js        # Motor autoritativo de Fuji Flush + IA táctica
+│   ├── LittleTavernGame.js     # Motor autoritativo de Little Tavern + IA pícara
+│   └── PowerHungryPetsGame.js  # Motor autoritativo de Power Hungry Pets + IA deductiva
 ├── client/
 │   ├── index.html           # Home "Tabletop Ander Games" + Lobbies + HUDs
 │   ├── public/manifest.json # Manifiesto PWA móvil
 │   └── src/
-│       ├── main.js          # Navegación Home ↔ Juegos, HUDs de los 4 juegos
+│       ├── main.js          # Navegación Home ↔ Juegos, HUDs de los 5 juegos
 │       ├── styles/main.css
 │       ├── network/GameClient.js
 │       ├── controls/CameraController.js
@@ -54,12 +59,13 @@ CloudGame/
 │           ├── TabletopScene.js   # Escena 3D de Machi Koro 2
 │           ├── TrioScene.js       # Escena 3D de Trío
 │           ├── FujiScene.js       # Escena 3D de Fuji Flush
-│           └── TavernScene.js     # Escena 3D de Little Tavern (mesas de roble y taberna)
+│           ├── TavernScene.js     # Escena 3D de Little Tavern (mesas de roble y taberna)
+│           └── PetsScene.js       # Escena 3D de Power Hungry Pets (trono real, coronas y escudos)
 ├── render.yaml
 └── package.json
 ```
 
-Para añadir un tercer juego en el futuro basta con registrarlo en `shared/gamesRegistry.js`, añadir su motor en `server/` y su escena/HUD en `client/src/`.
+Para añadir un nuevo juego en el futuro basta con registrarlo en `shared/gamesRegistry.js`, añadir su motor en `server/` y su escena/HUD en `client/src/`.
 
 ---
 

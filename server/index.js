@@ -24,7 +24,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'tabletop-ander-games',
-    games: ['machikoro2', 'trio', 'fujiflush', 'littletavern'],
+    games: ['machikoro2', 'trio', 'fujiflush', 'littletavern', 'powerhungrypets'],
     uptimeSec: Math.round(process.uptime()),
     ...roomManager.getStats()
   });
@@ -163,6 +163,15 @@ wss.on('connection', (ws) => {
     if (msg.type === 'start_game') {
       const defaultTotal = currentRoom.gameType === 'fujiflush' ? 5 : 4;
       res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || defaultTotal);
+    } else if (currentRoom.gameType === 'powerhungrypets') {
+      // === POWER HUNGRY PETS ACTIONS ===
+      if (msg.type === 'pets_play') {
+        res = game.playCard(playerId, msg.cardUid, msg.targetSeat, msg.guessValue);
+      } else if (msg.type === 'pets_next_round') {
+        res = game.continueNextRound();
+      } else {
+        return;
+      }
     } else if (currentRoom.gameType === 'littletavern') {
       // === LITTLE TAVERN ACTIONS ===
       switch (msg.type) {

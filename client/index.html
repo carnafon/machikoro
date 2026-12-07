@@ -268,6 +268,18 @@
           </div>
           <div id="tavern-dock-content" class="trio-dock-content"></div>
         </footer>
+
+        <!-- POWER HUNGRY PETS: Bottom Hand & 21-Card Counter Guide Dock -->
+        <footer id="pets-dock" class="hud-bottom hidden">
+          <div class="dock-header-row">
+            <div class="dock-tabs">
+              <button class="dock-tab active" data-pets-tab="hand">🐾 Tu Mano <span id="badge-pets-hand" class="tab-count"></span></button>
+              <button class="dock-tab" data-pets-tab="guide">📖 Cartas 0–10 (Contador)</button>
+            </div>
+            <button id="btn-collapse-pets" class="collapse-btn" title="Plegar o desplegar">▾</button>
+          </div>
+          <div id="pets-dock-content" class="trio-dock-content"></div>
+        </footer>
       </div>
 
       <!-- MACHI KORO 2: BUSINESS CENTER SWAP MODAL -->
@@ -294,6 +306,20 @@
           <div class="lobby-actions" style="margin-top:12px;flex-direction:row;">
             <button id="btn-confirm-tav-ev" class="btn-primary" style="flex:1;">Activar Evento (-1🪙)</button>
             <button id="btn-cancel-tav-ev" class="btn-secondary">Cancelar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- POWER HUNGRY PETS: TARGET & GUESS MODAL -->
+      <div id="pets-target-modal" class="overlay-screen hidden">
+        <div class="lobby-card" style="max-width:520px;">
+          <div id="pets-modal-badge" class="lobby-badge">🐾 ELEGIR OBJETIVO</div>
+          <h2 id="pets-modal-title" class="lobby-title" style="font-size:22px;">Jugar <span>Mascota</span></h2>
+          <p id="pets-modal-desc" class="lobby-subtitle"></p>
+          <div id="pets-modal-body" class="swap-grid"></div>
+          <div class="lobby-actions" style="margin-top:12px;flex-direction:row;">
+            <button id="btn-confirm-pets-play" class="btn-primary" style="flex:1;">Confirmar Jugada</button>
+            <button id="btn-cancel-pets-play" class="btn-secondary">Cancelar</button>
           </div>
         </div>
       </div>

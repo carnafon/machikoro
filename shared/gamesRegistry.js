@@ -69,11 +69,28 @@ export const GAMES_REGISTRY = {
     maxPlayers: 5,
     defaultBotsTotal: 4,
     available: true
+  },
+  powerhungrypets: {
+    id: 'powerhungrypets',
+    name: 'Power Hungry Pets',
+    tagline: '21 cartas de mascotas hambrientas de poder (0–10): deduce, traiciona, protégete con la Tortuga y conquista el trono del Rey Gato.',
+    badge: '3D · FAROL & ELIMINACIÓN',
+    playersLabel: '2–6 jugadores',
+    durationLabel: '10–15 min',
+    icon: '👑',
+    accent: '#ec4899',
+    gradient: 'linear-gradient(135deg, #db2777, #7c3aed)',
+    codePrefix: 'PET-',
+    minPlayers: 2,
+    maxPlayers: 6,
+    defaultBotsTotal: 4,
+    available: true
   }
 };
 
 export function inferGameTypeFromRoomCode(code) {
   const upper = String(code || '').trim().toUpperCase();
+  if (upper.startsWith('PET-')) return 'powerhungrypets';
   if (upper.startsWith('TAV-')) return 'littletavern';
   if (upper.startsWith('FUJ-')) return 'fujiflush';
   if (upper.startsWith('TRI-') || upper.startsWith('TRIO-')) return 'trio';
