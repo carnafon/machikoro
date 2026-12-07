@@ -3,6 +3,7 @@ import { TrioGame } from './TrioGame.js';
 import { FujiFlushGame } from './FujiFlushGame.js';
 import { LittleTavernGame } from './LittleTavernGame.js';
 import { PowerHungryPetsGame } from './PowerHungryPetsGame.js';
+import { CamelUpGame } from './CamelUpGame.js';
 import { GAMES_REGISTRY, inferGameTypeFromRoomCode } from '../shared/gamesRegistry.js';
 
 const EMPTY_PRIVATE_TTL_MS = 5 * 60 * 1000;
@@ -22,6 +23,7 @@ function createGameInstance(gameType, roomId, isPublic) {
   if (gameType === 'fujiflush') return new FujiFlushGame(roomId, isPublic);
   if (gameType === 'littletavern') return new LittleTavernGame(roomId, isPublic);
   if (gameType === 'powerhungrypets') return new PowerHungryPetsGame(roomId, isPublic);
+  if (gameType === 'camelup') return new CamelUpGame(roomId, isPublic);
   const mk = new MachiKoroGame(roomId, isPublic);
   mk.gameType = 'machikoro2';
   return mk;
@@ -35,6 +37,7 @@ export class RoomManager {
     this.ensurePublicRoom('fujiflush');
     this.ensurePublicRoom('littletavern');
     this.ensurePublicRoom('powerhungrypets');
+    this.ensurePublicRoom('camelup');
   }
 
   ensurePublicRoom(gameType = 'machikoro2') {
@@ -63,7 +66,9 @@ export class RoomManager {
             ? 'TAV-MESA-'
             : type === 'powerhungrypets'
               ? 'PET-MESA-'
-              : 'MK2-MESA-';
+              : type === 'camelup'
+                ? 'CAM-MESA-'
+                : 'MK2-MESA-';
     let idx = 1;
     while (this.rooms.has(`${basePrefix}${idx}`)) idx++;
     const id = `${basePrefix}${idx}`;
@@ -233,7 +238,7 @@ export class RoomManager {
 
   getStats() {
     let totalPlayers = 0;
-    const byGame = { machikoro2: 0, trio: 0, fujiflush: 0, littletavern: 0, powerhungrypets: 0 };
+    const byGame = { machikoro2: 0, trio: 0, fujiflush: 0, littletavern: 0, powerhungrypets: 0, camelup: 0 };
     for (const room of this.rooms.values()) {
       totalPlayers += room.clients.size;
       if (byGame[room.gameType] !== undefined) {

@@ -24,7 +24,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'tabletop-ander-games',
-    games: ['machikoro2', 'trio', 'fujiflush', 'littletavern', 'powerhungrypets'],
+    games: ['machikoro2', 'trio', 'fujiflush', 'littletavern', 'powerhungrypets', 'camelup'],
     uptimeSec: Math.round(process.uptime()),
     ...roomManager.getStats()
   });
@@ -163,6 +163,27 @@ wss.on('connection', (ws) => {
     if (msg.type === 'start_game') {
       const defaultTotal = currentRoom.gameType === 'fujiflush' ? 5 : 4;
       res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || defaultTotal);
+    } else if (currentRoom.gameType === 'camelup') {
+      // === CAMEL UP ACTIONS ===
+      switch (msg.type) {
+        case 'camel_roll':
+          res = game.rollPyramid(playerId);
+          break;
+        case 'camel_leg_bet':
+          res = game.takeLegBet(playerId, msg.camelId);
+          break;
+        case 'camel_place_tile':
+          res = game.placeDesertTile(playerId, msg.spaceIndex, msg.tileType);
+          break;
+        case 'camel_overall_bet':
+          res = game.placeOverallBet(playerId, msg.targetType, msg.camelId);
+          break;
+        case 'camel_next_leg':
+          res = game.continueNextLeg();
+          break;
+        default:
+          return;
+      }
     } else if (currentRoom.gameType === 'powerhungrypets') {
       // === POWER HUNGRY PETS ACTIONS ===
       if (msg.type === 'pets_play') {

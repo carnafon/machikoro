@@ -85,11 +85,28 @@ export const GAMES_REGISTRY = {
     maxPlayers: 6,
     defaultBotsTotal: 4,
     available: true
+  },
+  camelup: {
+    id: 'camelup',
+    name: 'Camel Up',
+    tagline: 'Apuesta por los camellos más rápidos (y los camellos locos) en el desierto 3D, agita la pirámide y coloca Oasis o Espejismos.',
+    badge: '3D · CARRERAS & APUESTAS',
+    playersLabel: '2–8 jugadores',
+    durationLabel: '20–30 min',
+    icon: '🐪',
+    accent: '#eab308',
+    gradient: 'linear-gradient(135deg, #ca8a04, #ea580c)',
+    codePrefix: 'CAM-',
+    minPlayers: 2,
+    maxPlayers: 8,
+    defaultBotsTotal: 4,
+    available: true
   }
 };
 
 export function inferGameTypeFromRoomCode(code) {
   const upper = String(code || '').trim().toUpperCase();
+  if (upper.startsWith('CAM-')) return 'camelup';
   if (upper.startsWith('PET-')) return 'powerhungrypets';
   if (upper.startsWith('TAV-')) return 'littletavern';
   if (upper.startsWith('FUJ-')) return 'fujiflush';

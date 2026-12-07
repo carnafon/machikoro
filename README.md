@@ -23,6 +23,9 @@ Plataforma web multijugador en **3D ultrarealista (Three.js PBR)** para jugar a 
 ### 5. 👑 Power Hungry Pets (3D · 2–6 jugadores)
 - Reglas oficiales de *Power Hungry Pets* (Exploding Kittens): baraja exacta de **21 cartas** del `0` al `10`, 1 carta misteriosa apartada boca abajo (+ 2 cartas boca arriba en partidas de 2 jugadores), robo automático al iniciar tu turno, **regla obligatoria del Hámster (`7`)** si llevas `8` o `10`, escudo 3D traslúcido de **Tortuga (`4`)**, espionaje privado de **Ratón (`2`)**, trampa letal de **¡No es Mascota! (`9`)** que elimina al atacante, victoria del **Robot Aspirador (`0`)** sobre el **Rey Gato (`10`)** en desempate final, contador en vivo de las 21 cartas y Fichas de Corona (`3` fichas en 2–3p / `2` en 4–6p).
 
+### 6. 🐪 Camel Up (3D · 2–8 jugadores)
+- Reglas oficiales de *Camel Up (2.ª Edición)*: pista desértica 3D de **16 casillas** rodeando la Gran Pirámide, **5 camellos de carrera** apilables en 3D (`Azul, Verde, Amarillo, Morado, Rojo`) + **2 camellos locos** (`Blanco, Negro`) que corren en sentido contrario y arrastran las pilas encima, pirámide con **6 dados** (salen 5 por etapa con `+1🪙` por ficha de pirámide), **Boletos de Etapa** (`5 / 3 / 2 / 2`), losetas de **Oasis (`+1` encima)** y **Espejismo (`-1` debajo)** con `+1🪙` al dueño, y **Apuestas Finales secretas** a Ganador/Perdedor Final (`8 / 5 / 3 / 2 / 1🪙`).
+
 ---
 
 ## Arquitectura Multi-Juego Extensible
@@ -36,7 +39,8 @@ CloudGame/
 │   ├── trioCards.js         # Baraja de 36 cartas y reglas Simple/Picante de Trío
 │   ├── fujiCards.js         # Baraja oficial de 90 cartas (2–20) de Fuji Flush
 │   ├── tavernCards.js       # Clanes, propinas y eventos de Little Tavern
-│   └── petsCards.js         # Baraja oficial de 21 cartas (0–10) de Power Hungry Pets
+│   ├── petsCards.js         # Baraja oficial de 21 cartas (0–10) de Power Hungry Pets
+│   └── camelCards.js        # Camellos, premios y pista 3D de 16 casillas de Camel Up
 ├── server/
 │   ├── index.js                # Servidor Express + WebSocket multi-juego
 │   ├── RoomManager.js          # Salas multi-juego, gracia móvil de 5 min y reconexión
@@ -44,12 +48,13 @@ CloudGame/
 │   ├── TrioGame.js             # Motor autoritativo de Trío con privacidad de manos
 │   ├── FujiFlushGame.js        # Motor autoritativo de Fuji Flush + IA táctica
 │   ├── LittleTavernGame.js     # Motor autoritativo de Little Tavern + IA pícara
-│   └── PowerHungryPetsGame.js  # Motor autoritativo de Power Hungry Pets + IA deductiva
+│   ├── PowerHungryPetsGame.js  # Motor autoritativo de Power Hungry Pets + IA deductiva
+│   └── CamelUpGame.js          # Motor autoritativo de Camel Up (2.ª Ed.) + IA apostadora
 ├── client/
 │   ├── index.html           # Home "Tabletop Ander Games" + Lobbies + HUDs
 │   ├── public/manifest.json # Manifiesto PWA móvil
 │   └── src/
-│       ├── main.js          # Navegación Home ↔ Juegos, HUDs de los 5 juegos
+│       ├── main.js          # Navegación Home ↔ Juegos, HUDs de los 6 juegos
 │       ├── styles/main.css
 │       ├── network/GameClient.js
 │       ├── controls/CameraController.js
@@ -60,7 +65,8 @@ CloudGame/
 │           ├── TrioScene.js       # Escena 3D de Trío
 │           ├── FujiScene.js       # Escena 3D de Fuji Flush
 │           ├── TavernScene.js     # Escena 3D de Little Tavern (mesas de roble y taberna)
-│           └── PetsScene.js       # Escena 3D de Power Hungry Pets (trono real, coronas y escudos)
+│           ├── PetsScene.js       # Escena 3D de Power Hungry Pets (trono real, coronas y escudos)
+│           └── CamelScene.js      # Escena 3D de Camel Up (desierto, pirámide y camellos apilables)
 ├── render.yaml
 └── package.json
 ```

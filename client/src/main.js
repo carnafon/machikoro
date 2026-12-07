@@ -18,11 +18,13 @@ import {
   calculateTableTips
 } from '@shared/tavernCards.js';
 import { PETS_CARDS } from '@shared/petsCards.js';
+import { RACING_CAMELS, ALL_CAMELS_BY_ID } from '@shared/camelCards.js';
 import { TabletopScene } from './graphics/TabletopScene.js';
 import { TrioScene } from './graphics/TrioScene.js';
 import { FujiScene } from './graphics/FujiScene.js';
 import { TavernScene } from './graphics/TavernScene.js';
 import { PetsScene } from './graphics/PetsScene.js';
+import { CamelScene } from './graphics/CamelScene.js';
 import { CameraController } from './controls/CameraController.js';
 import { GameClient } from './network/GameClient.js';
 
@@ -55,7 +57,7 @@ function getOrCreateSessionToken() {
 // === UNIFIED APP STATE ===
 const appState = {
   screen: 'home', // 'home' | 'lobby' | 'waiting' | 'playing'
-  selectedGame: 'machikoro2', // 'machikoro2' | 'trio' | 'fujiflush' | 'littletavern' | 'powerhungrypets'
+  selectedGame: 'machikoro2', // 'machikoro2' | 'trio' | 'fujiflush' | 'littletavern' | 'powerhungrypets' | 'camelup'
   trioVariant: 'simple', // 'simple' | 'spicy'
   sessionToken: getOrCreateSessionToken(),
   myPlayerId: null,
@@ -92,7 +94,13 @@ const appState = {
   petsDockCollapsed: false,
   petsPendingCard: null, // { uid, value }
   petsTargetSeat: null,
-  petsGuessValue: null
+  petsGuessValue: null,
+
+  // Camel Up UI state
+  camelDockTab: 'leg', // 'leg' | 'tile' | 'overall'
+  camelDockCollapsed: false,
+  camelTileType: 'oasis', // 'oasis' | 'mirage'
+  camelOverallMode: 'winner' // 'winner' | 'loser'
 };
 
 // === DOM REFS ===
@@ -154,6 +162,8 @@ const petsTargetModal = document.getElementById('pets-target-modal');
 const petsModalTitle = document.getElementById('pets-modal-title');
 const petsModalDesc = document.getElementById('pets-modal-desc');
 const petsModalBody = document.getElementById('pets-modal-body');
+const camelDock = document.getElementById('camel-dock');
+const camelDockContent = document.getElementById('camel-dock-content');
 
 const logDrawer = document.getElementById('log-drawer');
 const logList = document.getElementById('log-list');
@@ -182,6 +192,7 @@ let trioScene = null;
 let fujiScene = null;
 let tavernScene = null;
 let petsScene = null;
+let camelScene = null;
 let cameraCtrl = null;
 
 try {
@@ -190,6 +201,7 @@ try {
   fujiScene = new FujiScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
   tavernScene = new TavernScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
   petsScene = new PetsScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
+  camelScene = new CamelScene(mkScene.renderer, mkScene.camera);
   cameraCtrl = new CameraController(mkScene.camera, canvas, {
     onTap: (clientX, clientY) => {
       if (
@@ -278,6 +290,12 @@ function processEvents(events = []) {
     } else if (ev.type === 'pets_round_won') {
       const wName = appState.game?.players?.[ev.winnerSeat]?.name || 'Ganador';
       showToast(`👑 ¡${wName} gana la Ronda ${ev.round}!`);
+    } else if (ev.type === 'camel_roll') {
+      camelScene?.triggerPyramidRoll(ev);
+    } else if (ev.type === 'camel_leg_scored') {
+      const f = ALL_CAMELS_BY_ID[ev.first];
+      const s = ALL_CAMELS_BY_ID[ev.second];
+      showToast(`💰 ¡Fin Etapa ${ev.leg}! 1.º ${f?.emoji} ${f?.name} · 2.º ${s?.emoji} ${s?.name}`);
     }
   }
 }
@@ -335,17 +353,18 @@ function selectGameForLobby(gameId) {
   const isFuji = def.id === 'fujiflush';
   const isTavern = def.id === 'littletavern';
   const isPets = def.id === 'powerhungrypets';
+  const isCamel = def.id === 'camelup';
   trioVariantRow.classList.toggle('hidden', !isTrio);
   const btnSolo = document.getElementById('btn-play-solo');
   btnSolo.style.background = def.gradient;
   const botCount = (def.defaultBotsTotal || 4) - 1;
   btnSolo.querySelector('span').textContent = `🎲 Partida Rápida (Tú vs ${botCount} Bots IA)`;
 
-  if (isTrio || isFuji || isTavern || isPets) {
+  if (isTrio || isFuji || isTavern || isPets || isCamel) {
     cameraCtrl?.focusTable(0);
     if (cameraCtrl) {
-      cameraCtrl.desiredDistance = isFuji ? 46 : isTavern ? 44 : 42;
-      cameraCtrl.desiredPhi = isPets ? 0.72 : 0.74;
+      cameraCtrl.desiredDistance = isCamel ? 48 : isFuji ? 46 : isTavern ? 44 : 42;
+      cameraCtrl.desiredPhi = isPets || isCamel ? 0.72 : 0.74;
     }
   } else {
     cameraCtrl?.focusTable(0);
@@ -505,11 +524,19 @@ const client = new GameClient({
         appState.selectedGame === 'trio' ||
         appState.selectedGame === 'fujiflush' ||
         appState.selectedGame === 'littletavern' ||
-        appState.selectedGame === 'powerhungrypets'
+        appState.selectedGame === 'powerhungrypets' ||
+        appState.selectedGame === 'camelup'
       ) {
         if (cameraCtrl) {
           cameraCtrl.desiredTarget.set(0, 0, 0);
-          cameraCtrl.desiredDistance = appState.selectedGame === 'fujiflush' ? 46 : appState.selectedGame === 'powerhungrypets' ? 42 : 43;
+          cameraCtrl.desiredDistance =
+            appState.selectedGame === 'camelup'
+              ? 48
+              : appState.selectedGame === 'fujiflush'
+                ? 46
+                : appState.selectedGame === 'powerhungrypets'
+                  ? 42
+                  : 43;
           cameraCtrl.desiredPhi = 0.72;
           cameraCtrl.desiredTheta = 0;
         }
@@ -545,6 +572,8 @@ function syncActive3DScene(gameState) {
     tavernScene?.syncState(gameState);
   } else if (gameState.gameType === 'powerhungrypets') {
     petsScene?.syncState(gameState);
+  } else if (gameState.gameType === 'camelup') {
+    camelScene?.syncState(gameState);
   } else {
     mkScene?.syncState(gameState);
   }
@@ -576,17 +605,19 @@ function renderAll() {
   const isFuji = g.gameType === 'fujiflush';
   const isTavern = g.gameType === 'littletavern';
   const isPets = g.gameType === 'powerhungrypets';
-  const isMK = !isTrio && !isFuji && !isTavern && !isPets;
+  const isCamel = g.gameType === 'camelup';
+  const isMK = !isTrio && !isFuji && !isTavern && !isPets && !isCamel;
 
   marketDock.classList.toggle('hidden', !isMK);
   globalLandmarksStrip.classList.toggle('hidden', !isMK);
   trioDock.classList.toggle('hidden', !isTrio);
   trioRevealsStrip.classList.toggle('hidden', !isTrio);
   fujiDock.classList.toggle('hidden', !isFuji);
-  fujiStatusStrip.classList.toggle('hidden', !isFuji && !isTavern && !isPets);
+  fujiStatusStrip.classList.toggle('hidden', !isFuji && !isTavern && !isPets && !isCamel);
   tavernDock.classList.toggle('hidden', !isTavern);
   petsDock.classList.toggle('hidden', !isPets);
-  actionBar.classList.toggle('hidden', !isMK && !isTavern && !isPets);
+  camelDock.classList.toggle('hidden', !isCamel);
+  actionBar.classList.toggle('hidden', !isMK && !isTavern && !isPets && !isCamel);
 
   if (!isTavern) {
     tavernEventModal.classList.add('hidden');
@@ -607,12 +638,249 @@ function renderAll() {
   } else if (isPets) {
     swapModal.classList.add('hidden');
     renderPetsHUD();
+  } else if (isCamel) {
+    swapModal.classList.add('hidden');
+    renderCamelHUD();
   } else {
     renderMachiKoroHUD();
   }
 
   renderLogAndChat();
   renderVictoryModal();
+}
+
+// =========================================================================
+// CAMEL UP (2ND EDITION) HUD RENDERER
+// =========================================================================
+function renderCamelHUD() {
+  const g = appState.game;
+  const active = g.players[g.turnIndex];
+  const mine = isMyTurn() && g.phase === 'playing';
+  const ranking = g.ranking || [];
+
+  // 1. Top Players Bar (Coins, Pyramid Tickets, Leg Bets & Active Desert Tile)
+  playersBar.innerHTML = '';
+  g.players.forEach((p) => {
+    const isTurn = p.seatIndex === g.turnIndex && g.phase === 'playing';
+    const isMe = p.id === appState.myPlayerId;
+    const chip = document.createElement('div');
+    chip.className = `player-chip ${isTurn ? 'active-turn' : ''}`;
+    chip.style.borderTopColor = p.color;
+
+    const betsHtml = (p.legBets || [])
+      .map((b) => `${ALL_CAMELS_BY_ID[b.camelId]?.emoji || ''}${b.value}`)
+      .join(' ');
+    const tileBadge = p.desertTile
+      ? `${p.desertTile.type === 'oasis' ? '🌴' : '🏜️'}#${p.desertTile.spaceIndex + 1}`
+      : '';
+
+    chip.innerHTML = `
+      <div class="chip-top">
+        <span>${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''}</span>
+      </div>
+      <div class="chip-stats">
+        <span style="color:#fde047">🪙 ${p.coins}</span>
+        <span style="color:#fbbf24">🔺 ${p.pyramidTickets}</span>
+        ${tileBadge ? `<span>${tileBadge}</span>` : ''}
+      </div>
+      <div style="font-size:11px;margin-top:2px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${betsHtml || 'Sin boletos'}</div>
+    `;
+    playersBar.appendChild(chip);
+  });
+
+  // 2. Turn Banner
+  if (g.phase === 'finished') {
+    turnBanner.textContent = g.winReason;
+  } else if (g.phase === 'leg_summary') {
+    turnBanner.textContent = g.lastLegSummary || `💰 Fin de Etapa ${g.leg} · ¡Apuestas cobradas!`;
+  } else if (mine) {
+    turnBanner.textContent = `🐪 Etapa ${g.leg} · ¡TU TURNO! Agita la Pirámide (+1🪙), coge un Boleto, coloca Oasis/Espejismo o haz Apuesta Final`;
+  } else {
+    turnBanner.textContent = `🐪 Etapa ${g.leg} · Turno de ${active?.name || '...'} decidiendo jugada...`;
+  }
+
+  // 3. Status Strip (Live Camel Ranking + Remaining Pyramid Dice)
+  fujiStatusStrip.classList.remove('hidden');
+  const rankHtml = ranking
+    .map((cid, idx) => `${idx + 1}.º ${ALL_CAMELS_BY_ID[cid]?.emoji || ''}`)
+    .join(' · ');
+  const rolledCount = (g.rolledDice || []).length;
+  const diceHtml = (g.pyramidRemainingColors || [])
+    .map((c) => (c === 'crazy' ? '⚪⚫' : ALL_CAMELS_BY_ID[c]?.emoji || ''))
+    .join('');
+
+  fujiStatusStrip.innerHTML = `
+    <div class="trio-reveal-pill" style="border-color:#eab308;">
+      <span>🏁 ${rankHtml}</span>
+      <span style="color:#94a3b8">|</span>
+      <span>🔺 ${rolledCount}/5 dados · Quedan: ${diceHtml}</span>
+    </div>
+  `;
+
+  // 4. Floating Action Bar (1-Tap Shake Pyramid OR Start Next Leg)
+  actionBar.innerHTML = '';
+  actionBar.classList.toggle('dock-collapsed', appState.camelDockCollapsed);
+  if (g.phase === 'leg_summary') {
+    actionBar.classList.remove('hidden');
+    const bNext = document.createElement('button');
+    bNext.className = 'act-btn act-keep';
+    bNext.textContent = `▶️ Empezar Etapa ${g.leg + 1}`;
+    bNext.addEventListener('click', () => client.send({ type: 'camel_next_leg' }));
+    actionBar.appendChild(bNext);
+  } else if (mine) {
+    actionBar.classList.remove('hidden');
+    const bRoll = document.createElement('button');
+    bRoll.className = 'act-btn act-roll-2';
+    bRoll.style.background = 'linear-gradient(135deg, #d97706, #ea580c)';
+    bRoll.textContent = `🔺 Agitar Pirámide (+1🪙 · ${5 - rolledCount} dados para fin de etapa)`;
+    bRoll.addEventListener('click', () => client.send({ type: 'camel_roll' }));
+    actionBar.appendChild(bRoll);
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  // 5. Bottom Camel Dock (Leg Tickets / Oasis & Mirage / Overall Winner & Loser)
+  const myOverallLeft = g.myOverallCardsLeft || [];
+  const badgeOverall = document.getElementById('badge-camel-overall');
+  if (badgeOverall) badgeOverall.textContent = `(${myOverallLeft.length})`;
+
+  camelDockContent.classList.toggle('hidden', appState.camelDockCollapsed);
+  if (appState.camelDockCollapsed) return;
+  camelDockContent.innerHTML = '';
+
+  if (appState.camelDockTab === 'leg') {
+    for (const c of RACING_CAMELS) {
+      const stack = g.legTickets?.[c.id] || [];
+      const topVal = stack[0] ?? null;
+      const rankIdx = ranking.indexOf(c.id);
+      const stillInPyramid = (g.pyramidRemainingColors || []).includes(c.id);
+      const canBuy = mine && topVal !== null;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `mk-card ${canBuy ? 'can-buy' : 'disabled'}`;
+      btn.style.width = '166px';
+      btn.style.borderColor = canBuy ? c.light : 'rgba(255,255,255,0.16)';
+      btn.innerHTML = `
+        <div class="mk-card-head" style="background:${c.dark};border-bottom:2px solid ${c.hex};">
+          <span>${c.emoji} ${c.name}</span>
+          <span style="color:#fde047">#${rankIdx + 1}</span>
+        </div>
+        <div class="mk-card-body">
+          <div class="mk-card-desc">
+            ${stillInPyramid ? '🎲 Aún en pirámide' : '✅ Ya corrió esta etapa'}<br/>
+            Boletos: ${stack.length ? stack.join(' / ') : 'Agotados'}
+          </div>
+          <div class="mk-card-foot">
+            <span class="price-tag">${topVal ? `1.º +${topVal}🪙` : '—'}</span>
+            <span style="color:${canBuy ? '#4ade80' : '#94a3b8'};font-weight:700;">${canBuy ? 'Apostar' : '2.º +1 / -1'}</span>
+          </div>
+        </div>
+      `;
+      if (canBuy) {
+        btn.addEventListener('click', () => client.send({ type: 'camel_leg_bet', camelId: c.id }));
+      }
+      camelDockContent.appendChild(btn);
+    }
+  } else if (appState.camelDockTab === 'tile') {
+    // Oasis (+1) / Mirage (-1) toggle + valid empty spaces grid
+    const ctrlWrap = document.createElement('div');
+    ctrlWrap.style.display = 'flex';
+    ctrlWrap.style.flexDirection = 'column';
+    ctrlWrap.style.gap = '8px';
+    ctrlWrap.style.minWidth = '178px';
+    ctrlWrap.innerHTML = `
+      <div style="font-size:12px;color:#cbd5e1;font-weight:600;">1. Elige cara (+1🪙 si pisan):</div>
+      <div style="display:flex;gap:6px;">
+        <button type="button" id="btn-camel-oasis" class="dock-tab ${appState.camelTileType === 'oasis' ? 'active' : ''}" style="flex:1;">🌴 Oasis +1</button>
+        <button type="button" id="btn-camel-mirage" class="dock-tab ${appState.camelTileType === 'mirage' ? 'active' : ''}" style="flex:1;">🏜️ Esp. -1</button>
+      </div>
+      <div style="font-size:11px;color:#94a3b8;">2. Toca una casilla libre (2–16):</div>
+    `;
+    ctrlWrap.querySelector('#btn-camel-oasis').addEventListener('click', () => {
+      appState.camelTileType = 'oasis';
+      renderCamelHUD();
+    });
+    ctrlWrap.querySelector('#btn-camel-mirage').addEventListener('click', () => {
+      appState.camelTileType = 'mirage';
+      renderCamelHUD();
+    });
+    camelDockContent.appendChild(ctrlWrap);
+
+    const validSpaces = g.myValidTileSpaces || [];
+    const me = getMe();
+    for (let s = 1; s < 16; s++) {
+      const isValid = validSpaces.includes(s);
+      const isMineHere = me?.desertTile?.spaceIndex === s;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'trio-center-btn';
+      b.style.minWidth = '64px';
+      b.style.padding = '8px 6px';
+      b.disabled = !mine || !isValid;
+      b.style.opacity = mine && isValid ? '1' : '0.35';
+      if (isMineHere) b.style.borderColor = '#facc15';
+      b.innerHTML = `<span style="font-size:18px;font-weight:800;">#${s + 1}</span><small>${isMineHere ? 'Tu loseta' : isValid ? (appState.camelTileType === 'oasis' ? '🌴 +1' : '🏜️ -1') : 'Ocupada'}</small>`;
+      if (mine && isValid) {
+        b.addEventListener('click', () =>
+          client.send({ type: 'camel_place_tile', spaceIndex: s, tileType: appState.camelTileType })
+        );
+      }
+      camelDockContent.appendChild(b);
+    }
+  } else {
+    // Overall Winner / Loser secret bet tab
+    const ctrlWrap = document.createElement('div');
+    ctrlWrap.style.display = 'flex';
+    ctrlWrap.style.flexDirection = 'column';
+    ctrlWrap.style.gap = '8px';
+    ctrlWrap.style.minWidth = '190px';
+    ctrlWrap.innerHTML = `
+      <div style="font-size:12px;color:#cbd5e1;font-weight:600;">Apuesta secreta (8/5/3/2/1🪙):</div>
+      <div style="display:flex;gap:6px;">
+        <button type="button" id="btn-camel-win-mode" class="dock-tab ${appState.camelOverallMode === 'winner' ? 'active' : ''}" style="flex:1;">🏆 Ganador (${g.overallWinnerCount})</button>
+        <button type="button" id="btn-camel-lose-mode" class="dock-tab ${appState.camelOverallMode === 'loser' ? 'active' : ''}" style="flex:1;">🐌 Último (${g.overallLoserCount})</button>
+      </div>
+      <div style="font-size:11px;color:#94a3b8;">Tus secretas: 🏆 ${(g.myOverallBets?.winner || []).map((c) => ALL_CAMELS_BY_ID[c]?.emoji).join('') || '—'} · 🐌 ${(g.myOverallBets?.loser || []).map((c) => ALL_CAMELS_BY_ID[c]?.emoji).join('') || '—'}</div>
+    `;
+    ctrlWrap.querySelector('#btn-camel-win-mode').addEventListener('click', () => {
+      appState.camelOverallMode = 'winner';
+      renderCamelHUD();
+    });
+    ctrlWrap.querySelector('#btn-camel-lose-mode').addEventListener('click', () => {
+      appState.camelOverallMode = 'loser';
+      renderCamelHUD();
+    });
+    camelDockContent.appendChild(ctrlWrap);
+
+    for (const c of RACING_CAMELS) {
+      const available = myOverallLeft.includes(c.id);
+      const canPlay = mine && available;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `mk-card ${canPlay ? 'can-buy' : 'disabled'}`;
+      btn.style.width = '144px';
+      btn.style.borderColor = canPlay ? c.light : 'rgba(255,255,255,0.16)';
+      btn.innerHTML = `
+        <div class="mk-card-head" style="background:${c.dark};border-bottom:2px solid ${c.hex};">
+          <span>${c.emoji} ${c.name}</span>
+          <span>${available ? '🃏' : '✓'}</span>
+        </div>
+        <div class="mk-card-body">
+          <div class="mk-card-desc">${available ? (appState.camelOverallMode === 'winner' ? 'Apostar a 1.º al final' : 'Apostar a último al final') : 'Carta ya apostada'}</div>
+          <div class="mk-card-foot">
+            <span style="color:${canPlay ? '#4ade80' : '#94a3b8'};font-weight:700;">${canPlay ? '▶ Colocar' : 'Usada'}</span>
+          </div>
+        </div>
+      `;
+      if (canPlay) {
+        btn.addEventListener('click', () =>
+          client.send({ type: 'camel_overall_bet', targetType: appState.camelOverallMode, camelId: c.id })
+        );
+      }
+      camelDockContent.appendChild(btn);
+    }
+  }
 }
 
 // =========================================================================
@@ -1826,8 +2094,9 @@ function renderVictoryModal() {
   const isFuji = g.gameType === 'fujiflush';
   const isTavern = g.gameType === 'littletavern';
   const isPets = g.gameType === 'powerhungrypets';
+  const isCamel = g.gameType === 'camelup';
 
-  if (isFuji && Array.isArray(g.winnerSeats) && g.winnerSeats.length > 1) {
+  if ((isFuji || isCamel) && Array.isArray(g.winnerSeats) && g.winnerSeats.length > 1) {
     const names = g.winnerSeats.map((s) => g.players[s]?.name).filter(Boolean).join(' & ');
     victoryTitle.textContent = `🤝 ¡${names} Ganan!`;
   } else {
@@ -1841,7 +2110,7 @@ function renderVictoryModal() {
       ? b.trios.length - a.trios.length
       : isFuji
         ? a.handCount - b.handCount
-        : isTavern
+        : isTavern || isCamel
           ? b.coins - a.coins
           : isPets
             ? b.tokens - a.tokens
@@ -1857,9 +2126,11 @@ function renderVictoryModal() {
             : `🃏 ${p.handCount} cartas`
           : isTavern
             ? `🍺 🪙 ${p.coins} monedas`
-            : isPets
-              ? `👑 ${p.tokens}/${g.tokensToWin} Fichas`
-              : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
+            : isCamel
+              ? `🐪 🪙 ${p.coins} monedas`
+              : isPets
+                ? `👑 ${p.tokens}/${g.tokensToWin} Fichas`
+                : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
       return `<div class="seat-row" style="border-left-color:${p.color}">
         <span>#${i + 1} ${p.name}</span>
         <span>${right}</span>
@@ -2125,17 +2396,43 @@ function initUI() {
     petsTargetModal.classList.add('hidden');
   });
 
+  // Camel Up Dock tabs & collapse toggle
+  document.querySelectorAll('.dock-tab[data-camel-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      appState.camelDockTab = tab.dataset.camelTab;
+      appState.camelDockCollapsed = false;
+      document.getElementById('btn-collapse-camel').textContent = '▾';
+      document.querySelectorAll('.dock-tab[data-camel-tab]').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      renderCamelHUD();
+    });
+  });
+
+  document.getElementById('btn-collapse-camel').addEventListener('click', (e) => {
+    appState.camelDockCollapsed = !appState.camelDockCollapsed;
+    e.currentTarget.textContent = appState.camelDockCollapsed ? '▴' : '▾';
+    renderCamelHUD();
+  });
+
   // Camera buttons
   document.getElementById('btn-cam-table').addEventListener('click', () => {
     if (
       (appState.selectedGame === 'trio' ||
         appState.selectedGame === 'fujiflush' ||
         appState.selectedGame === 'littletavern' ||
-        appState.selectedGame === 'powerhungrypets') &&
+        appState.selectedGame === 'powerhungrypets' ||
+        appState.selectedGame === 'camelup') &&
       cameraCtrl
     ) {
       cameraCtrl.desiredTarget.set(0, 0, 0);
-      cameraCtrl.desiredDistance = appState.selectedGame === 'fujiflush' ? 46 : appState.selectedGame === 'powerhungrypets' ? 42 : 43;
+      cameraCtrl.desiredDistance =
+        appState.selectedGame === 'camelup'
+          ? 48
+          : appState.selectedGame === 'fujiflush'
+            ? 46
+            : appState.selectedGame === 'powerhungrypets'
+              ? 42
+              : 43;
       cameraCtrl.desiredPhi = 0.72;
     } else {
       cameraCtrl?.focusTable(Math.max(0, appState.mySeatIndex));
@@ -2146,7 +2443,8 @@ function initUI() {
       (appState.selectedGame === 'trio' ||
         appState.selectedGame === 'fujiflush' ||
         appState.selectedGame === 'littletavern' ||
-        appState.selectedGame === 'powerhungrypets') &&
+        appState.selectedGame === 'powerhungrypets' ||
+        appState.selectedGame === 'camelup') &&
       cameraCtrl
     ) {
       cameraCtrl.desiredTarget.set(0, 0, 10);
@@ -2214,7 +2512,7 @@ function initUI() {
   });
   document.getElementById('btn-skip-swap').addEventListener('click', () => client.send({ type: 'swap', skip: true }));
 
-  // Check if opened via direct invite link (?room=PET-XXXX, ?room=TAV-XXXX, ?room=FUJ-XXXX, ?room=TRI-XXXX or ?room=MK2-XXXX)
+  // Check if opened via direct invite link (?room=CAM-XXXX, PET-XXXX, TAV-XXXX, FUJ-XXXX, TRI-XXXX or MK2-XXXX)
   renderHomeGrid();
   const params = new URLSearchParams(window.location.search);
   const invited = params.get('room');
@@ -2228,7 +2526,7 @@ function initUI() {
   }
 }
 
-// === 60FPS RENDER LOOP (Switches cleanly across all 5 Tabletop Ander Games 3D scenes!) ===
+// === 60FPS RENDER LOOP (Switches cleanly across all 6 Tabletop Ander Games 3D scenes!) ===
 let lastTime = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
@@ -2249,6 +2547,8 @@ function loop(now) {
     tavernScene.render(dt);
   } else if (activeType === 'powerhungrypets' && petsScene) {
     petsScene.render(dt);
+  } else if (activeType === 'camelup' && camelScene) {
+    camelScene.render(dt);
   } else {
     mkScene?.render(dt);
   }
