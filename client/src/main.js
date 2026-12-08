@@ -20,6 +20,8 @@ import {
 import { PETS_CARDS } from '@shared/petsCards.js';
 import { RACING_CAMELS, ALL_CAMELS_BY_ID } from '@shared/camelCards.js';
 import { DOW_LOCATIONS, DOW_LOCATION_LIST, DOW_ITEM_TYPES } from '@shared/dowCards.js';
+import { CATAN_RESOURCES, CATAN_RESOURCE_IDS, CATAN_COSTS, CATAN_DEV_CARDS } from '@shared/catanBoard.js';
+import { IBERIA_TRAIN_COLORS, IBERIA_NORMAL_COLORS, IBERIA_CITIES, IBERIA_ROUTES, ROUTE_POINTS } from '@shared/iberiaMap.js';
 import { TabletopScene } from './graphics/TabletopScene.js';
 import { TrioScene } from './graphics/TrioScene.js';
 import { FujiScene } from './graphics/FujiScene.js';
@@ -27,6 +29,8 @@ import { TavernScene } from './graphics/TavernScene.js';
 import { PetsScene } from './graphics/PetsScene.js';
 import { CamelScene } from './graphics/CamelScene.js';
 import { DeadOfWinterScene } from './graphics/DeadOfWinterScene.js';
+import { CatanScene } from './graphics/CatanScene.js';
+import { IberiaScene } from './graphics/IberiaScene.js';
 import { CameraController } from './controls/CameraController.js';
 import { GameClient } from './network/GameClient.js';
 
@@ -110,8 +114,20 @@ const appState = {
   dowSelectedSurvivorId: null,
   dowSelectedDieIdx: 0,
 
+  // Catan UI state
+  catanDockTab: 'build', // 'build' | 'trade' | 'dev'
+  catanDockCollapsed: false,
+  catanBuildMode: null, // 'road' | 'settlement' | 'city' | null
+  catanTradeGive: 'wood',
+  catanTradeGet: 'brick',
+
+  // Ticket to Ride: Iberia UI state
+  iberiaDockTab: 'station', // 'station' | 'routes' | 'tickets'
+  iberiaDockCollapsed: false,
+  iberiaKeptTickets: new Set(),
+
   // Visual showcase state
-  previewGame: 'deadofwinter',
+  previewGame: 'iberia',
   victoryConfettiFired: false
 };
 
@@ -183,6 +199,12 @@ const dowCrTitle = document.getElementById('dow-cr-title');
 const dowCrStory = document.getElementById('dow-cr-story');
 const btnDowCrA = document.getElementById('btn-dow-cr-a');
 const btnDowCrB = document.getElementById('btn-dow-cr-b');
+const catanDock = document.getElementById('catan-dock');
+const catanDockContent = document.getElementById('catan-dock-content');
+const iberiaDock = document.getElementById('iberia-dock');
+const iberiaDockContent = document.getElementById('iberia-dock-content');
+const iberiaTicketsModal = document.getElementById('iberia-tickets-modal');
+const iberiaTicketsChoices = document.getElementById('iberia-tickets-choices');
 
 const logDrawer = document.getElementById('log-drawer');
 const logList = document.getElementById('log-list');
@@ -213,6 +235,8 @@ let tavernScene = null;
 let petsScene = null;
 let camelScene = null;
 let dowScene = null;
+let catanScene = null;
+let iberiaScene = null;
 let cameraCtrl = null;
 
 try {
@@ -223,6 +247,8 @@ try {
   petsScene = new PetsScene(mkScene.renderer, mkScene.camera, mkScene.mats, mkScene.scene.environment);
   camelScene = new CamelScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
   dowScene = new DeadOfWinterScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
+  catanScene = new CatanScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
+  iberiaScene = new IberiaScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
   cameraCtrl = new CameraController(mkScene.camera, canvas, {
     onTap: (clientX, clientY) => {
       if (
@@ -244,6 +270,27 @@ try {
         const seatIdx = tavernScene.pickTable(clientX, clientY, canvas);
         if (seatIdx !== null) {
           client.send({ type: 'tavern_place', targetSeat: seatIdx });
+        }
+      } else if (appState.game?.gameType === 'catan' && isMyTurn() && catanScene) {
+        const pick = catanScene.pickInteraction(clientX, clientY, canvas);
+        if (pick) {
+          if (pick.action === 'settlement') {
+            client.send({ type: 'catan_settlement', vertexId: pick.id });
+            appState.catanBuildMode = null;
+          } else if (pick.action === 'road') {
+            client.send({ type: 'catan_road', edgeId: pick.id });
+            appState.catanBuildMode = null;
+          } else if (pick.action === 'city') {
+            client.send({ type: 'catan_city', vertexId: pick.id });
+            appState.catanBuildMode = null;
+          } else if (pick.action === 'robber') {
+            client.send({ type: 'catan_robber', hexId: pick.id });
+          }
+        }
+      } else if (appState.game?.gameType === 'iberia' && appState.game.phase === 'playing' && isMyTurn() && iberiaScene) {
+        const routeId = iberiaScene.pickRoute(clientX, clientY, canvas);
+        if (routeId) {
+          client.send({ type: 'iberia_claim_route', routeId });
         }
       }
     }
@@ -334,6 +381,12 @@ function processEvents(events = []) {
           : `💥 Fase de Colonia: ¡Crisis "${cr?.name}" fallida! (-2 Moral)`,
         cr?.passed ? 'info' : 'error'
       );
+    } else if (ev.type === 'catan_build') {
+      catanScene?.triggerBuildSparkle(ev.kind, ev.id);
+    } else if (ev.type === 'catan_roll') {
+      showToast(`🎲 Catán: ${ev.d1} + ${ev.d2} = ${ev.sum}${ev.sum === 7 ? ' · ¡LADRÓN!' : ''}`, ev.sum === 7 ? 'error' : 'info');
+    } else if (ev.type === 'iberia_route_claimed') {
+      iberiaScene?.triggerRouteClaimed(ev.routeId);
     }
   }
 }
@@ -351,6 +404,7 @@ function openHomePortal(leaveServerRoom = false) {
   appState.petsPendingCard = null;
   appState.petsTargetSeat = null;
   appState.petsGuessValue = null;
+  appState.catanBuildMode = null;
 
   // Clean URL ?room= param without reloading
   if (window.location.search.includes('room=')) {
@@ -366,6 +420,7 @@ function openHomePortal(leaveServerRoom = false) {
   tavernEventModal.classList.add('hidden');
   petsTargetModal.classList.add('hidden');
   dowCrossroadModal.classList.add('hidden');
+  iberiaTicketsModal.classList.add('hidden');
   inviteBanner.classList.add('hidden');
   inputRoomCode.value = '';
 
@@ -395,17 +450,19 @@ function selectGameForLobby(gameId) {
   const isPets = def.id === 'powerhungrypets';
   const isCamel = def.id === 'camelup';
   const isDow = def.id === 'deadofwinter';
+  const isCatan = def.id === 'catan';
+  const isIberia = def.id === 'iberia';
   trioVariantRow.classList.toggle('hidden', !isTrio);
   const btnSolo = document.getElementById('btn-play-solo');
   btnSolo.style.background = def.gradient;
   const botCount = (def.defaultBotsTotal || 4) - 1;
   btnSolo.querySelector('span').textContent = `🎲 Partida Rápida (Tú vs ${botCount} Bots IA)`;
 
-  if (isTrio || isFuji || isTavern || isPets || isCamel || isDow) {
+  if (isTrio || isFuji || isTavern || isPets || isCamel || isDow || isCatan || isIberia) {
     cameraCtrl?.focusTable(0);
     if (cameraCtrl) {
-      cameraCtrl.desiredDistance = isCamel || isDow ? 48 : isFuji ? 46 : isTavern ? 44 : 42;
-      cameraCtrl.desiredPhi = isPets || isCamel || isDow ? 0.72 : 0.74;
+      cameraCtrl.desiredDistance = isIberia ? 50 : isCamel || isDow || isCatan ? 48 : isFuji ? 46 : isTavern ? 44 : 42;
+      cameraCtrl.desiredPhi = isIberia || isCatan ? 0.66 : isPets || isCamel || isDow ? 0.72 : 0.74;
     }
   } else {
     cameraCtrl?.focusTable(0);
@@ -419,7 +476,7 @@ function renderHomeGrid() {
   const stats = appState.latestStats;
   const totalOnline = stats?.totalPlayers || 0;
   homeOnlinePill.textContent = stats
-    ? `🟢 ${totalOnline} jugadores en línea · 7 mesas 3D activas`
+    ? `🟢 ${totalOnline} jugadores en línea · 9 mesas 3D activas`
     : '⏳ Conectando con Tabletop Ander Games...';
 
   gamesGrid.innerHTML = '';
@@ -574,19 +631,26 @@ const client = new GameClient({
         appState.selectedGame === 'littletavern' ||
         appState.selectedGame === 'powerhungrypets' ||
         appState.selectedGame === 'camelup' ||
-        appState.selectedGame === 'deadofwinter'
+        appState.selectedGame === 'deadofwinter' ||
+        appState.selectedGame === 'catan' ||
+        appState.selectedGame === 'iberia'
       ) {
         if (cameraCtrl) {
           cameraCtrl.desiredTarget.set(0, 0, 0);
           cameraCtrl.desiredDistance =
-            appState.selectedGame === 'camelup' || appState.selectedGame === 'deadofwinter'
-              ? 48
-              : appState.selectedGame === 'fujiflush'
-                ? 46
-                : appState.selectedGame === 'powerhungrypets'
-                  ? 42
-                  : 43;
-          cameraCtrl.desiredPhi = 0.72;
+            appState.selectedGame === 'iberia'
+              ? 50
+              : appState.selectedGame === 'camelup' ||
+                  appState.selectedGame === 'deadofwinter' ||
+                  appState.selectedGame === 'catan'
+                ? 48
+                : appState.selectedGame === 'fujiflush'
+                  ? 46
+                  : appState.selectedGame === 'powerhungrypets'
+                    ? 42
+                    : 43;
+          cameraCtrl.desiredPhi =
+            appState.selectedGame === 'iberia' || appState.selectedGame === 'catan' ? 0.66 : 0.72;
           cameraCtrl.desiredTheta = 0;
         }
       } else {
@@ -625,6 +689,10 @@ function syncActive3DScene(gameState) {
     camelScene?.syncState(gameState);
   } else if (gameState.gameType === 'deadofwinter') {
     dowScene?.syncState(gameState);
+  } else if (gameState.gameType === 'catan') {
+    catanScene?.syncState(gameState, appState.catanBuildMode, isMyTurn());
+  } else if (gameState.gameType === 'iberia') {
+    iberiaScene?.syncState(gameState);
   } else {
     mkScene?.syncState(gameState);
   }
@@ -644,6 +712,7 @@ function renderAll() {
     tavernEventModal.classList.add('hidden');
     petsTargetModal.classList.add('hidden');
     dowCrossroadModal.classList.add('hidden');
+    iberiaTicketsModal.classList.add('hidden');
     renderWaitingRoom();
     return;
   }
@@ -660,23 +729,28 @@ function renderAll() {
   const isPets = g.gameType === 'powerhungrypets';
   const isCamel = g.gameType === 'camelup';
   const isDow = g.gameType === 'deadofwinter';
-  const isMK = !isTrio && !isFuji && !isTavern && !isPets && !isCamel && !isDow;
+  const isCatan = g.gameType === 'catan';
+  const isIberia = g.gameType === 'iberia';
+  const isMK = !isTrio && !isFuji && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia;
 
   marketDock.classList.toggle('hidden', !isMK);
   globalLandmarksStrip.classList.toggle('hidden', !isMK);
   trioDock.classList.toggle('hidden', !isTrio);
   trioRevealsStrip.classList.toggle('hidden', !isTrio);
   fujiDock.classList.toggle('hidden', !isFuji);
-  fujiStatusStrip.classList.toggle('hidden', !isFuji && !isTavern && !isPets && !isCamel && !isDow);
+  fujiStatusStrip.classList.toggle('hidden', !isFuji && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia);
   tavernDock.classList.toggle('hidden', !isTavern);
   petsDock.classList.toggle('hidden', !isPets);
   camelDock.classList.toggle('hidden', !isCamel);
   dowDock.classList.toggle('hidden', !isDow);
-  actionBar.classList.toggle('hidden', !isMK && !isTavern && !isPets && !isCamel && !isDow);
+  catanDock.classList.toggle('hidden', !isCatan);
+  iberiaDock.classList.toggle('hidden', !isIberia);
+  actionBar.classList.toggle('hidden', !isMK && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia);
 
   if (!isTavern) tavernEventModal.classList.add('hidden');
   if (!isPets) petsTargetModal.classList.add('hidden');
   if (!isDow) dowCrossroadModal.classList.add('hidden');
+  if (!isIberia) iberiaTicketsModal.classList.add('hidden');
 
   if (isTrio) {
     swapModal.classList.add('hidden');
@@ -696,12 +770,485 @@ function renderAll() {
   } else if (isDow) {
     swapModal.classList.add('hidden');
     renderDeadOfWinterHUD();
+  } else if (isCatan) {
+    swapModal.classList.add('hidden');
+    renderCatanHUD();
+  } else if (isIberia) {
+    swapModal.classList.add('hidden');
+    renderIberiaHUD();
   } else {
     renderMachiKoroHUD();
   }
 
   renderLogAndChat();
   renderVictoryModal();
+}
+
+// =========================================================================
+// CATÁN HUD RENDERER
+// =========================================================================
+function renderCatanHUD() {
+  const g = appState.game;
+  const active = g.players[g.turnIndex];
+  const mine = isMyTurn();
+  const res = g.myResources || {};
+  const canAfford = (cost) => Object.entries(cost).every(([r, amt]) => (res[r] || 0) >= amt);
+
+  // Sync 3D targets whenever buildMode or turn changes
+  catanScene?.syncState(g, appState.catanBuildMode, mine);
+
+  // 1. Top Players Bar
+  playersBar.innerHTML = '';
+  g.players.forEach((p) => {
+    const isTurn = p.seatIndex === g.turnIndex && g.phase !== 'finished';
+    const isMe = p.id === appState.myPlayerId;
+    const awards = `${g.longestRoadSeat === p.seatIndex ? '🛣️' : ''}${g.largestArmySeat === p.seatIndex ? '⚔️' : ''}`;
+    const chip = document.createElement('div');
+    chip.className = `player-chip ${isTurn ? 'active-turn' : ''}`;
+    chip.style.borderTopColor = p.color;
+    chip.innerHTML = `
+      <div class="chip-top">
+        <span>${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''} ${awards}</span>
+      </div>
+      <div class="chip-stats">
+        <span style="color:#fde047">🏆 ${p.vp}/10 PV</span>
+        <span style="color:#cbd5e1">🃏 ${p.resourceCount}</span>
+        <span>⚔️ ${p.knightsPlayed}</span>
+      </div>
+    `;
+    playersBar.appendChild(chip);
+  });
+
+  // 2. Turn Banner
+  if (g.phase === 'finished') {
+    turnBanner.textContent = g.winReason;
+  } else if (!mine) {
+    turnBanner.textContent = `🏝️ Turno de ${active?.name || '...'} colonizando Catán...`;
+  } else if (g.phase === 'setup_settlement') {
+    turnBanner.textContent = '🏠 ¡TU TURNO! Toca una esfera DORADA en la isla 3D para fundar tu Poblado inicial';
+  } else if (g.phase === 'setup_road' || g.phase === 'road_building') {
+    turnBanner.textContent = '🛣️ Toca una arista DORADA en la isla 3D para colocar tu Carretera';
+  } else if (g.phase === 'roll') {
+    turnBanner.textContent = '🎲 ¡TU TURNO! Tira los 2 dados para producir recursos';
+  } else if (g.phase === 'move_robber') {
+    turnBanner.textContent = '🦹 ¡LADRÓN! Toca cualquier hexágono ROJO en la isla 3D para moverlo y robar';
+  } else if (appState.catanBuildMode) {
+    const label = appState.catanBuildMode === 'road' ? 'Carretera' : appState.catanBuildMode === 'settlement' ? 'Poblado' : 'Ciudad';
+    turnBanner.textContent = `✨ Modo ${label}: toca un punto DORADO en la isla 3D para construir`;
+  } else {
+    turnBanner.textContent = '🏝️ Fase Principal: construye, comercia en puertos/banca o termina tu turno';
+  }
+
+  // 3. Status Strip (Your 5 Resources + Last Roll)
+  fujiStatusStrip.classList.remove('hidden');
+  const resHtml = CATAN_RESOURCE_IDS.map((r) => `<span>${CATAN_RESOURCES[r].emoji} <b>${res[r] || 0}</b></span>`).join(' ');
+  const rollHtml = g.lastRoll ? `<span style="color:#94a3b8">|</span><span>🎲 ${g.lastRoll.d1}+${g.lastRoll.d2}=${g.lastRoll.sum}</span>` : '';
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#22c55e;gap:10px;">${resHtml}${rollHtml}</div>`;
+
+  // 4. Floating Action Bar (Roll Dice / End Turn / Cancel Build)
+  actionBar.innerHTML = '';
+  actionBar.classList.toggle('dock-collapsed', appState.catanDockCollapsed);
+  if (mine && g.phase === 'roll') {
+    actionBar.classList.remove('hidden');
+    const bRoll = document.createElement('button');
+    bRoll.className = 'act-btn act-roll-2';
+    bRoll.textContent = '🎲🎲 Tirar 2 Dados';
+    bRoll.addEventListener('click', () => client.send({ type: 'catan_roll' }));
+    actionBar.appendChild(bRoll);
+  } else if (mine && g.phase === 'main') {
+    actionBar.classList.remove('hidden');
+    if (appState.catanBuildMode) {
+      const bCan = document.createElement('button');
+      bCan.className = 'act-btn act-pass';
+      bCan.textContent = '✖️ Cancelar modo construcción';
+      bCan.addEventListener('click', () => {
+        appState.catanBuildMode = null;
+        renderCatanHUD();
+      });
+      actionBar.appendChild(bCan);
+    }
+    const bEnd = document.createElement('button');
+    bEnd.className = 'act-btn act-keep';
+    bEnd.textContent = '⏭️ Terminar Turno';
+    bEnd.addEventListener('click', () => {
+      appState.catanBuildMode = null;
+      client.send({ type: 'catan_end_turn' });
+    });
+    actionBar.appendChild(bEnd);
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  // 5. Bottom Catan Dock
+  const badgeDev = document.getElementById('badge-catan-dev');
+  if (badgeDev) badgeDev.textContent = `(${(g.myDevCards || []).length + (g.myVpCards || 0)})`;
+
+  catanDockContent.classList.toggle('hidden', appState.catanDockCollapsed);
+  if (appState.catanDockCollapsed) return;
+  catanDockContent.innerHTML = '';
+
+  if (appState.catanDockTab === 'build') {
+    const canMain = mine && g.phase === 'main';
+    const items = [
+      {
+        id: 'road',
+        title: '🛣️ Carretera',
+        costTxt: '🌲1 🧱1',
+        desc: 'Expande tu red (+2 PV con 5+)',
+        ok: canMain && canAfford(CATAN_COSTS.road) && (g.validEdges || []).length > 0,
+        onClick: () => {
+          appState.catanBuildMode = appState.catanBuildMode === 'road' ? null : 'road';
+          renderCatanHUD();
+        }
+      },
+      {
+        id: 'settlement',
+        title: '🏠 Poblado',
+        costTxt: '🌲1 🧱1 🐑1 🌾1',
+        desc: '+1 PV y produce recursos',
+        ok: canMain && canAfford(CATAN_COSTS.settlement) && (g.validVertices || []).length > 0,
+        onClick: () => {
+          appState.catanBuildMode = appState.catanBuildMode === 'settlement' ? null : 'settlement';
+          renderCatanHUD();
+        }
+      },
+      {
+        id: 'city',
+        title: '🏰 Ciudad',
+        costTxt: '🌾2 ⛰️3',
+        desc: 'Mejora poblado (+2 PV, doble producción)',
+        ok:
+          canMain &&
+          canAfford(CATAN_COSTS.city) &&
+          Object.values(g.vertices || {}).some((v) => v.seatIndex === appState.mySeatIndex && v.type === 'settlement'),
+        onClick: () => {
+          appState.catanBuildMode = appState.catanBuildMode === 'city' ? null : 'city';
+          renderCatanHUD();
+        }
+      },
+      {
+        id: 'dev',
+        title: `🃏 Desarrollo (${g.devDeckCount})`,
+        costTxt: '🐑1 🌾1 ⛰️1',
+        desc: 'Caballeros, +1 PV, Monopolio...',
+        ok: canMain && canAfford(CATAN_COSTS.dev) && g.devDeckCount > 0,
+        onClick: () => client.send({ type: 'catan_buy_dev' })
+      }
+    ];
+
+    for (const it of items) {
+      const activeMode = appState.catanBuildMode === it.id;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `mk-card ${it.ok ? 'can-buy' : 'disabled'}`;
+      b.style.width = '166px';
+      if (activeMode) b.style.borderColor = '#facc15';
+      b.innerHTML = `
+        <div class="mk-card-head" style="background:${activeMode ? '#854d0e' : '#14532d'};border-bottom:2px solid #22c55e;">
+          <span>${it.title}</span>
+        </div>
+        <div class="mk-card-body">
+          <div class="mk-card-desc">${it.desc}</div>
+          <div class="mk-card-foot">
+            <span class="price-tag">${it.costTxt}</span>
+            <span style="color:${activeMode ? '#fde047' : it.ok ? '#4ade80' : '#94a3b8'}">${activeMode ? 'Toca 3D' : it.ok ? 'Construir' : 'Falta'}</span>
+          </div>
+        </div>
+      `;
+      if (it.ok) b.addEventListener('click', it.onClick);
+      catanDockContent.appendChild(b);
+    }
+  } else if (appState.catanDockTab === 'trade') {
+    const ratio = g.myTradeRatios?.[appState.catanTradeGive] || 4;
+    const canTrade =
+      mine &&
+      g.phase === 'main' &&
+      appState.catanTradeGive !== appState.catanTradeGet &&
+      (res[appState.catanTradeGive] || 0) >= ratio;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'trio-rival-ask-card';
+    wrap.style.minWidth = '340px';
+    wrap.innerHTML = `<div style="font-size:12px;color:#cbd5e1;font-weight:700;">🚢 Comercio Marítimo / Banca (Entregas ${ratio} → Recibes 1):</div>`;
+
+    const rowGive = document.createElement('div');
+    rowGive.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;';
+    CATAN_RESOURCE_IDS.forEach((r) => {
+      const rt = g.myTradeRatios?.[r] || 4;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `dock-tab ${appState.catanTradeGive === r ? 'active' : ''}`;
+      b.textContent = `Dar ${rt}${CATAN_RESOURCES[r].emoji}`;
+      b.addEventListener('click', () => {
+        appState.catanTradeGive = r;
+        renderCatanHUD();
+      });
+      rowGive.appendChild(b);
+    });
+
+    const rowGet = document.createElement('div');
+    rowGet.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;';
+    CATAN_RESOURCE_IDS.forEach((r) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `dock-tab ${appState.catanTradeGet === r ? 'active' : ''}`;
+      b.textContent = `Recibir 1${CATAN_RESOURCES[r].emoji}`;
+      b.addEventListener('click', () => {
+        appState.catanTradeGet = r;
+        renderCatanHUD();
+      });
+      rowGet.appendChild(b);
+    });
+
+    const bGo = document.createElement('button');
+    bGo.type = 'button';
+    bGo.className = 'ask-btn low';
+    bGo.style.marginTop = '6px';
+    bGo.disabled = !canTrade;
+    bGo.textContent = `🚢 Cambiar ${ratio}${CATAN_RESOURCES[appState.catanTradeGive].emoji} → 1${CATAN_RESOURCES[appState.catanTradeGet].emoji}`;
+    bGo.addEventListener('click', () =>
+      client.send({ type: 'catan_trade', giveRes: appState.catanTradeGive, getRes: appState.catanTradeGet })
+    );
+
+    wrap.append(rowGive, rowGet, bGo);
+    catanDockContent.appendChild(wrap);
+  } else {
+    const devs = g.myDevCards || [];
+    if (g.myVpCards > 0) {
+      const vpEl = document.createElement('div');
+      vpEl.className = 'mk-card';
+      vpEl.style.width = '155px';
+      vpEl.innerHTML = `
+        <div class="mk-card-head" style="background:#854d0e;"><span>🏛️ +1 PV Secreto</span><span>×${g.myVpCards}</span></div>
+        <div class="mk-card-body"><div class="mk-card-desc">Ya sumados automáticamente a tu puntuación secreta.</div></div>
+      `;
+      catanDockContent.appendChild(vpEl);
+    }
+    if (devs.length === 0 && g.myVpCards === 0) {
+      catanDockContent.innerHTML = `<div style="padding:14px;color:#94a3b8;font-size:13px;">Aún no tienes Cartas de Desarrollo. Cómpralas por 🐑1 🌾1 ⛰️1.</div>`;
+    } else {
+      devs.forEach((type) => {
+        const def = CATAN_DEV_CARDS[type];
+        const canPlay = mine && (g.phase === 'main' || g.phase === 'roll');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `mk-card ${canPlay ? 'can-buy' : 'disabled'}`;
+        btn.style.width = '165px';
+        btn.innerHTML = `
+          <div class="mk-card-head" style="background:#3b0764;border-bottom:2px solid #c084fc;">
+            <span>${def.emoji} ${def.name}</span>
+          </div>
+          <div class="mk-card-body">
+            <div class="mk-card-desc">${def.desc}</div>
+            <div class="mk-card-foot"><span style="color:${canPlay ? '#4ade80' : '#94a3b8'}">${canPlay ? '▶ Jugar' : 'Espera turno'}</span></div>
+          </div>
+        `;
+        if (canPlay) {
+          btn.addEventListener('click', () =>
+            client.send({ type: 'catan_play_dev', cardType: type, extraRes: appState.catanTradeGet })
+          );
+        }
+        catanDockContent.appendChild(btn);
+      });
+    }
+  }
+}
+
+// =========================================================================
+// TICKET TO RIDE: IBERIA HUD RENDERER
+// =========================================================================
+function renderIberiaHUD() {
+  const g = appState.game;
+  const active = g.players[g.turnIndex];
+  const mine = isMyTurn() && g.phase === 'playing';
+  const handCounts = g.myHandCounts || {};
+  const myTickets = g.myTickets || [];
+
+  // 1. Top Players Bar
+  playersBar.innerHTML = '';
+  g.players.forEach((p) => {
+    const isTurn = p.seatIndex === g.turnIndex && g.phase !== 'finished';
+    const isMe = p.id === appState.myPlayerId;
+    const chip = document.createElement('div');
+    chip.className = `player-chip ${isTurn ? 'active-turn' : ''}`;
+    chip.style.borderTopColor = p.color;
+    chip.innerHTML = `
+      <div class="chip-top">
+        <span>${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''}</span>
+      </div>
+      <div class="chip-stats">
+        <span style="color:#fde047">🏆 ${p.score} pts</span>
+        <span style="color:#fca5a5">🚂 ${p.trainsLeft}</span>
+        <span>🃏 ${p.handCount} · 🎫 ${p.ticketCount}</span>
+      </div>
+    `;
+    playersBar.appendChild(chip);
+  });
+
+  // 2. Turn Banner
+  if (g.phase === 'finished') {
+    turnBanner.textContent = g.winReason;
+  } else if (g.phase === 'choose_tickets') {
+    turnBanner.textContent = mine || isMyTurn() ? '🎫 Elige al menos 1 Billete de Destino para quedártelo' : `🎫 ${active?.name} elige Billetes de Destino...`;
+  } else if (mine) {
+    const warn = g.finalRoundActive ? '🔔 ¡ÚLTIMA RONDA! · ' : '';
+    turnBanner.textContent =
+      g.drawsLeftThisTurn === 1
+        ? `${warn}🃏 Elige tu 2.ª carta de vagón (de la estación o del mazo oculto)`
+        : `${warn}🚂 ¡TU TURNO! Roba 2 vagones, toca una ruta iluminada en Iberia 3D o roba billetes`;
+  } else {
+    turnBanner.textContent = `🚂 Turno de ${active?.name || '...'} planificando su ruta ibérica...`;
+  }
+
+  // 3. Status Strip (Your Hand by Color)
+  fujiStatusStrip.classList.remove('hidden');
+  const handHtml = [...IBERIA_NORMAL_COLORS, 'loco']
+    .filter((c) => (handCounts[c] || 0) > 0)
+    .map((c) => `<span>${IBERIA_TRAIN_COLORS[c].emoji}<b>${handCounts[c]}</b></span>`)
+    .join(' ');
+  fujiStatusStrip.innerHTML = `
+    <div class="trio-reveal-pill" style="border-color:#ef4444;gap:9px;">
+      <span>Tu mano: ${handHtml || 'Vacía'}</span>
+      <span style="color:#94a3b8">|</span>
+      <span>🎴 Mazo: ${g.trainDeckCount}</span>
+    </div>
+  `;
+
+  // 4. Action Bar (Draw 3 Destination Tickets)
+  actionBar.innerHTML = '';
+  actionBar.classList.toggle('dock-collapsed', appState.iberiaDockCollapsed);
+  if (mine && g.drawsLeftThisTurn === 2 && g.ticketDeckCount > 0) {
+    actionBar.classList.remove('hidden');
+    const bTix = document.createElement('button');
+    bTix.className = 'act-btn act-roll-1';
+    bTix.textContent = `🎫 Robar 3 Billetes de Destino (${g.ticketDeckCount})`;
+    bTix.addEventListener('click', () => client.send({ type: 'iberia_draw_tickets' }));
+    actionBar.appendChild(bTix);
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  // 5. Pending Tickets Choice Modal
+  if (g.phase === 'choose_tickets' && (g.pendingTickets || []).length > 0) {
+    iberiaTicketsModal.classList.remove('hidden');
+    iberiaTicketsChoices.innerHTML = '';
+    g.pendingTickets.forEach((t) => {
+      const selected = appState.iberiaKeptTickets.has(t.id);
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = `swap-item ${selected ? 'selected' : ''}`;
+      row.style.width = '100%';
+      row.style.display = 'flex';
+      row.style.justifyContent = 'space-between';
+      row.innerHTML = `<span>${selected ? '✅' : '⬜'} ${IBERIA_CITIES[t.from].name} ↔ ${IBERIA_CITIES[t.to].name}</span><b style="color:#fde047">+${t.points} pts</b>`;
+      row.addEventListener('click', () => {
+        if (appState.iberiaKeptTickets.has(t.id)) appState.iberiaKeptTickets.delete(t.id);
+        else appState.iberiaKeptTickets.add(t.id);
+        renderIberiaHUD();
+      });
+      iberiaTicketsChoices.appendChild(row);
+    });
+  } else {
+    iberiaTicketsModal.classList.add('hidden');
+    appState.iberiaKeptTickets.clear();
+  }
+
+  // 6. Bottom Iberia Dock
+  const claimable = g.claimableRouteIds || [];
+  const bRoutes = document.getElementById('badge-iberia-routes');
+  if (bRoutes) bRoutes.textContent = `(${claimable.length})`;
+  const bTix = document.getElementById('badge-iberia-tickets');
+  if (bTix) bTix.textContent = `(${myTickets.length})`;
+
+  iberiaDockContent.classList.toggle('hidden', appState.iberiaDockCollapsed);
+  if (appState.iberiaDockCollapsed) return;
+  iberiaDockContent.innerHTML = '';
+
+  if (appState.iberiaDockTab === 'station') {
+    // 5 Face-up train cards + Blind deck draw button
+    (g.faceUpCards || []).forEach((col, idx) => {
+      const def = IBERIA_TRAIN_COLORS[col];
+      const blockedLoco = col === 'loco' && g.drawsLeftThisTurn < 2;
+      const canDraw = mine && !blockedLoco;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `trio-hand-card ${canDraw ? 'actionable' : ''}`;
+      btn.style.background = `linear-gradient(155deg, ${def.bg}, #0b1120)`;
+      btn.style.borderColor = canDraw ? def.hex : 'rgba(255,255,255,0.18)';
+      btn.style.width = '98px';
+      btn.innerHTML = `
+        <div style="font-size:11px;font-weight:700;color:#e2e8f0;">${def.name}</div>
+        <div class="trio-card-emoji">${def.emoji}</div>
+        <div class="trio-card-spicy">${col === 'loco' ? 'Cuenta ×2' : 'Robar'}</div>
+      `;
+      if (canDraw) {
+        btn.addEventListener('click', () => client.send({ type: 'iberia_draw_card', slotIndex: idx }));
+      }
+      iberiaDockContent.appendChild(btn);
+    });
+
+    const deckBtn = document.createElement('button');
+    deckBtn.type = 'button';
+    deckBtn.className = `trio-hand-card ${mine && g.trainDeckCount > 0 ? 'actionable' : ''}`;
+    deckBtn.style.background = 'linear-gradient(155deg, #334155, #0f172a)';
+    deckBtn.style.width = '104px';
+    deckBtn.innerHTML = `
+      <div style="font-size:11px;font-weight:700;">Mazo Oculto</div>
+      <div class="trio-card-emoji">🎴</div>
+      <div class="trio-card-spicy">${g.trainDeckCount} cartas</div>
+    `;
+    if (mine && g.trainDeckCount > 0) {
+      deckBtn.addEventListener('click', () => client.send({ type: 'iberia_draw_card', slotIndex: -1 }));
+    }
+    iberiaDockContent.appendChild(deckBtn);
+  } else if (appState.iberiaDockTab === 'routes') {
+    if (claimable.length === 0) {
+      iberiaDockContent.innerHTML = `<div style="padding:14px;color:#cbd5e1;font-size:13px;">${mine ? 'Aún no puedes reclamar ninguna ruta libre: roba más vagones en la pestaña Estación.' : 'En tu turno podrás tocar rutas directamente en el mapa 3D o aquí.'}</div>`;
+    } else {
+      for (const rid of claimable) {
+        const r = IBERIA_ROUTES.find((x) => x.id === rid);
+        if (!r) continue;
+        const cDef = r.color === 'gray' ? { emoji: '⚙️', name: 'Cualquier color', hex: '#94a3b8', bg: '#334155' } : IBERIA_TRAIN_COLORS[r.color];
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mk-card can-buy';
+        b.style.width = '178px';
+        b.style.borderColor = cDef.hex;
+        b.innerHTML = `
+          <div class="mk-card-head" style="background:${cDef.bg};border-bottom:2px solid ${cDef.hex};">
+            <span>${cDef.emoji} ×${r.length}</span>
+            <span style="color:#fde047">+${ROUTE_POINTS[r.length]} pts</span>
+          </div>
+          <div class="mk-card-body">
+            <div class="mk-card-title">${IBERIA_CITIES[r.from].name} ↔ ${IBERIA_CITIES[r.to].name}</div>
+            <div class="mk-card-foot"><span style="color:#4ade80">🚂 Reclamar ruta</span></div>
+          </div>
+        `;
+        b.addEventListener('click', () => client.send({ type: 'iberia_claim_route', routeId: r.id }));
+        iberiaDockContent.appendChild(b);
+      }
+    }
+  } else {
+    for (const t of myTickets) {
+      const el = document.createElement('div');
+      el.className = 'mk-card';
+      el.style.width = '188px';
+      el.style.borderColor = t.completed ? '#4ade80' : '#f59e0b';
+      el.innerHTML = `
+        <div class="mk-card-head" style="background:${t.completed ? '#14532d' : '#78350f'};">
+          <span>🎫 Billete</span>
+          <span style="color:#fde047">+${t.points} pts</span>
+        </div>
+        <div class="mk-card-body">
+          <div class="mk-card-title">${IBERIA_CITIES[t.from].name} ↔ ${IBERIA_CITIES[t.to].name}</div>
+          <div class="mk-card-foot">
+            <span style="color:${t.completed ? '#4ade80' : '#fbbf24'}">${t.completed ? '✅ ¡CONECTADO!' : '⏳ Pendiente'}</span>
+          </div>
+        </div>
+      `;
+      iberiaDockContent.appendChild(el);
+    }
+  }
 }
 
 // =========================================================================
@@ -2535,6 +3082,8 @@ function renderVictoryModal() {
   const isPets = g.gameType === 'powerhungrypets';
   const isCamel = g.gameType === 'camelup';
   const isDow = g.gameType === 'deadofwinter';
+  const isCatan = g.gameType === 'catan';
+  const isIberia = g.gameType === 'iberia';
 
   if (isDow) {
     if (Array.isArray(g.winnerSeats) && g.winnerSeats.length > 0) {
@@ -2543,7 +3092,7 @@ function renderVictoryModal() {
     } else {
       victoryTitle.textContent = '💀 ¡El Invierno ha Vencido!';
     }
-  } else if ((isFuji || isCamel) && Array.isArray(g.winnerSeats) && g.winnerSeats.length > 1) {
+  } else if ((isFuji || isCamel || isIberia) && Array.isArray(g.winnerSeats) && g.winnerSeats.length > 1) {
     const names = g.winnerSeats.map((s) => g.players[s]?.name).filter(Boolean).join(' & ');
     victoryTitle.textContent = `🤝 ¡${names} Ganan!`;
   } else {
@@ -2563,7 +3112,11 @@ function renderVictoryModal() {
             ? b.tokens - a.tokens
             : isDow
               ? Number(b.wonMatch) - Number(a.wonMatch)
-              : b.landmarks.length - a.landmarks.length || b.coins - a.coins
+              : isCatan
+                ? b.vp - a.vp
+                : isIberia
+                  ? b.score - a.score
+                  : b.landmarks.length - a.landmarks.length || b.coins - a.coins
   );
   victoryStandings.innerHTML = sorted
     .map((p, i) => {
@@ -2581,7 +3134,11 @@ function renderVictoryModal() {
                 ? `👑 ${p.tokens}/${g.tokensToWin} Fichas`
                 : isDow
                   ? `${p.revealedObjective?.isBetrayer ? '🗡️ TRAIDOR' : '🛡️ Leal'} · ${p.wonMatch ? '🏆 ¡GANÓ!' : '💀 Falló'}`
-                  : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
+                  : isCatan
+                    ? `🏝️ ${p.vp} PV`
+                    : isIberia
+                      ? `🚂 ${p.score} pts`
+                      : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
       return `<div class="seat-row" style="border-left-color:${p.color}">
         <span>#${i + 1} ${p.name}</span>
         <span>${right}</span>
@@ -2886,6 +3443,52 @@ function initUI() {
   btnDowCrA.addEventListener('click', () => client.send({ type: 'dow_crossroad_choice', choice: 'A' }));
   btnDowCrB.addEventListener('click', () => client.send({ type: 'dow_crossroad_choice', choice: 'B' }));
 
+  // Catan Dock tabs & collapse toggle
+  document.querySelectorAll('.dock-tab[data-catan-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      appState.catanDockTab = tab.dataset.catanTab;
+      appState.catanDockCollapsed = false;
+      document.getElementById('btn-collapse-catan').textContent = '▾';
+      document.querySelectorAll('.dock-tab[data-catan-tab]').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      renderCatanHUD();
+    });
+  });
+
+  document.getElementById('btn-collapse-catan').addEventListener('click', (e) => {
+    appState.catanDockCollapsed = !appState.catanDockCollapsed;
+    e.currentTarget.textContent = appState.catanDockCollapsed ? '▴' : '▾';
+    renderCatanHUD();
+  });
+
+  // Ticket to Ride: Iberia Dock tabs, collapse toggle & ticket confirmation
+  document.querySelectorAll('.dock-tab[data-iberia-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      appState.iberiaDockTab = tab.dataset.iberiaTab;
+      appState.iberiaDockCollapsed = false;
+      document.getElementById('btn-collapse-iberia').textContent = '▾';
+      document.querySelectorAll('.dock-tab[data-iberia-tab]').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      renderIberiaHUD();
+    });
+  });
+
+  document.getElementById('btn-collapse-iberia').addEventListener('click', (e) => {
+    appState.iberiaDockCollapsed = !appState.iberiaDockCollapsed;
+    e.currentTarget.textContent = appState.iberiaDockCollapsed ? '▴' : '▾';
+    renderIberiaHUD();
+  });
+
+  document.getElementById('btn-confirm-iberia-tickets').addEventListener('click', () => {
+    const keptIds = Array.from(appState.iberiaKeptTickets);
+    if (keptIds.length < 1) {
+      showToast('Debes quedarte al menos con 1 Billete de Destino.', 'error');
+      return;
+    }
+    client.send({ type: 'iberia_keep_tickets', keptIds });
+    appState.iberiaKeptTickets.clear();
+  });
+
   // Camera buttons
   document.getElementById('btn-cam-table').addEventListener('click', () => {
     if (
@@ -2894,19 +3497,26 @@ function initUI() {
         appState.selectedGame === 'littletavern' ||
         appState.selectedGame === 'powerhungrypets' ||
         appState.selectedGame === 'camelup' ||
-        appState.selectedGame === 'deadofwinter') &&
+        appState.selectedGame === 'deadofwinter' ||
+        appState.selectedGame === 'catan' ||
+        appState.selectedGame === 'iberia') &&
       cameraCtrl
     ) {
       cameraCtrl.desiredTarget.set(0, 0, 0);
       cameraCtrl.desiredDistance =
-        appState.selectedGame === 'camelup' || appState.selectedGame === 'deadofwinter'
-          ? 48
-          : appState.selectedGame === 'fujiflush'
-            ? 46
-            : appState.selectedGame === 'powerhungrypets'
-              ? 42
-              : 43;
-      cameraCtrl.desiredPhi = 0.72;
+        appState.selectedGame === 'iberia'
+          ? 50
+          : appState.selectedGame === 'camelup' ||
+              appState.selectedGame === 'deadofwinter' ||
+              appState.selectedGame === 'catan'
+            ? 48
+            : appState.selectedGame === 'fujiflush'
+              ? 46
+              : appState.selectedGame === 'powerhungrypets'
+                ? 42
+                : 43;
+      cameraCtrl.desiredPhi =
+        appState.selectedGame === 'iberia' || appState.selectedGame === 'catan' ? 0.66 : 0.72;
     } else {
       cameraCtrl?.focusTable(Math.max(0, appState.mySeatIndex));
     }
@@ -2918,7 +3528,9 @@ function initUI() {
         appState.selectedGame === 'littletavern' ||
         appState.selectedGame === 'powerhungrypets' ||
         appState.selectedGame === 'camelup' ||
-        appState.selectedGame === 'deadofwinter') &&
+        appState.selectedGame === 'deadofwinter' ||
+        appState.selectedGame === 'catan' ||
+        appState.selectedGame === 'iberia') &&
       cameraCtrl
     ) {
       cameraCtrl.desiredTarget.set(0, 0, 10);
@@ -2986,7 +3598,7 @@ function initUI() {
   });
   document.getElementById('btn-skip-swap').addEventListener('click', () => client.send({ type: 'swap', skip: true }));
 
-  // Check if opened via direct invite link (?room=DOW-XXXX, CAM-XXXX, PET-XXXX, TAV-XXXX, FUJ-XXXX, TRI-XXXX or MK2-XXXX)
+  // Check if opened via direct invite link (?room=IBE-XXXX, CAT-XXXX, DOW-XXXX, CAM-XXXX, PET-XXXX, TAV-XXXX, FUJ-XXXX, TRI-XXXX or MK2-XXXX)
   renderHomeGrid();
   const params = new URLSearchParams(window.location.search);
   const invited = params.get('room');
@@ -3000,7 +3612,7 @@ function initUI() {
   }
 }
 
-// === 60FPS RENDER LOOP (Switches cleanly across all 7 Tabletop Ander Games 3D scenes!) ===
+// === 60FPS RENDER LOOP (Switches cleanly across all 9 Tabletop Ander Games 3D scenes!) ===
 let lastTime = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
@@ -3011,7 +3623,7 @@ function loop(now) {
 
   const activeType =
     appState.game?.gameType ||
-    (appState.screen === 'lobby' ? appState.selectedGame : appState.previewGame || 'deadofwinter');
+    (appState.screen === 'lobby' ? appState.selectedGame : appState.previewGame || 'iberia');
 
   if (activeType === 'trio' && trioScene) {
     trioScene.render(dt);
@@ -3025,6 +3637,10 @@ function loop(now) {
     camelScene.render(dt);
   } else if (activeType === 'deadofwinter' && dowScene) {
     dowScene.render(dt);
+  } else if (activeType === 'catan' && catanScene) {
+    catanScene.render(dt);
+  } else if (activeType === 'iberia' && iberiaScene) {
+    iberiaScene.render(dt);
   } else {
     mkScene?.render(dt);
   }

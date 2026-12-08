@@ -1374,6 +1374,8 @@ body,
 #hud[data-game='powerhungrypets'] { --game-accent: #f472b6; --game-glow: rgba(236, 72, 153, 0.48); }
 #hud[data-game='camelup'] { --game-accent: #facc15; --game-glow: rgba(234, 179, 8, 0.48); }
 #hud[data-game='deadofwinter'] { --game-accent: #38bdf8; --game-glow: rgba(56, 189, 248, 0.52); }
+#hud[data-game='catan'] { --game-accent: #22c55e; --game-glow: rgba(34, 197, 94, 0.48); }
+#hud[data-game='iberia'] { --game-accent: #ef4444; --game-glow: rgba(239, 68, 68, 0.48); }
 
 /* Specular top-edge luxury glassmorphism */
 .home-shell,

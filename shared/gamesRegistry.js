@@ -117,11 +117,45 @@ export const GAMES_REGISTRY = {
     maxPlayers: 5,
     defaultBotsTotal: 4,
     available: true
+  },
+  catan: {
+    id: 'catan',
+    name: 'Catán',
+    tagline: 'Coloniza la isla hexagonal en 3D: recolecta madera, arcilla, lana, trigo y piedra, construye carreteras, poblados y ciudades hasta 10 puntos.',
+    badge: '3D · ESTRATEGIA & COMERCIO',
+    playersLabel: '2–4 jugadores',
+    durationLabel: '30–45 min',
+    icon: '🏝️',
+    accent: '#22c55e',
+    gradient: 'linear-gradient(135deg, #16a34a, #ca8a04)',
+    codePrefix: 'CAT-',
+    minPlayers: 2,
+    maxPlayers: 4,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  iberia: {
+    id: 'iberia',
+    name: 'Ticket to Ride: Iberia',
+    tagline: 'Conecta España y Portugal en tren 3D: reúne vagones de colores, reclama rutas de Lisboa a Barcelona y completa tus Billetes de Destino.',
+    badge: '3D · TRENES & RUTAS',
+    playersLabel: '2–5 jugadores',
+    durationLabel: '20–30 min',
+    icon: '🚂',
+    accent: '#ef4444',
+    gradient: 'linear-gradient(135deg, #b91c1c, #d97706)',
+    codePrefix: 'IBE-',
+    minPlayers: 2,
+    maxPlayers: 5,
+    defaultBotsTotal: 4,
+    available: true
   }
 };
 
 export function inferGameTypeFromRoomCode(code) {
   const upper = String(code || '').trim().toUpperCase();
+  if (upper.startsWith('IBE-')) return 'iberia';
+  if (upper.startsWith('CAT-')) return 'catan';
   if (upper.startsWith('DOW-')) return 'deadofwinter';
   if (upper.startsWith('CAM-')) return 'camelup';
   if (upper.startsWith('PET-')) return 'powerhungrypets';

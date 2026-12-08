@@ -307,6 +307,32 @@
           </div>
           <div id="dow-dock-content" class="trio-dock-content"></div>
         </footer>
+
+        <!-- CATÁN: Resources, Building, Maritime Trade & Dev Cards Dock -->
+        <footer id="catan-dock" class="hud-bottom hidden">
+          <div class="dock-header-row">
+            <div class="dock-tabs">
+              <button class="dock-tab active" data-catan-tab="build">🏗️ Construir & Recursos</button>
+              <button class="dock-tab" data-catan-tab="trade">🚢 Comercio (Banca)</button>
+              <button class="dock-tab" data-catan-tab="dev">🃏 Desarrollo <span id="badge-catan-dev" class="tab-count"></span></button>
+            </div>
+            <button id="btn-collapse-catan" class="collapse-btn" title="Plegar o desplegar">▾</button>
+          </div>
+          <div id="catan-dock-content" class="trio-dock-content"></div>
+        </footer>
+
+        <!-- TICKET TO RIDE: IBERIA — Station Cards, Routes & Destination Tickets Dock -->
+        <footer id="iberia-dock" class="hud-bottom hidden">
+          <div class="dock-header-row">
+            <div class="dock-tabs">
+              <button class="dock-tab active" data-iberia-tab="station">🃏 Estación & Mano</button>
+              <button class="dock-tab" data-iberia-tab="routes">🛤️ Reclamar Rutas <span id="badge-iberia-routes" class="tab-count"></span></button>
+              <button class="dock-tab" data-iberia-tab="tickets">🎫 Mis Billetes <span id="badge-iberia-tickets" class="tab-count"></span></button>
+            </div>
+            <button id="btn-collapse-iberia" class="collapse-btn" title="Plegar o desplegar">▾</button>
+          </div>
+          <div id="iberia-dock-content" class="trio-dock-content"></div>
+        </footer>
       </div>
 
       <!-- MACHI KORO 2: BUSINESS CENTER SWAP MODAL -->
@@ -361,6 +387,17 @@
             <button id="btn-dow-cr-a" class="btn-primary" style="background:linear-gradient(135deg,#0284c7,#2563eb);">Opción A</button>
             <button id="btn-dow-cr-b" class="btn-primary" style="background:linear-gradient(135deg,#dc2626,#991b1b);">Opción B</button>
           </div>
+        </div>
+      </div>
+
+      <!-- TICKET TO RIDE IBERIA: CHOOSE DESTINATION TICKETS MODAL -->
+      <div id="iberia-tickets-modal" class="overlay-screen hidden">
+        <div class="lobby-card" style="max-width:500px;">
+          <div class="lobby-badge">🎫 NUEVOS BILLETES DE DESTINO</div>
+          <h2 class="lobby-title" style="font-size:22px;">Elige tus <span>Billetes</span></h2>
+          <p class="lobby-subtitle">Selecciona al menos 1 billete para quedártelo (los demás volverán al fondo del mazo).</p>
+          <div id="iberia-tickets-choices" class="waiting-seats" style="margin-bottom:14px;"></div>
+          <button id="btn-confirm-iberia-tickets" class="btn-primary">Confirmar Billetes Seleccionados</button>
         </div>
       </div>
 

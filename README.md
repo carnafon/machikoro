@@ -29,6 +29,12 @@ Plataforma web multijugador en **3D ultrarealista (Three.js PBR)** para jugar a 
 ### 7. ❄️ Dead of Winter (3D · 2–5 jugadores)
 - Supervivencia zombi semi-cooperativa en pleno invierno 3D: **La Colonia central** con hoguera y **6 localizaciones exteriores nevadas** (Comisaría, Supermercado, Hospital, Gasolinera, Escuela, Biblioteca), **Objetivo Principal común**, **Objetivos Secretos privados con posible Traidor secreto**, **Dado de Exposición de 12 caras** (ileso, herida, congelación o mordedura letal), **Dados de Acción**, **Crisis por ronda con aportaciones secretas y posible sabotaje**, **Encrucijadas (Crossroads)** interactivas y Fase de Colonia con alimentación, basura y oleadas zombi.
 
+### 8. 🏝️ Catán (3D · 2–4 jugadores)
+- Reglas oficiales de *Catán*: isla hexagonal 3D de **19 hexágonos** (Bosque, Colinas, Pastos, Campos, Montañas y Desierto), **54 vértices**, **72 aristas** y **9 puertos costeros** (`3:1` y `2:1`), colocación inicial en serpiente con recursos iniciales en el 2.º poblado, producción por tirada de 2 dados, **Ladrón** con `7`, construcción táctil directa sobre la isla 3D (Carreteras, Poblados y Ciudades), mazo de **25 Cartas de Desarrollo** (Caballeros, +1 PV, Carreteras, Abundancia, Monopolio), **Gran Ruta Comercial (+2 PV)**, **Mayor Ejército (+2 PV)** y victoria al llegar a **10 PV**.
+
+### 9. 🚂 Ticket to Ride: Iberia (3D · 2–5 jugadores)
+- Mapa 3D esculpido de la **Península Ibérica** (España y Portugal) rodeada de mar y cordilleras (Pirineos, Picos de Europa, Sierra Nevada): **23 ciudades icónicas**, **38 rutas ferroviarias** de 8 colores + rutas grises, **110 cartas de vagón** (incluyendo Locomotoras 🌈 comodín con regla de 2 robos), **22 Billetes de Destino Ibéricos** (`Lisboa ↔ Barcelona`, `A Coruña ↔ Málaga`, `Bilbao ↔ Sevilla`, etc.) verificados por BFS, **+10 pts Iberia Express** por la ruta continua más larga y construcción directa tocando las vías en 3D.
+
 ---
 
 ## Arquitectura Multi-Juego Extensible
@@ -36,7 +42,7 @@ Plataforma web multijugador en **3D ultrarealista (Three.js PBR)** para jugar a 
 ```text
 CloudGame/
 ├── shared/
-│   ├── gamesRegistry.js     # Registro de juegos de Tabletop Ander Games
+│   ├── gamesRegistry.js     # Registro de los 9 juegos de Tabletop Ander Games
 │   ├── cards.js             # Catálogo oficial de Machi Koro 2
 │   ├── boardLayout.js       # Coordenadas 3D de Machi Koro 2
 │   ├── trioCards.js         # Baraja de 36 cartas y reglas Simple/Picante de Trío
@@ -44,7 +50,9 @@ CloudGame/
 │   ├── tavernCards.js       # Clanes, propinas y eventos de Little Tavern
 │   ├── petsCards.js         # Baraja oficial de 21 cartas (0–10) de Power Hungry Pets
 │   ├── camelCards.js        # Camellos, premios y pista 3D de 16 casillas de Camel Up
-│   └── dowCards.js          # Localizaciones, supervivientes, crisis y encrucijadas de Dead of Winter
+│   ├── dowCards.js          # Localizaciones, supervivientes, crisis y encrucijadas de Dead of Winter
+│   ├── catanBoard.js        # Topología oficial de 19 hexágonos, 54 vértices, 72 aristas y puertos de Catán
+│   └── iberiaMap.js         # Mapa de España y Portugal: 23 ciudades, 38 rutas y 22 billetes de Iberia
 ├── server/
 │   ├── index.js                # Servidor Express + WebSocket multi-juego
 │   ├── RoomManager.js          # Salas multi-juego, gracia móvil de 5 min y reconexión
@@ -54,12 +62,14 @@ CloudGame/
 │   ├── LittleTavernGame.js     # Motor autoritativo de Little Tavern + IA pícara
 │   ├── PowerHungryPetsGame.js  # Motor autoritativo de Power Hungry Pets + IA deductiva
 │   ├── CamelUpGame.js          # Motor autoritativo de Camel Up (2.ª Ed.) + IA apostadora
-│   └── DeadOfWinterGame.js     # Motor autoritativo de Dead of Winter + IA leal y traidora
+│   ├── DeadOfWinterGame.js     # Motor autoritativo de Dead of Winter + IA leal y traidora
+│   ├── CatanGame.js            # Motor autoritativo de Catán + IA colonizadora
+│   └── IberiaGame.js           # Motor autoritativo de Ticket to Ride: Iberia + IA ferroviaria
 ├── client/
 │   ├── index.html           # Home "Tabletop Ander Games" + Lobbies + HUDs
 │   ├── public/manifest.json # Manifiesto PWA móvil
 │   └── src/
-│       ├── main.js          # Navegación Home ↔ Juegos, HUDs de los 7 juegos
+│       ├── main.js          # Navegación Home ↔ Juegos, HUDs de los 9 juegos
 │       ├── styles/main.css
 │       ├── network/GameClient.js
 │       ├── controls/CameraController.js
@@ -70,10 +80,12 @@ CloudGame/
 │           ├── TabletopScene.js     # Escena 3D de Machi Koro 2
 │           ├── TrioScene.js         # Escena 3D de Trío
 │           ├── FujiScene.js         # Escena 3D de Fuji Flush
-│           ├── TavernScene.js       # Escena 3D de Little Tavern (mesas de roble y taberna)
-│           ├── PetsScene.js         # Escena 3D de Power Hungry Pets (trono real, coronas y escudos)
-│           ├── CamelScene.js        # Escena 3D de Camel Up (desierto, pirámide y camellos apilables)
-│           └── DeadOfWinterScene.js # Escena 3D de Dead of Winter (tormenta de nieve, colonia y zombis)
+│           ├── TavernScene.js       # Escena 3D de Little Tavern
+│           ├── PetsScene.js         # Escena 3D de Power Hungry Pets
+│           ├── CamelScene.js        # Escena 3D de Camel Up
+│           ├── DeadOfWinterScene.js # Escena 3D de Dead of Winter
+│           ├── CatanScene.js        # Escena 3D de Catán (isla hexagonal, biomas y raycasting)
+│           └── IberiaScene.js       # Escena 3D de Ticket to Ride: Iberia (Península Ibérica y trenes)
 ├── render.yaml
 └── package.json
 ```

@@ -24,7 +24,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'tabletop-ander-games',
-    games: ['machikoro2', 'trio', 'fujiflush', 'littletavern', 'powerhungrypets', 'camelup', 'deadofwinter'],
+    games: ['machikoro2', 'trio', 'fujiflush', 'littletavern', 'powerhungrypets', 'camelup', 'deadofwinter', 'catan', 'iberia'],
     uptimeSec: Math.round(process.uptime()),
     ...roomManager.getStats()
   });
@@ -163,6 +163,57 @@ wss.on('connection', (ws) => {
     if (msg.type === 'start_game') {
       const defaultTotal = currentRoom.gameType === 'fujiflush' ? 5 : 4;
       res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || defaultTotal);
+    } else if (currentRoom.gameType === 'catan') {
+      // === CATAN ACTIONS ===
+      switch (msg.type) {
+        case 'catan_roll':
+          res = game.rollDice(playerId);
+          break;
+        case 'catan_settlement':
+          res = game.placeSettlement(playerId, msg.vertexId);
+          break;
+        case 'catan_road':
+          res = game.placeRoad(playerId, msg.edgeId);
+          break;
+        case 'catan_city':
+          res = game.upgradeCity(playerId, msg.vertexId);
+          break;
+        case 'catan_robber':
+          res = game.moveRobber(playerId, msg.hexId);
+          break;
+        case 'catan_trade':
+          res = game.tradeBank(playerId, msg.giveRes, msg.getRes);
+          break;
+        case 'catan_buy_dev':
+          res = game.buyDevCard(playerId);
+          break;
+        case 'catan_play_dev':
+          res = game.playDevCard(playerId, msg.cardType, msg.extraRes);
+          break;
+        case 'catan_end_turn':
+          res = game.endTurn(playerId);
+          break;
+        default:
+          return;
+      }
+    } else if (currentRoom.gameType === 'iberia') {
+      // === TICKET TO RIDE: IBERIA ACTIONS ===
+      switch (msg.type) {
+        case 'iberia_draw_card':
+          res = game.drawTrainCard(playerId, msg.slotIndex);
+          break;
+        case 'iberia_claim_route':
+          res = game.claimRoute(playerId, msg.routeId, msg.preferredColor);
+          break;
+        case 'iberia_draw_tickets':
+          res = game.drawTickets(playerId);
+          break;
+        case 'iberia_keep_tickets':
+          res = game.keepTickets(playerId, msg.keptIds || []);
+          break;
+        default:
+          return;
+      }
     } else if (currentRoom.gameType === 'deadofwinter') {
       // === DEAD OF WINTER ACTIONS ===
       switch (msg.type) {
