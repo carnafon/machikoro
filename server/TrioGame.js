@@ -39,9 +39,8 @@ export class TrioGame {
     this.winnerSeat = null;
     this.winReason = '';
 
-    // AI collective memory of previously revealed center & edge cards
-    this.aiKnownCenter = new Map(); // centerIndex -> value
-    this.aiKnownHandEdges = new Map(); // `${seat}:${side}` -> value
+    // AI exact memory of publicly revealed cards (keyed by unique card.uid — never loses or corrupts info!)
+    this.aiKnownCards = new Map(); // card.uid -> value
 
     this.log = [];
     this.chat = [];
@@ -256,8 +255,7 @@ export class TrioGame {
     this.resolveAt = 0;
     this.winnerSeat = null;
     this.winReason = '';
-    this.aiKnownCenter.clear();
-    this.aiKnownHandEdges.clear();
+    this.aiKnownCards.clear();
     this.log = [];
 
     const modeText = this.variant === 'spicy' ? 'Modo Picante 🌶️ (2 Tríos conectados o 7s)' : 'Modo Simple (3 Tríos o 7s)';
@@ -291,7 +289,7 @@ export class TrioGame {
     }
 
     this.turnReveals.push({ source: 'center', centerIndex: idx, card });
-    if (Math.random() < 0.82) this.aiKnownCenter.set(idx, card.value);
+    this.aiKnownCards.set(card.uid, card.value);
 
     const cardDef = TRIO_CARDS[card.value];
     this.emitEvent('trio_reveal', {
@@ -324,10 +322,7 @@ export class TrioGame {
 
     const card = side === 'min' ? available[0] : available[available.length - 1];
     this.turnReveals.push({ source: 'hand', targetSeat: target.seatIndex, side, card });
-
-    if (Math.random() < 0.8) {
-      this.aiKnownHandEdges.set(`${target.seatIndex}:${side}`, card.value);
-    }
+    this.aiKnownCards.set(card.uid, card.value);
 
     const cardDef = TRIO_CARDS[card.value];
     const sideLabel = side === 'min' ? 'Menor ↓' : 'Mayor ↑';
@@ -378,13 +373,13 @@ export class TrioGame {
     for (const r of this.turnReveals) {
       if (r.source === 'center') {
         this.center[r.centerIndex] = null;
-        this.aiKnownCenter.delete(r.centerIndex);
       } else {
         const owner = this.players[r.targetSeat];
         owner.hand = owner.hand.filter((c) => !wonUids.has(c.uid));
-        this.aiKnownHandEdges.delete(`${r.targetSeat}:min`);
-        this.aiKnownHandEdges.delete(`${r.targetSeat}:max`);
       }
+    }
+    for (const uid of wonUids) {
+      this.aiKnownCards.delete(uid);
     }
 
     active.trios.push(wonValue);
@@ -434,7 +429,7 @@ export class TrioGame {
     this.emitEvent('victory', { winnerSeat: seatIndex, reason });
   }
 
-  // === TIMED RESOLUTION + SMART MEMORY AI BOT ===
+  // === TIMED RESOLUTION + EXACT-MEMORY DEDUCTIVE AI BOT ===
 
   stepAI() {
     const now = Date.now();
@@ -456,85 +451,382 @@ export class TrioGame {
     const revealedUids = this.getRevealedUids();
     const targetVal = this.turnReveals.length > 0 ? this.turnReveals[0].card.value : null;
 
-    // Build list of all legal actions
+    // Fair knowledge predicate: AI knows ONLY its own hand + cards publicly revealed earlier in this match.
+    const isKnownToAI = (card, ownerSeat) =>
+      ownerSeat === active.seatIndex || this.aiKnownCards.has(card.uid);
+
+    const wonValues = new Set();
+    for (const p of this.players) {
+      for (const v of p.trios) wonValues.add(v);
+    }
+
+    // Total known copies of `val` across won trios, known center cards, and known hand cards (fair info only).
+    const getTotalKnownCount = (val) => {
+      if (wonValues.has(val)) return 3;
+      let count = 0;
+      for (const c of this.center) {
+        if (c && this.aiKnownCards.has(c.uid) && c.value === val) count++;
+      }
+      for (const p of this.players) {
+        for (const c of p.hand) {
+          if (isKnownToAI(c, p.seatIndex) && c.value === val) count++;
+        }
+      }
+      return count;
+    };
+
+    // Build deduplicated list of all immediately legal actions
     const actions = [];
     this.center.forEach((c, idx) => {
       if (c && !revealedUids.has(c.uid)) {
-        actions.push({ type: 'center', centerIndex: idx, knownVal: this.aiKnownCenter.get(idx) ?? null });
+        actions.push({
+          type: 'center',
+          centerIndex: idx,
+          uid: c.uid,
+          isSelf: false,
+          knownVal: this.aiKnownCards.has(c.uid) ? c.value : null
+        });
       }
     });
     for (const p of this.players) {
       const avail = p.hand.filter((c) => !revealedUids.has(c.uid));
       if (avail.length === 0) continue;
       const isSelf = p.seatIndex === active.seatIndex;
+      const minCard = avail[0];
       actions.push({
         type: 'hand',
         targetSeat: p.seatIndex,
         side: 'min',
-        knownVal: isSelf ? avail[0].value : this.aiKnownHandEdges.get(`${p.seatIndex}:min`) ?? null
+        uid: minCard.uid,
+        cardIdx: p.hand.indexOf(minCard),
+        isSelf,
+        knownVal: isKnownToAI(minCard, p.seatIndex) ? minCard.value : null
       });
-      if (avail.length > 1 || !isSelf) {
+      // Only add 'max' when it refers to a distinct card (prevents double-counting 1-card hands!)
+      if (avail.length > 1) {
+        const maxCard = avail[avail.length - 1];
         actions.push({
           type: 'hand',
           targetSeat: p.seatIndex,
           side: 'max',
-          knownVal: isSelf ? avail[avail.length - 1].value : this.aiKnownHandEdges.get(`${p.seatIndex}:max`) ?? null
+          uid: maxCard.uid,
+          cardIdx: p.hand.indexOf(maxCard),
+          isSelf,
+          knownVal: isKnownToAI(maxCard, p.seatIndex) ? maxCard.value : null
         });
       }
     }
 
     if (actions.length === 0) return false;
 
+    const unknownActions = actions.filter((a) => a.knownVal === null);
+
+    // Multi-step accessible known copies of `val` (handles duplicates in the same hand like [3, 3, 9] or [4, 4, 4]!)
+    // Ordered public-first (center -> rivals -> self) so AI never leaks its own hand unnecessarily.
+    const getAccessibleKnownSteps = (val) => {
+      const centerSteps = [];
+      const rivalSteps = [];
+      const selfSteps = [];
+
+      this.center.forEach((c, idx) => {
+        if (c && !revealedUids.has(c.uid) && this.aiKnownCards.has(c.uid) && c.value === val) {
+          centerSteps.push({ type: 'center', centerIndex: idx, uid: c.uid, isSelf: false });
+        }
+      });
+
+      for (const p of this.players) {
+        const avail = p.hand.filter((c) => !revealedUids.has(c.uid));
+        if (avail.length === 0) continue;
+        const isSelf = p.seatIndex === active.seatIndex;
+        const bucket = isSelf ? selfSteps : rivalSteps;
+
+        let l = 0;
+        let r = avail.length - 1;
+        while (l <= r && isKnownToAI(avail[l], p.seatIndex) && avail[l].value === val) {
+          bucket.push({ type: 'hand', targetSeat: p.seatIndex, side: 'min', uid: avail[l].uid, isSelf });
+          l++;
+        }
+        while (r >= l && isKnownToAI(avail[r], p.seatIndex) && avail[r].value === val) {
+          bucket.push({ type: 'hand', targetSeat: p.seatIndex, side: 'max', uid: avail[r].uid, isSelf });
+          r--;
+        }
+      }
+
+      return [...centerSteps, ...rivalSteps, ...selfSteps];
+    };
+
+    // If AI holds a copy of `val` trapped strictly inside its own hand (inaccessible from both min & max),
+    // it is mathematically impossible to collect 3 copies of `val` right now.
+    const isBlockedInOwnHand = (val) => {
+      const accessibleSelfUids = new Set(
+        getAccessibleKnownSteps(val)
+          .filter((s) => s.isSelf)
+          .map((s) => s.uid)
+      );
+      return active.hand.some(
+        (c) => !revealedUids.has(c.uid) && c.value === val && !accessibleSelfUids.has(c.uid)
+      );
+    };
+
+    // Local sorted-hand segment bounds for an unknown card at `cardIdx` inside `p.hand`
+    const getHandSegmentStats = (p, cardIdx) => {
+      let leftKnownIdx = -1;
+      let lb = 1;
+      for (let i = cardIdx - 1; i >= 0; i--) {
+        if (isKnownToAI(p.hand[i], p.seatIndex)) {
+          leftKnownIdx = i;
+          lb = p.hand[i].value;
+          break;
+        }
+      }
+      let rightKnownIdx = p.hand.length;
+      let ub = 12;
+      for (let i = cardIdx + 1; i < p.hand.length; i++) {
+        if (isKnownToAI(p.hand[i], p.seatIndex)) {
+          rightKnownIdx = i;
+          ub = p.hand[i].value;
+          break;
+        }
+      }
+      const segLen = Math.max(1, rightKnownIdx - leftKnownIdx - 1);
+      const posInSeg = cardIdx - leftKnownIdx;
+      const expectedVal = lb + ((ub - lb) * posInSeg) / (segLen + 1);
+      return { lb, ub, segLen, posInSeg, expectedVal };
+    };
+
+    // Exact mathematical feasibility check (sorted-hand bounds + 3-copies-per-value pigeonhole deduction)
+    const canUnknownActionMatch = (action, val) => {
+      if (action.knownVal !== null) return false;
+      if (getTotalKnownCount(val) >= 3) return false;
+      if (action.type === 'center') return true;
+
+      const p = this.players[action.targetSeat];
+      const idx = action.cardIdx;
+      const { lb, ub } = getHandSegmentStats(p, idx);
+      if (val < lb || val > ub) return false;
+
+      // Count known copies strictly OUTSIDE p.hand[0..idx] (left pigeonhole) and p.hand[idx..end] (right pigeonhole)
+      const countKnownBase = (v) => {
+        if (wonValues.has(v)) return 3;
+        let cnt = 0;
+        for (const c of this.center) {
+          if (c && this.aiKnownCards.has(c.uid) && c.value === v) cnt++;
+        }
+        for (const q of this.players) {
+          if (q.seatIndex === p.seatIndex) continue;
+          for (const c of q.hand) {
+            if (isKnownToAI(c, q.seatIndex) && c.value === v) cnt++;
+          }
+        }
+        return cnt;
+      };
+
+      // All `idx + 1` cards in p.hand[0..idx] must have value in [1..val]
+      let leftCapacity = 0;
+      for (let v = 1; v <= val; v++) {
+        let out = countKnownBase(v);
+        if (out < 3) {
+          for (let i = idx + 1; i < p.hand.length; i++) {
+            if (isKnownToAI(p.hand[i], p.seatIndex) && p.hand[i].value === v) out++;
+          }
+        }
+        leftCapacity += Math.max(0, 3 - out);
+      }
+      if (leftCapacity < idx + 1) return false;
+
+      // All `p.hand.length - idx` cards in p.hand[idx..end] must have value in [val..12]
+      let rightCapacity = 0;
+      for (let v = val; v <= 12; v++) {
+        let out = countKnownBase(v);
+        if (out < 3) {
+          for (let i = 0; i < idx; i++) {
+            if (isKnownToAI(p.hand[i], p.seatIndex) && p.hand[i].value === v) out++;
+          }
+        }
+        rightCapacity += Math.max(0, 3 - out);
+      }
+      if (rightCapacity < p.hand.length - idx) return false;
+
+      return true;
+    };
+
+    // Probability-based heuristic ranking of viable unknown candidates for `val`
+    const scoreUnknownCandidate = (action, val) => {
+      if (action.type === 'center') {
+        return 72 - Math.abs(val - 6.5) * 4 + Math.random() * 1.5;
+      }
+      const p = this.players[action.targetSeat];
+      const { lb, ub, expectedVal } = getHandSegmentStats(p, action.cardIdx);
+      const windowSize = ub - lb + 1;
+      return 100 - Math.abs(val - expectedVal) * 14 + (12 - windowSize) * 3.5 + Math.random() * 1.5;
+    };
+
+    const pickBestUnknownFor = (candidates, val) => {
+      let best = null;
+      let bestScore = -Infinity;
+      for (const a of candidates) {
+        const s = scoreUnknownCandidate(a, val);
+        if (s > bestScore) {
+          bestScore = s;
+          best = a;
+        }
+      }
+      return { action: best, score: bestScore };
+    };
+
+    const isWinningTrioFor = (player, val) => {
+      if (val === 7) return true;
+      if (this.variant === 'simple') return player.trios.length >= 2;
+      return player.trios.some((t) => getLinkedTrioNumbers(t).includes(val));
+    };
+
+    const getValuePriority = (val) => {
+      let score = 0;
+      if (val === 7) score += 1000;
+      else if (isWinningTrioFor(active, val)) score += 920;
+
+      // Defensive priority: steal a Trio that would let a rival win immediately!
+      for (const p of this.players) {
+        if (p.seatIndex !== active.seatIndex && isWinningTrioFor(p, val)) {
+          score += 240;
+          break;
+        }
+      }
+
+      // In Spicy mode, prefer values with more live linked partners remaining
+      if (this.variant === 'spicy' && val !== 7) {
+        const liveLinks = getLinkedTrioNumbers(val).filter((n) => !wonValues.has(n)).length;
+        score += liveLinks * 12;
+      }
+
+      // Slight preference for clearing cards from own hand (unblocks interior cards!)
+      const ownCopies = active.hand.filter((c) => !revealedUids.has(c.uid) && c.value === val).length;
+      score += ownCopies * 15;
+
+      return score;
+    };
+
+    // Exploration helper: pick the highest-value unknown card (synergizes with AI's singletons & high-priority numbers)
+    const pickBestExploration = () => {
+      if (unknownActions.length === 0) {
+        return actions.find((a) => !a.isSelf) || actions[0];
+      }
+
+      // Precompute singletons we currently have accessible (and not self-blocked)
+      const singletons = [];
+      for (let v = 1; v <= 12; v++) {
+        if (wonValues.has(v) || isBlockedInOwnHand(v)) continue;
+        const steps = getAccessibleKnownSteps(v);
+        if (steps.length === 1) {
+          singletons.push({ val: v, prio: getValuePriority(v) });
+        }
+      }
+
+      let best = null;
+      let bestScore = -Infinity;
+      for (const a of unknownActions) {
+        // Center cards are slightly favored because their knowledge stays permanently valid until won
+        let score = a.type === 'center' ? 52 : 48;
+
+        // Synergy with known accessible singletons (e.g., if AI holds 1 or 12 at its edge, probe rival min/max!)
+        for (const s of singletons) {
+          if (canUnknownActionMatch(a, s.val)) {
+            score += Math.max(0, scoreUnknownCandidate(a, s.val) * 0.12);
+            if (s.prio >= 900) score += 16;
+            else if (s.prio >= 200) score += 8;
+          }
+        }
+
+        // Small jitter so symmetrical center slots / equal rivals vary naturally
+        score += Math.random() * 5;
+        if (score > bestScore) {
+          bestScore = score;
+          best = a;
+        }
+      }
+      return best || unknownActions[0];
+    };
+
     let chosen = null;
 
     if (targetVal !== null) {
-      // Looking for matching card! First check known memory matches
-      chosen = actions.find((a) => a.knownVal === targetVal);
-      if (!chosen) {
-        // Smart deduction: low numbers (<= 5) -> ask 'min' from rivals; high numbers (>= 8) -> ask 'max'; middle -> center!
-        if (targetVal <= 5) {
-          const mins = actions.filter((a) => a.type === 'hand' && a.side === 'min' && a.knownVal === null);
-          chosen = mins[Math.floor(Math.random() * mins.length)];
-        } else if (targetVal >= 8) {
-          const maxs = actions.filter((a) => a.type === 'hand' && a.side === 'max' && a.knownVal === null);
-          chosen = maxs[Math.floor(Math.random() * maxs.length)];
+      // === MID-TURN: already revealed 1 or 2 cards of `targetVal` ===
+      const needed = 3 - this.turnReveals.length;
+      const steps = getAccessibleKnownSteps(targetVal);
+      const blocked = isBlockedInOwnHand(targetVal);
+      const viableUnknowns = blocked ? [] : unknownActions.filter((a) => canUnknownActionMatch(a, targetVal));
+
+      if (steps.length >= needed) {
+        // 100% guaranteed Trio completion!
+        chosen = steps[0];
+      } else if (needed === 2 && steps.length === 1) {
+        if (blocked || viableUnknowns.length === 0) {
+          // Trio of targetVal is mathematically impossible right now -> gather useful info on an unknown card
+          chosen = pickBestExploration();
+        } else if (!steps[0].isSelf) {
+          // Known copy is already public (center/rival): reveal it to make the pair, then probe unknown on step 3
+          chosen = steps[0];
+        } else {
+          // Known copy is secret in AI's own hand: probe the unknown FIRST so we don't leak our hand on a miss!
+          chosen = pickBestUnknownFor(viableUnknowns, targetVal).action;
         }
-        if (!chosen) {
-          const unknowns = actions.filter((a) => a.knownVal === null);
-          chosen = unknowns[Math.floor(Math.random() * unknowns.length)] || actions[0];
-        }
+      } else if (!blocked && viableUnknowns.length > 0) {
+        // Hunt for `targetVal` among mathematically viable unknown candidates
+        chosen = pickBestUnknownFor(viableUnknowns, targetVal).action;
+      } else {
+        // Mathematically impossible to complete `targetVal`: learn an unknown card instead of making an illogical pick
+        chosen = pickBestExploration();
       }
     } else {
-      // First reveal of turn: see if we already know >= 2 locations of ANY number (especially 7 or Spicy partner!)
-      const knownGroups = new Map();
-      for (const a of actions) {
-        if (a.knownVal !== null) {
-          if (!knownGroups.has(a.knownVal)) knownGroups.set(a.knownVal, []);
-          knownGroups.get(a.knownVal).push(a);
-        }
-      }
-      let bestPair = null;
-      for (const [val, list] of knownGroups.entries()) {
-        if (list.length >= 2) {
-          const isPriority =
-            val === 7 || (this.variant === 'spicy' && active.trios.some((t) => getLinkedTrioNumbers(t).includes(val)));
-          if (!bestPair || isPriority || list.length > bestPair.length) {
-            bestPair = list;
+      // === TURN START (reveal #1) ===
+      // 1. Check for 100% GUARANTEED Trios (3+ accessible known copies, including duplicates in same hand!)
+      let bestTrioStep = null;
+      let bestTrioPrio = -Infinity;
+      for (let v = 1; v <= 12; v++) {
+        if (wonValues.has(v)) continue;
+        const steps = getAccessibleKnownSteps(v);
+        if (steps.length >= 3) {
+          const prio = getValuePriority(v);
+          if (prio > bestTrioPrio) {
+            bestTrioPrio = prio;
+            bestTrioStep = steps[0];
           }
         }
       }
-      if (bestPair) {
-        chosen = bestPair[0];
+
+      if (bestTrioStep) {
+        chosen = bestTrioStep;
       } else {
-        // Explore an unknown center card or own extreme card
-        const centerUnknowns = actions.filter((a) => a.type === 'center' && a.knownVal === null);
-        if (centerUnknowns.length > 0 && Math.random() < 0.55) {
-          chosen = centerUnknowns[Math.floor(Math.random() * centerUnknowns.length)];
+        // 2. Check for viable known pairs (2 accessible known copies, not self-blocked, >= 1 feasible unknown).
+        //    Strategic dominance: probe the BEST unknown candidate FIRST!
+        //    - If it matches `v`, AI immediately chains the 2 known copies for a 100% guaranteed Trio!
+        //    - If it doesn't match `v`, AI leaked ZERO private cards AND still gets reveal #2 to chain or explore!
+        let bestPairProbe = null;
+        let bestPairScore = -Infinity;
+        for (let v = 1; v <= 12; v++) {
+          if (wonValues.has(v) || isBlockedInOwnHand(v)) continue;
+          const steps = getAccessibleKnownSteps(v);
+          if (steps.length !== 2) continue;
+          const viable = unknownActions.filter((a) => canUnknownActionMatch(a, v));
+          if (viable.length === 0) continue;
+          const { action: probeAction, score: probeScore } = pickBestUnknownFor(viable, v);
+          const totalScore = getValuePriority(v) + probeScore;
+          if (totalScore > bestPairScore) {
+            bestPairScore = totalScore;
+            bestPairProbe = probeAction;
+          }
+        }
+
+        if (bestPairProbe) {
+          chosen = bestPairProbe;
         } else {
-          chosen = actions[Math.floor(Math.random() * actions.length)];
+          // 3. Pure smart exploration: never waste reveal #1 on a known singleton or expose own hand!
+          chosen = pickBestExploration();
         }
       }
     }
+
+    if (!chosen) chosen = actions[0];
 
     if (chosen.type === 'center') {
       this.revealCenter(active.id, chosen.centerIndex);
