@@ -1,0 +1,606 @@
+import { BaseTableGame, DEFAULT_SEAT_COLORS, shuffle } from './BaseTableGame.js';
+import { MUNCHKIN_EXPANSIONS, buildMunchkinDecks } from '../shared/munchkinCards.js';
+
+const AI_NAMES = ['BarbaroBot (IA)', 'ElfoTrol (IA)', 'MagoBot (IA)', 'PícaroIA (IA)', 'EnanoBot (IA)'];
+
+export class MunchkinGame extends BaseTableGame {
+  constructor(roomId, isPublic = true) {
+    super('munchkin', roomId, isPublic, 6);
+    // Selectable expansions configured BEFORE starting from Lobby / Waiting Room!
+    this.enabledExpansions = ['exp2_hacha', 'exp4_monturas']; // sensible defaults; host can toggle any of the 8!
+    this.doorDeck = [];
+    this.treasureDeck = [];
+    this.doorDiscard = [];
+    this.treasureDiscard = [];
+
+    // 'lobby' | 'kick_door' | 'combat' | 'loot_or_trouble' | 'finished'
+    this.activeDungeon = null;
+    this.combat = null; // { monster, monsterBonus, heroBonus, helperSeat, escaped, extraTreasures }
+  }
+
+  setExpansions(requesterId, expansions = []) {
+    if (this.phase !== 'lobby' && this.phase !== 'finished') {
+      return { ok: false, error: 'Solo puedes elegir expansiones antes de arrancar la partida.' };
+    }
+    if (this.hostPlayerId && requesterId && requesterId !== this.hostPlayerId && this.phase === 'lobby') {
+      return { ok: false, error: 'Solo el anfitrión puede configurar las expansiones.' };
+    }
+    const validIds = new Set(MUNCHKIN_EXPANSIONS.map((e) => e.id));
+    this.enabledExpansions = Array.from(new Set((expansions || []).filter((id) => validIds.has(id))));
+    const names = this.enabledExpansions.length > 0
+      ? this.enabledExpansions.map((id) => MUNCHKIN_EXPANSIONS.find((e) => e.id === id)?.name).join(', ')
+      : 'Solo Juego Base';
+    this.pushLog(`🪓 Expansiones de Munchkin actualizadas: ${names}.`, '#f97316');
+    this.lastActivity = Date.now();
+    return { ok: true };
+  }
+
+  startGame(requesterId, fillWithBots = true, totalSeats = 4) {
+    if (this.phase !== 'lobby' && this.phase !== 'finished') return { ok: false, error: 'La partida ya está en marcha.' };
+    if (this.hostPlayerId && requesterId && requesterId !== this.hostPlayerId && this.phase === 'lobby') {
+      return { ok: false, error: 'Solo el anfitrión puede iniciar.' };
+    }
+    const humans = this.players.filter((p) => !p.isAI);
+    if (humans.length === 0) return { ok: false, error: 'No hay jugadores sentados.' };
+
+    const targetCount = fillWithBots
+      ? Math.max(2, Math.min(6, Math.max(humans.length, totalSeats || 4)))
+      : Math.max(2, Math.min(6, humans.length));
+    if (targetCount < 2) return { ok: false, error: 'Se necesitan al menos 2 aventureros.' };
+
+    const built = buildMunchkinDecks(this.enabledExpansions);
+    this.doorDeck = shuffle(built.doors);
+    this.treasureDeck = shuffle(built.treasures);
+    this.doorDiscard = [];
+    this.treasureDiscard = [];
+    this.activeDungeon = null;
+    this.combat = null;
+
+    this.players = [];
+    humans.forEach((h, i) => {
+      this.players.push({
+        ...h,
+        seatIndex: i,
+        isAI: false,
+        level: 1,
+        race: null,
+        classCard: null,
+        steed: null,
+        equipped: { head: null, armor: null, foot: null, hand: [], bonus: [] },
+        hand: []
+      });
+    });
+    let aiIdx = 0;
+    while (this.players.length < targetCount) {
+      const seatIndex = this.players.length;
+      this.players.push({
+        id: `mun-ai-${seatIndex}-${Math.random().toString(36).slice(2, 6)}`,
+        sessionToken: null,
+        seatIndex,
+        name: AI_NAMES[aiIdx++ % AI_NAMES.length],
+        color: DEFAULT_SEAT_COLORS[seatIndex % DEFAULT_SEAT_COLORS.length],
+        isAI: true,
+        connected: true,
+        disconnectedAt: null,
+        level: 1,
+        race: null,
+        classCard: null,
+        steed: null,
+        equipped: { head: null, armor: null, foot: null, hand: [], bonus: [] },
+        hand: []
+      });
+    }
+
+    // Official starting deal: 4 Door + 4 Treasure cards each
+    for (const p of this.players) {
+      for (let i = 0; i < 4; i++) {
+        const d = this.drawDoor();
+        const t = this.drawTreasure();
+        if (d) p.hand.push(d);
+        if (t) p.hand.push(t);
+      }
+    }
+
+    this.phase = 'kick_door';
+    this.turnIndex = 0;
+    this.turnNumber = 1;
+    this.winnerSeat = null;
+    this.winReason = '';
+    this.log = [];
+    const expLabel = this.enabledExpansions.length > 0 ? `+ ${this.enabledExpansions.length} expansiones` : 'Juego Base';
+    this.pushLog(`🪓 ¡Comienza MUNCHKIN (${expLabel})! Primero en alcanzar Nivel 10 en combate gana.`, '#f97316');
+    this.lastActivity = Date.now();
+    return { ok: true };
+  }
+
+  drawDoor() {
+    if (this.doorDeck.length === 0) {
+      if (this.doorDiscard.length === 0) return null;
+      this.doorDeck = shuffle(this.doorDiscard);
+      this.doorDiscard = [];
+    }
+    return this.doorDeck.pop() || null;
+  }
+
+  drawTreasure() {
+    if (this.treasureDeck.length === 0) {
+      if (this.treasureDiscard.length === 0) return null;
+      this.treasureDeck = shuffle(this.treasureDiscard);
+      this.treasureDiscard = [];
+    }
+    return this.treasureDeck.pop() || null;
+  }
+
+  getGearBonus(player) {
+    if (!player || !player.equipped) return 0;
+    let b = 0;
+    if (player.equipped.head) b += player.equipped.head.bonus || 0;
+    if (player.equipped.armor) b += player.equipped.armor.bonus || 0;
+    if (player.equipped.foot) b += player.equipped.foot.bonus || 0;
+    for (const h of player.equipped.hand || []) b += h.bonus || 0;
+    for (const x of player.equipped.bonus || []) b += x.bonus || 0;
+    if (player.steed) b += player.steed.bonus || 0;
+    if (player.race?.raceName === 'Enano') b += 1;
+    if (player.race?.raceName === 'Orco') b += 2;
+    if (player.race?.raceName === 'Gnomo') b += 2;
+    if (player.race?.raceName === 'Centauro') b += 3;
+    if (player.race?.raceName === 'Hombre Lagarto') b += 2;
+    if (player.classCard?.className === 'Guerrero') b += 1;
+    if (player.classCard?.className === 'Mago') b += 1;
+    if (player.classCard?.className === 'Clérigo') b += 1;
+    if (player.classCard?.className === 'Ladrón') b += 2;
+    if (player.classCard?.className === 'Bardo') b += 2;
+    if (player.classCard?.className === 'Explorador') b += 3;
+    if (this.activeDungeon?.dungeonMod === 'magic_boost') b += 2;
+    return b;
+  }
+
+  getCombatStrength(player) {
+    return (player?.level || 1) + this.getGearBonus(player);
+  }
+
+  getMonsterStrength() {
+    if (!this.combat) return 0;
+    const dungMod = this.activeDungeon?.dungeonMod === 'strong_monsters' ? 3 : 0;
+    return Math.max(1, this.combat.monster.level + this.combat.monsterBonus + dungMod);
+  }
+
+  getHeroSideStrength() {
+    const active = this.currentPlayer();
+    if (!active || !this.combat) return 0;
+    let total = this.getCombatStrength(active) + this.combat.heroBonus;
+    if (this.combat.helperSeat !== null) {
+      const helper = this.players[this.combat.helperSeat];
+      if (helper) total += this.getCombatStrength(helper);
+    }
+    return total;
+  }
+
+  canHeroWinCombat() {
+    const active = this.currentPlayer();
+    const heroStr = this.getHeroSideStrength();
+    const monStr = this.getMonsterStrength();
+    const winsTies = active?.classCard?.className === 'Guerrero';
+    return winsTies ? heroStr >= monStr : heroStr > monStr;
+  }
+
+  // === ACTIONS ===
+
+  kickDoor(playerId) {
+    const active = this.currentPlayer();
+    if (!active || active.id !== playerId) return { ok: false, error: 'No es tu turno.' };
+    if (this.phase !== 'kick_door') return { ok: false, error: 'Ya pateaste la puerta en este turno.' };
+
+    const card = this.drawDoor();
+    if (!card) return { ok: false, error: 'No quedan cartas de Puerta.' };
+    this.emitEvent('munchkin_door', { seat: active.seatIndex, card });
+
+    if (card.kind === 'monster') {
+      this.combat = {
+        monster: card,
+        monsterBonus: 0,
+        heroBonus: 0,
+        helperSeat: null,
+        extraTreasures: 0
+      };
+      this.phase = 'combat';
+      this.pushLog(`🚪 ¡${active.name} patea la puerta y aparece ${card.icon} ${card.name} (Nivel ${card.level})!`, '#ef4444');
+    } else if (card.kind === 'curse') {
+      this.doorDiscard.push(card);
+      this.applyCurse(active, card);
+      this.phase = 'loot_or_trouble';
+    } else if (card.kind === 'dungeon') {
+      this.activeDungeon = card;
+      this.pushLog(`🏰 ¡Nueva Mazmorra activa: ${card.icon} ${card.name}! ${card.desc}`, '#a855f7');
+      this.phase = 'loot_or_trouble';
+    } else {
+      active.hand.push(card);
+      this.pushLog(`🚪 ${active.name} abre la puerta y guarda ${card.icon} ${card.name} en su mano.`, active.color);
+      this.phase = 'loot_or_trouble';
+    }
+    this.lastActivity = Date.now();
+    return { ok: true };
+  }
+
+  applyCurse(player, card) {
+    if (card.curseEffect === 'lose_level') {
+      player.level = Math.max(1, player.level - 1);
+      this.pushLog(`💀 ${card.name}: ${player.name} baja a Nivel ${player.level}!`, '#f87171');
+    } else if (card.curseEffect === 'lose_item') {
+      this.stripRandomItem(player);
+      this.pushLog(`💸 ${card.name}: ${player.name} pierde 1 objeto equipado.`, '#f87171');
+    }
+  }
+
+  stripRandomItem(player) {
+    if (player.race?.raceName === 'Hombre Lagarto') return;
+    if (player.equipped.hand.length > 0) {
+      this.treasureDiscard.push(player.equipped.hand.pop());
+    } else if (player.equipped.bonus.length > 0) {
+      this.treasureDiscard.push(player.equipped.bonus.pop());
+    } else if (player.equipped.head) {
+      this.treasureDiscard.push(player.equipped.head);
+      player.equipped.head = null;
+    } else if (player.equipped.armor) {
+      this.treasureDiscard.push(player.equipped.armor);
+      player.equipped.armor = null;
+    } else if (player.equipped.foot) {
+      this.treasureDiscard.push(player.equipped.foot);
+      player.equipped.foot = null;
+    }
+  }
+
+  playCard(playerId, cardUid, targetSide = 'hero') {
+    const player = this.players.find((p) => p.id === playerId);
+    if (!player) return { ok: false, error: 'Jugador no encontrado.' };
+    const idx = player.hand.findIndex((c) => c.uid === cardUid);
+    if (idx === -1) return { ok: false, error: 'No tienes esa carta.' };
+    const card = player.hand[idx];
+    const isTurn = this.currentPlayer()?.id === playerId;
+
+    // Combat interference cards (anyone can play enhancers or potions during combat!)
+    if (this.phase === 'combat' && this.combat) {
+      if (card.kind === 'enhancer') {
+        player.hand.splice(idx, 1);
+        this.doorDiscard.push(card);
+        this.combat.monsterBonus += card.bonus || 0;
+        this.combat.extraTreasures += card.extraTreasures || 0;
+        this.pushLog(`😈 ${player.name} juega ${card.icon} ${card.name} sobre el monstruo!`, '#ec4899');
+        this.lastActivity = Date.now();
+        return { ok: true };
+      }
+      if (card.kind === 'oneshot') {
+        player.hand.splice(idx, 1);
+        this.treasureDiscard.push(card);
+        if (card.autoEscape && isTurn) {
+          this.pushLog(`🧱 ${player.name} usa ${card.name} y escapa sin rasguños!`, '#38bdf8');
+          this.doorDiscard.push(this.combat.monster);
+          this.combat = null;
+          this.endTurnInternal();
+          return { ok: true };
+        }
+        if (targetSide === 'monster') {
+          this.combat.monsterBonus += card.bonus || 0;
+          this.pushLog(`🧪 ${player.name} lanza ${card.name} a favor del MONSTRUO (+${card.bonus})!`, '#f87171');
+        } else {
+          this.combat.heroBonus += card.bonus || 0;
+          this.pushLog(`🧪 ${player.name} usa ${card.name} a favor del HÉROE (+${card.bonus})!`, '#4ade80');
+        }
+        this.lastActivity = Date.now();
+        return { ok: true };
+      }
+    }
+
+    if (!isTurn) return { ok: false, error: 'Solo puedes equipar o jugar cartas normales en tu turno.' };
+
+    if (card.kind === 'monster' && this.phase === 'loot_or_trouble') {
+      player.hand.splice(idx, 1);
+      this.combat = { monster: card, monsterBonus: 0, heroBonus: 0, helperSeat: null, extraTreasures: 0 };
+      this.phase = 'combat';
+      this.pushLog(`⚔️ ¡${player.name} Busca Problemas y se enfrenta a ${card.icon} ${card.name} (Nivel ${card.level})!`, '#f97316');
+      this.lastActivity = Date.now();
+      return { ok: true };
+    }
+
+    if (card.kind === 'gual') {
+      if (player.level >= 9) return { ok: false, error: 'El Nivel 10 ganador solo puede conseguirse matando a un monstruo.' };
+      player.hand.splice(idx, 1);
+      this.treasureDiscard.push(card);
+      player.level += 1;
+      this.pushLog(`⬆️ ${player.name} juega ${card.name} y sube a Nivel ${player.level}!`, '#facc15');
+      this.lastActivity = Date.now();
+      return { ok: true };
+    }
+
+    if (card.kind === 'race') {
+      player.hand.splice(idx, 1);
+      if (player.race) this.doorDiscard.push(player.race);
+      player.race = card;
+      this.pushLog(`${card.icon} ${player.name} adopta la raza ${card.raceName}.`, player.color);
+      this.lastActivity = Date.now();
+      return { ok: true };
+    }
+
+    if (card.kind === 'class') {
+      player.hand.splice(idx, 1);
+      if (player.classCard) this.doorDiscard.push(player.classCard);
+      player.classCard = card;
+      this.pushLog(`${card.icon} ${player.name} adopta la clase ${card.className}.`, player.color);
+      this.lastActivity = Date.now();
+      return { ok: true };
+    }
+
+    if (card.kind === 'steed') {
+      player.hand.splice(idx, 1);
+      if (player.steed) this.doorDiscard.push(player.steed);
+      player.steed = card;
+      this.pushLog(`${card.icon} ${player.name} cabalga a ${card.name} (+${card.bonus} Fuerza)!`, '#22c55e');
+      this.lastActivity = Date.now();
+      return { ok: true };
+    }
+
+    if (card.kind === 'item') {
+      player.hand.splice(idx, 1);
+      if (card.slot === 'head' || card.slot === 'armor' || card.slot === 'foot') {
+        if (player.equipped[card.slot]) this.treasureDiscard.push(player.equipped[card.slot]);
+        player.equipped[card.slot] = card;
+      } else if (card.slot === 'hand') {
+        if (player.equipped.hand.length >= 2) this.treasureDiscard.push(player.equipped.hand.shift());
+        player.equipped.hand.push(card);
+      } else {
+        player.equipped.bonus.push(card);
+      }
+      this.pushLog(`🛡️ ${player.name} equipa ${card.icon} ${card.name} (+${card.bonus}).`, '#38bdf8');
+      this.lastActivity = Date.now();
+      return { ok: true };
+    }
+
+    if (card.kind === 'dungeon') {
+      player.hand.splice(idx, 1);
+      this.activeDungeon = card;
+      this.pushLog(`🏰 ${player.name} abre la ${card.icon} ${card.name}!`, '#a855f7');
+      this.lastActivity = Date.now();
+      return { ok: true };
+    }
+
+    return { ok: false, error: 'Esa carta no se puede jugar en esta fase.' };
+  }
+
+  sellCardForLevel(playerId, cardUid) {
+    const active = this.currentPlayer();
+    if (!active || active.id !== playerId) return { ok: false, error: 'No es tu turno.' };
+    if (this.phase === 'combat') return { ok: false, error: 'No puedes vender durante un combate.' };
+    if (active.level >= 9) return { ok: false, error: 'No puedes comprar el Nivel 10 vendiendo objetos.' };
+
+    const idx = active.hand.findIndex((c) => c.uid === cardUid);
+    if (idx === -1) return { ok: false, error: 'Carta no encontrada.' };
+    const card = active.hand[idx];
+    const mult = active.race?.raceName === 'Mediano' ? 2 : 1;
+    const goldVal = (card.gold || 0) * mult;
+    if (goldVal < 500) return { ok: false, error: 'Solo puedes vender objetos de ≥500 de oro (o ≥250 si eres Mediano) para subir Nivel.' };
+
+    active.hand.splice(idx, 1);
+    this.treasureDiscard.push(card);
+    active.level += 1;
+    this.pushLog(`💰 ${active.name} vendió ${card.name} (${goldVal} oro) y sube a Nivel ${active.level}!`, '#facc15');
+    this.lastActivity = Date.now();
+    return { ok: true };
+  }
+
+  resolveCombat(playerId) {
+    const active = this.currentPlayer();
+    if (!active || active.id !== playerId) return { ok: false, error: 'No es tu turno.' };
+    if (this.phase !== 'combat' || !this.combat) return { ok: false, error: 'No hay combate activo.' };
+
+    if (!this.canHeroWinCombat()) {
+      return { ok: false, error: 'No tienes fuerza suficiente para ganar. Juega pociones o intenta Huir.' };
+    }
+
+    const m = this.combat.monster;
+    const diff = this.getHeroSideStrength() - this.getMonsterStrength();
+    let lvlGain = m.levelsGain || 1;
+    if (active.race?.raceName === 'Orco' && diff >= 10) lvlGain += 1;
+    active.level = Math.min(10, active.level + lvlGain);
+
+    const dungBonus = this.activeDungeon?.dungeonMod === 'double_treasure' || this.activeDungeon?.dungeonMod === 'strong_monsters' ? 1 : 0;
+    const bardBonus = active.classCard?.className === 'Bardo' ? 1 : 0;
+    const totalTreasures = Math.max(1, m.treasures + this.combat.extraTreasures + dungBonus + bardBonus);
+
+    for (let i = 0; i < totalTreasures; i++) {
+      const t = this.drawTreasure();
+      if (t) active.hand.push(t);
+    }
+    this.doorDiscard.push(m);
+    this.combat = null;
+
+    this.pushLog(`🏆 ¡${active.name} derrotó a ${m.icon} ${m.name}! +${lvlGain} Nivel (ahora Nv.${active.level}) y +${totalTreasures} Tesoros.`, '#4ade80');
+    this.emitEvent('munchkin_win_combat', { seat: active.seatIndex, level: active.level });
+
+    if (active.level >= 10) {
+      this.finishGame(active.seatIndex, `👑 ¡${active.name} derrotó al monstruo final, alcanzó Nivel 10 y es el MAESTRO MUNCHKIN!`);
+      this.lastActivity = Date.now();
+      return { ok: true };
+    }
+
+    this.endTurnInternal();
+    this.lastActivity = Date.now();
+    return { ok: true };
+  }
+
+  runAway(playerId) {
+    const active = this.currentPlayer();
+    if (!active || active.id !== playerId) return { ok: false, error: 'No es tu turno.' };
+    if (this.phase !== 'combat' || !this.combat) return { ok: false, error: 'No hay combate activo.' };
+
+    const roll = 1 + Math.floor(Math.random() * 6);
+    let bonus = 0;
+    if (active.race?.raceName === 'Elfo' || active.race?.raceName === 'Gnomo' || active.race?.raceName === 'Centauro') bonus += 1;
+    if (active.classCard?.className === 'Mago') bonus += 2;
+    if (active.classCard?.className === 'Explorador') bonus += 1;
+    const total = roll + bonus;
+    const m = this.combat.monster;
+
+    if (total >= 5) {
+      this.pushLog(`🏃 ${active.name} saca ${roll}${bonus ? `+${bonus}` : ''} y HUYE con éxito de ${m.name}!`, '#38bdf8');
+    } else {
+      this.pushLog(`💥 ${active.name} saca ${roll}${bonus ? `+${bonus}` : ''} y sufre el MAL ROLLO de ${m.name}: ${m.badStuff}`, '#ef4444');
+      if (m.badEffect === 'lose_level') active.level = Math.max(1, active.level - 1);
+      else if (m.badEffect === 'lose_2levels') active.level = Math.max(1, active.level - 2);
+      else if (m.badEffect === 'lose_item') this.stripRandomItem(active);
+      else if (m.badEffect === 'lose_card' && active.hand.length > 0) this.doorDiscard.push(active.hand.pop());
+      else if (m.badEffect === 'death') {
+        active.equipped = { head: null, armor: null, foot: null, hand: [], bonus: [] };
+        active.hand = [];
+        for (let i = 0; i < 2; i++) {
+          const d = this.drawDoor();
+          const t = this.drawTreasure();
+          if (d) active.hand.push(d);
+          if (t) active.hand.push(t);
+        }
+      }
+    }
+
+    this.doorDiscard.push(m);
+    this.combat = null;
+    this.endTurnInternal();
+    this.lastActivity = Date.now();
+    return { ok: true };
+  }
+
+  lootRoom(playerId) {
+    const active = this.currentPlayer();
+    if (!active || active.id !== playerId) return { ok: false, error: 'No es tu turno.' };
+    if (this.phase !== 'loot_or_trouble') return { ok: false, error: 'Solo puedes saquear tras abrir puerta sin monstruo.' };
+
+    const card = this.drawDoor();
+    if (card) active.hand.push(card);
+    this.pushLog(`🎒 ${active.name} saquea la habitación y roba 1 carta de Puerta.`, active.color);
+    this.endTurnInternal();
+    this.lastActivity = Date.now();
+    return { ok: true };
+  }
+
+  endTurnInternal() {
+    // Charity: cap hand to 5 (6 for Dwarf)
+    const active = this.currentPlayer();
+    if (active) {
+      const limit = active.race?.raceName === 'Enano' ? 6 : 5;
+      while (active.hand.length > limit) {
+        const dropped = active.hand.pop();
+        if (dropped) this.doorDiscard.push(dropped);
+      }
+    }
+    this.turnIndex = (this.turnIndex + 1) % this.players.length;
+    this.turnNumber += 1;
+    this.phase = 'kick_door';
+  }
+
+  stepAI() {
+    if (this.phase === 'lobby' || this.phase === 'finished') return false;
+    const active = this.currentPlayer();
+    if (!active || !active.isAI) return false;
+
+    // Equip useful items/races/classes/steeds/GUAL first!
+    if (this.phase !== 'combat') {
+      for (const c of [...active.hand]) {
+        if (c.kind === 'gual' && active.level < 9) {
+          this.playCard(active.id, c.uid);
+          return true;
+        }
+        if ((c.kind === 'race' && !active.race) || (c.kind === 'class' && !active.classCard) || (c.kind === 'steed' && (!active.steed || c.bonus > active.steed.bonus))) {
+          this.playCard(active.id, c.uid);
+          return true;
+        }
+        if (c.kind === 'item') {
+          this.playCard(active.id, c.uid);
+          return true;
+        }
+      }
+    }
+
+    if (this.phase === 'kick_door') {
+      this.kickDoor(active.id);
+      return true;
+    }
+
+    if (this.phase === 'combat') {
+      if (this.canHeroWinCombat()) {
+        this.resolveCombat(active.id);
+        return true;
+      }
+      // Try playing a combat potion if it makes us win
+      const potion = active.hand.find((c) => c.kind === 'oneshot' && c.bonus > 0);
+      if (potion && this.getHeroSideStrength() + potion.bonus > this.getMonsterStrength()) {
+        this.playCard(active.id, potion.uid, 'hero');
+        return true;
+      }
+      const wall = active.hand.find((c) => c.kind === 'oneshot' && c.autoEscape);
+      if (wall) {
+        this.playCard(active.id, wall.uid, 'hero');
+        return true;
+      }
+      this.runAway(active.id);
+      return true;
+    }
+
+    if (this.phase === 'loot_or_trouble') {
+      // Look for trouble if we have a beatable monster in hand!
+      const myStr = this.getCombatStrength(active);
+      const beatable = active.hand.find((c) => c.kind === 'monster' && c.level < myStr);
+      if (beatable) {
+        this.playCard(active.id, beatable.uid);
+        return true;
+      }
+      this.lootRoom(active.id);
+      return true;
+    }
+    return false;
+  }
+
+  getStateForPlayer(viewerPlayerId) {
+    const viewer = this.players.find((p) => p.id === viewerPlayerId);
+    return {
+      gameType: 'munchkin',
+      roomId: this.roomId,
+      isPublic: this.isPublic,
+      phase: this.phase,
+      hostPlayerId: this.hostPlayerId,
+      turnIndex: this.turnIndex,
+      turnNumber: this.turnNumber,
+      winnerSeat: this.winnerSeat,
+      winReason: this.winReason,
+      enabledExpansions: this.enabledExpansions,
+      activeDungeon: this.activeDungeon,
+      doorDeckCount: this.doorDeck.length,
+      treasureDeckCount: this.treasureDeck.length,
+      combat: this.combat
+        ? {
+            monster: this.combat.monster,
+            monsterStrength: this.getMonsterStrength(),
+            heroStrength: this.getHeroSideStrength(),
+            canWin: this.canHeroWinCombat(),
+            extraTreasures: this.combat.extraTreasures
+          }
+        : null,
+      myHand: viewer?.hand || [],
+      players: this.players.map((p) => ({
+        id: p.id,
+        seatIndex: p.seatIndex,
+        name: p.name,
+        color: p.color,
+        isAI: p.isAI,
+        connected: p.connected,
+        level: p.level || 1,
+        gearBonus: this.getGearBonus(p),
+        strength: this.getCombatStrength(p),
+        race: p.race || null,
+        classCard: p.classCard || null,
+        steed: p.steed || null,
+        equipped: p.equipped || { head: null, armor: null, foot: null, hand: [], bonus: [] },
+        handCount: p.hand?.length || 0
+      })),
+      log: this.log,
+      chat: this.chat
+    };
+  }
+}

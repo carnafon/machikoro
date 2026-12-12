@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { WebSocketServer } from 'ws';
 import { RoomManager } from './RoomManager.js';
+import { GAMES_REGISTRY } from '../shared/gamesRegistry.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,7 +25,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'tabletop-ander-games',
-    games: ['machikoro2', 'trio', 'fujiflush', 'littletavern', 'powerhungrypets', 'camelup', 'deadofwinter', 'catan', 'iberia', 'kingoftokyo'],
+    games: Object.keys(GAMES_REGISTRY),
     uptimeSec: Math.round(process.uptime()),
     ...roomManager.getStats()
   });
@@ -118,7 +119,9 @@ wss.on('connection', (ws) => {
         name: msg.name,
         color: msg.color,
         sessionToken: msg.sessionToken,
-        variant: msg.variant
+        variant: msg.variant,
+        munchkinExpansions: msg.munchkinExpansions,
+        bangMode: msg.bangMode
       });
 
       if (!res.ok) {
@@ -161,8 +164,61 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'start_game') {
-      const defaultTotal = currentRoom.gameType === 'fujiflush' ? 5 : 4;
+      const defaultTotal = GAMES_REGISTRY[currentRoom.gameType]?.defaultBotsTotal || 4;
       res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || defaultTotal);
+    } else if (currentRoom.gameType === 'virus') {
+      if (msg.type === 'virus_play') res = game.playCard(playerId, msg.cardUid, msg.params || {});
+      else if (msg.type === 'virus_discard') res = game.discardHand(playerId, msg.uids || []);
+      else return;
+    } else if (currentRoom.gameType === 'munchkin') {
+      if (msg.type === 'munchkin_set_expansions') res = game.setExpansions(playerId, msg.expansions || []);
+      else if (msg.type === 'munchkin_kick_door') res = game.kickDoor(playerId);
+      else if (msg.type === 'munchkin_play') res = game.playCard(playerId, msg.cardUid, msg.targetSide || 'hero');
+      else if (msg.type === 'munchkin_sell') res = game.sellCardForLevel(playerId, msg.cardUid);
+      else if (msg.type === 'munchkin_win_combat') res = game.resolveCombat(playerId);
+      else if (msg.type === 'munchkin_run') res = game.runAway(playerId);
+      else if (msg.type === 'munchkin_loot') res = game.lootRoom(playerId);
+      else return;
+    } else if (currentRoom.gameType === 'bang') {
+      if (msg.type === 'bang_set_mode') res = game.setMode(playerId, msg.mode);
+      else if (msg.type === 'bang_play_card') res = game.playCard(playerId, msg.cardUid, msg.targetSeat);
+      else if (msg.type === 'bang_end_turn') res = game.endCardTurn(playerId);
+      else if (msg.type === 'bang_roll') res = game.rollBangDice(playerId);
+      else if (msg.type === 'bang_toggle_die') res = game.toggleBangDie(playerId, msg.dieIndex);
+      else if (msg.type === 'bang_resolve_dice') res = game.resolveBangDice(playerId);
+      else if (msg.type === 'bang_assign_die') res = game.assignBangDieTarget(playerId, msg.targetSeat);
+      else return;
+    } else if (currentRoom.gameType === 'sushigo') {
+      if (msg.type === 'sushi_pick') res = game.pickCard(playerId, msg.cardUid, msg.secondCardUid || null);
+      else return;
+    } else if (currentRoom.gameType === 'forbiddenisland') {
+      if (msg.type === 'island_move') res = game.movePlayer(playerId, msg.tileId);
+      else if (msg.type === 'island_shore') res = game.shoreUp(playerId, msg.tileId);
+      else if (msg.type === 'island_give') res = game.giveCard(playerId, msg.cardUid, msg.targetSeat);
+      else if (msg.type === 'island_capture') res = game.captureTreasure(playerId);
+      else if (msg.type === 'island_special') res = game.useSpecialCard(playerId, msg.cardUid, msg.tileId);
+      else if (msg.type === 'island_end_turn') res = game.endTurn(playerId);
+      else return;
+    } else if (currentRoom.gameType === 'hitster') {
+      if (msg.type === 'hitster_place') res = game.placeSong(playerId, msg.slotIndex);
+      else if (msg.type === 'hitster_skip') res = game.spendTokenSkip(playerId);
+      else if (msg.type === 'hitster_buy_card') res = game.spendTokenBuyCard(playerId);
+      else return;
+    } else if (currentRoom.gameType === 'awkwardguests') {
+      if (msg.type === 'guests_investigate') res = game.investigate(playerId, msg.topic, msg.targetSeat);
+      else if (msg.type === 'guests_solve') res = game.solveCrime(playerId, msg.killerId, msg.weaponId, msg.motiveId);
+      else return;
+    } else if (currentRoom.gameType === 'splendor') {
+      if (msg.type === 'splendor_take_gems') res = game.takeGems(playerId, msg.colors || []);
+      else if (msg.type === 'splendor_buy') res = game.buyCard(playerId, msg.tier, msg.indexOrUid, Boolean(msg.fromReserved));
+      else if (msg.type === 'splendor_reserve') res = game.reserveCard(playerId, msg.tier, msg.index);
+      else return;
+    } else if (currentRoom.gameType === 'codenames') {
+      if (msg.type === 'codenames_clue') res = game.giveClue(playerId, msg.word, msg.count);
+      else if (msg.type === 'codenames_guess') res = game.guessCard(playerId, msg.cardIndex);
+      else if (msg.type === 'codenames_end') res = game.endGuessing(playerId);
+      else if (msg.type === 'codenames_toggle_role') res = game.toggleRole(playerId);
+      else return;
     } else if (currentRoom.gameType === 'kingoftokyo') {
       // === KING OF TOKYO ACTIONS ===
       switch (msg.type) {

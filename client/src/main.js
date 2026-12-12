@@ -33,6 +33,9 @@ import { DeadOfWinterScene } from './graphics/DeadOfWinterScene.js';
 import { CatanScene } from './graphics/CatanScene.js';
 import { IberiaScene } from './graphics/IberiaScene.js';
 import { TokyoScene } from './graphics/TokyoScene.js';
+import { ExtraGamesScene, EXTRA_GAME_TYPES } from './graphics/ExtraGamesScene.js';
+import { renderExtraGameHUD, renderMunchkinExpansionsPicker, extraUIState, resetExtraUI } from './newGamesUI.js';
+import { hitsterAudio } from './audio/HitsterAudio.js';
 import { CameraController } from './controls/CameraController.js';
 import { GameClient } from './network/GameClient.js';
 
@@ -132,6 +135,10 @@ const appState = {
   kotDockTab: 'dice', // 'dice' | 'market' | 'monsters'
   kotDockCollapsed: false,
 
+  // Munchkin & Bang! pre-game room configuration
+  munchkinExpansions: ['exp2_hacha', 'exp4_monturas'],
+  bangMode: 'cards', // 'cards' | 'dice'
+
   // Visual showcase state
   previewGame: 'kingoftokyo',
   victoryConfettiFired: false
@@ -156,6 +163,9 @@ const inviteBannerCode = document.getElementById('invite-banner-code');
 const publicRoomsBox = document.getElementById('public-rooms-box');
 const publicRoomsList = document.getElementById('public-rooms-list');
 const trioVariantRow = document.getElementById('trio-variant-row');
+const munchkinExpRow = document.getElementById('munchkin-expansions-row');
+const munchkinExpPicker = document.getElementById('munchkin-expansions-picker');
+const bangModeRow = document.getElementById('bang-mode-row');
 const inputName = document.getElementById('input-name');
 const inputRoomCode = document.getElementById('input-room-code');
 const colorPicker = document.getElementById('color-picker');
@@ -164,6 +174,9 @@ const waitingOverlay = document.getElementById('waiting-overlay');
 const waitRoomId = document.getElementById('wait-room-id');
 const waitGameName = document.getElementById('wait-game-name');
 const waitTrioVariant = document.getElementById('wait-trio-variant');
+const waitMunchkinExp = document.getElementById('wait-munchkin-expansions');
+const waitMunchkinPicker = document.getElementById('wait-munchkin-picker');
+const waitBangMode = document.getElementById('wait-bang-mode');
 const waitingSeats = document.getElementById('waiting-seats');
 const btnStartBots = document.getElementById('btn-start-bots');
 const btnStartHumans = document.getElementById('btn-start-humans');
@@ -215,6 +228,9 @@ const kotDock = document.getElementById('kot-dock');
 const kotDockContent = document.getElementById('kot-dock-content');
 const kotYieldModal = document.getElementById('kot-yield-modal');
 const kotYieldDesc = document.getElementById('kot-yield-desc');
+const extraDock = document.getElementById('extra-dock');
+const extraDockTabs = document.getElementById('extra-dock-tabs');
+const extraDockContent = document.getElementById('extra-dock-content');
 
 const logDrawer = document.getElementById('log-drawer');
 const logList = document.getElementById('log-list');
@@ -248,6 +264,7 @@ let dowScene = null;
 let catanScene = null;
 let iberiaScene = null;
 let tokyoScene = null;
+let extraScene = null;
 let cameraCtrl = null;
 
 try {
@@ -261,6 +278,7 @@ try {
   catanScene = new CatanScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
   iberiaScene = new IberiaScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
   tokyoScene = new TokyoScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
+  extraScene = new ExtraGamesScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
   cameraCtrl = new CameraController(mkScene.camera, canvas, {
     onTap: (clientX, clientY) => {
       if (
@@ -315,6 +333,17 @@ try {
         const dieIndex = tokyoScene.pickDie(clientX, clientY, canvas);
         if (dieIndex !== null) {
           client.send({ type: 'kot_toggle_keep', dieIndex });
+        }
+      } else if (EXTRA_GAME_TYPES.includes(appState.game?.gameType) && extraScene) {
+        const pick = extraScene.pick3D(clientX, clientY, canvas);
+        if (pick?.action === 'codenames_card' && appState.game.phase === 'guess') {
+          client.send({ type: 'codenames_guess', cardIndex: pick.index });
+        } else if (pick?.action === 'island_tile' && isMyTurn() && appState.game.phase === 'playing') {
+          if (extraUIState.islandMode === 'shore' && pick.state === 'flooded') {
+            client.send({ type: 'island_shore', tileId: pick.tileId });
+          } else {
+            client.send({ type: 'island_move', tileId: pick.tileId });
+          }
         }
       }
     }
@@ -428,6 +457,11 @@ function processEvents(events = []) {
     } else if (ev.type === 'kot_eliminated') {
       const pName = appState.game?.players?.[ev.seat]?.name || 'Un Kaiju';
       showToast(`💀 ¡${pName} ha caído en combate!`, 'error');
+    } else if (ev.type === 'hitster_result') {
+      extraScene?.triggerBurst(ev.correct ? 0x4ade80 : 0xef4444);
+      showToast(`${ev.correct ? '✅' : '❌'} ${ev.title} (${ev.artist}) — Año ${ev.year}`, ev.correct ? 'info' : 'error');
+    } else if (ev.type === 'codenames_reveal' || ev.type === 'splendor_buy' || ev.type === 'island_treasure' || ev.type === 'munchkin_win_combat' || ev.type === 'virus_play' || ev.type === 'bang_hit') {
+      extraScene?.triggerBurst(ev.type === 'bang_hit' ? 0xef4444 : 0xfacc15);
     }
   }
 }
@@ -437,6 +471,8 @@ function openHomePortal(leaveServerRoom = false) {
   if (leaveServerRoom && appState.roomId) {
     client.send({ type: 'leave_room' });
   }
+  hitsterAudio.stop();
+  resetExtraUI();
   appState.screen = 'home';
   appState.roomId = null;
   appState.game = null;
@@ -487,25 +523,37 @@ function selectGameForLobby(gameId) {
   inputRoomCode.placeholder = `${def.codePrefix}XXXX`;
 
   const isTrio = def.id === 'trio';
-  const isFuji = def.id === 'fujiflush';
-  const isTavern = def.id === 'littletavern';
-  const isPets = def.id === 'powerhungrypets';
-  const isCamel = def.id === 'camelup';
-  const isDow = def.id === 'deadofwinter';
-  const isCatan = def.id === 'catan';
-  const isIberia = def.id === 'iberia';
-  const isKot = def.id === 'kingoftokyo';
+  const isMunchkin = def.id === 'munchkin';
+  const isBang = def.id === 'bang';
   trioVariantRow.classList.toggle('hidden', !isTrio);
+  munchkinExpRow.classList.toggle('hidden', !isMunchkin);
+  bangModeRow.classList.toggle('hidden', !isBang);
+
+  if (isMunchkin) {
+    renderMunchkinExpansionsPicker(munchkinExpPicker, appState.munchkinExpansions, (nextList) => {
+      appState.munchkinExpansions = nextList;
+      selectGameForLobby('munchkin');
+    });
+  }
+  if (isBang) {
+    document.getElementById('btn-bang-cards').classList.toggle('active', appState.bangMode !== 'dice');
+    document.getElementById('btn-bang-dice').classList.toggle('active', appState.bangMode === 'dice');
+  }
+
   const btnSolo = document.getElementById('btn-play-solo');
   btnSolo.style.background = def.gradient;
   const botCount = (def.defaultBotsTotal || 4) - 1;
   btnSolo.querySelector('span').textContent = `🎲 Partida Rápida (Tú vs ${botCount} Bots IA)`;
 
-  if (isTrio || isFuji || isTavern || isPets || isCamel || isDow || isCatan || isIberia || isKot) {
+  if (EXTRA_GAME_TYPES.includes(def.id)) {
+    extraScene?.ensureTheme(def.id);
+  }
+
+  if (def.id !== 'machikoro2') {
     cameraCtrl?.focusTable(0);
     if (cameraCtrl) {
-      cameraCtrl.desiredDistance = isIberia ? 50 : isCamel || isDow || isCatan || isKot ? 48 : isFuji ? 46 : isTavern ? 44 : 42;
-      cameraCtrl.desiredPhi = isIberia || isCatan ? 0.66 : isPets || isCamel || isDow || isKot ? 0.72 : 0.74;
+      cameraCtrl.desiredDistance = def.id === 'iberia' || def.id === 'codenames' ? 50 : 47;
+      cameraCtrl.desiredPhi = def.id === 'iberia' || def.id === 'catan' || def.id === 'codenames' || def.id === 'forbiddenisland' ? 0.64 : 0.72;
     }
   } else {
     cameraCtrl?.focusTable(0);
@@ -518,8 +566,9 @@ function selectGameForLobby(gameId) {
 function renderHomeGrid() {
   const stats = appState.latestStats;
   const totalOnline = stats?.totalPlayers || 0;
+  const gameCount = Object.keys(GAMES_REGISTRY).length;
   homeOnlinePill.textContent = stats
-    ? `🟢 ${totalOnline} jugadores en línea · 10 mesas 3D activas`
+    ? `🟢 ${totalOnline} jugadores en línea · ${gameCount} mesas 3D activas`
     : '⏳ Conectando con Tabletop Ander Games...';
 
   gamesGrid.innerHTML = '';
@@ -668,34 +717,18 @@ const client = new GameClient({
       lobbyError.classList.add('hidden');
 
       syncActive3DScene(msg.state);
-      if (
-        appState.selectedGame === 'trio' ||
-        appState.selectedGame === 'fujiflush' ||
-        appState.selectedGame === 'littletavern' ||
-        appState.selectedGame === 'powerhungrypets' ||
-        appState.selectedGame === 'camelup' ||
-        appState.selectedGame === 'deadofwinter' ||
-        appState.selectedGame === 'catan' ||
-        appState.selectedGame === 'iberia' ||
-        appState.selectedGame === 'kingoftokyo'
-      ) {
+      if (appState.selectedGame !== 'machikoro2') {
         if (cameraCtrl) {
           cameraCtrl.desiredTarget.set(0, 0, 0);
           cameraCtrl.desiredDistance =
-            appState.selectedGame === 'iberia'
-              ? 50
-              : appState.selectedGame === 'camelup' ||
-                  appState.selectedGame === 'deadofwinter' ||
-                  appState.selectedGame === 'catan' ||
-                  appState.selectedGame === 'kingoftokyo'
-                ? 48
-                : appState.selectedGame === 'fujiflush'
-                  ? 46
-                  : appState.selectedGame === 'powerhungrypets'
-                    ? 42
-                    : 43;
+            appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames' ? 50 : 47;
           cameraCtrl.desiredPhi =
-            appState.selectedGame === 'iberia' || appState.selectedGame === 'catan' ? 0.66 : 0.72;
+            appState.selectedGame === 'iberia' ||
+            appState.selectedGame === 'catan' ||
+            appState.selectedGame === 'codenames' ||
+            appState.selectedGame === 'forbiddenisland'
+              ? 0.64
+              : 0.72;
           cameraCtrl.desiredTheta = 0;
         }
       } else {
@@ -740,6 +773,8 @@ function syncActive3DScene(gameState) {
     iberiaScene?.syncState(gameState);
   } else if (gameState.gameType === 'kingoftokyo') {
     tokyoScene?.syncState(gameState);
+  } else if (EXTRA_GAME_TYPES.includes(gameState.gameType)) {
+    extraScene?.syncState(gameState);
   } else {
     mkScene?.syncState(gameState);
   }
@@ -780,14 +815,15 @@ function renderAll() {
   const isCatan = g.gameType === 'catan';
   const isIberia = g.gameType === 'iberia';
   const isKot = g.gameType === 'kingoftokyo';
-  const isMK = !isTrio && !isFuji && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia && !isKot;
+  const isExtra = EXTRA_GAME_TYPES.includes(g.gameType);
+  const isMK = !isTrio && !isFuji && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia && !isKot && !isExtra;
 
   marketDock.classList.toggle('hidden', !isMK);
   globalLandmarksStrip.classList.toggle('hidden', !isMK);
   trioDock.classList.toggle('hidden', !isTrio);
   trioRevealsStrip.classList.toggle('hidden', !isTrio);
   fujiDock.classList.toggle('hidden', !isFuji);
-  fujiStatusStrip.classList.toggle('hidden', !isFuji && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia && !isKot);
+  fujiStatusStrip.classList.toggle('hidden', !isFuji && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia && !isKot && !isExtra);
   tavernDock.classList.toggle('hidden', !isTavern);
   petsDock.classList.toggle('hidden', !isPets);
   camelDock.classList.toggle('hidden', !isCamel);
@@ -795,7 +831,8 @@ function renderAll() {
   catanDock.classList.toggle('hidden', !isCatan);
   iberiaDock.classList.toggle('hidden', !isIberia);
   kotDock.classList.toggle('hidden', !isKot);
-  actionBar.classList.toggle('hidden', !isMK && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia && !isKot);
+  extraDock.classList.toggle('hidden', !isExtra);
+  actionBar.classList.toggle('hidden', !isMK && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia && !isKot && !isExtra);
 
   if (!isTavern) tavernEventModal.classList.add('hidden');
   if (!isPets) petsTargetModal.classList.add('hidden');
@@ -830,6 +867,17 @@ function renderAll() {
   } else if (isKot) {
     swapModal.classList.add('hidden');
     renderTokyoHUD();
+  } else if (isExtra) {
+    swapModal.classList.add('hidden');
+    renderExtraGameHUD({
+      game: g,
+      me: getMe(),
+      isMyTurn: isMyTurn(),
+      els: { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockTabs, extraDockContent },
+      send: (payload) => client.send(payload),
+      showToast,
+      rerender: () => renderAll()
+    });
   } else {
     renderMachiKoroHUD();
   }
@@ -2725,6 +2773,31 @@ function renderWaitingRoom() {
     document.getElementById('btn-wait-spicy').disabled = !isHost;
   }
 
+  // Munchkin Selectable Expansions in Waiting Room (editable by Host before starting!)
+  const isMunchkin = g.gameType === 'munchkin';
+  waitMunchkinExp.classList.toggle('hidden', !isMunchkin);
+  if (isMunchkin) {
+    renderMunchkinExpansionsPicker(
+      waitMunchkinPicker,
+      g.enabledExpansions || [],
+      (nextList) => {
+        appState.munchkinExpansions = nextList;
+        client.send({ type: 'munchkin_set_expansions', expansions: nextList });
+      },
+      !isHost
+    );
+  }
+
+  // Bang! Cards OR Dice Mode Toggle in Waiting Room (editable by Host before starting!)
+  const isBang = g.gameType === 'bang';
+  waitBangMode.classList.toggle('hidden', !isBang);
+  if (isBang) {
+    document.getElementById('btn-wait-bang-cards').classList.toggle('active', g.mode !== 'dice');
+    document.getElementById('btn-wait-bang-dice').classList.toggle('active', g.mode === 'dice');
+    document.getElementById('btn-wait-bang-cards').disabled = !isHost;
+    document.getElementById('btn-wait-bang-dice').disabled = !isHost;
+  }
+
   const rows = [];
   for (let idx = 0; idx < Math.min(maxSeats, displaySlots); idx++) {
     const p = g.players[idx];
@@ -3384,6 +3457,7 @@ function renderVictoryModal() {
   const isCatan = g.gameType === 'catan';
   const isIberia = g.gameType === 'iberia';
   const isKot = g.gameType === 'kingoftokyo';
+  const isExtra = EXTRA_GAME_TYPES.includes(g.gameType);
 
   if (isDow) {
     if (Array.isArray(g.winnerSeats) && g.winnerSeats.length > 0) {
@@ -3392,6 +3466,10 @@ function renderVictoryModal() {
     } else {
       victoryTitle.textContent = '💀 ¡El Invierno ha Vencido!';
     }
+  } else if (g.gameType === 'forbiddenisland') {
+    victoryTitle.textContent = g.coopWon ? '🚁 ¡Victoria Cooperativa!' : '🌊 ¡La Isla se Hundió!';
+  } else if (g.gameType === 'codenames' || g.gameType === 'bang') {
+    victoryTitle.textContent = '🏆 ¡Fin de la Partida!';
   } else if ((isFuji || isCamel || isIberia) && Array.isArray(g.winnerSeats) && g.winnerSeats.length > 1) {
     const names = g.winnerSeats.map((s) => g.players[s]?.name).filter(Boolean).join(' & ');
     victoryTitle.textContent = `🤝 ¡${names} Ganan!`;
@@ -3412,13 +3490,23 @@ function renderVictoryModal() {
             ? b.tokens - a.tokens
             : isDow
               ? Number(b.wonMatch) - Number(a.wonMatch)
-              : isCatan
+              : isCatan || g.gameType === 'splendor'
                 ? b.vp - a.vp
-                : isIberia
+                : isIberia || g.gameType === 'sushigo'
                   ? b.score - a.score
                   : isKot
                     ? Number(b.alive) - Number(a.alive) || b.vp - a.vp || b.hp - a.hp
-                    : b.landmarks.length - a.landmarks.length || b.coins - a.coins
+                    : g.gameType === 'virus'
+                      ? (b.healthyCount || 0) - (a.healthyCount || 0)
+                      : g.gameType === 'munchkin'
+                        ? (b.level || 1) - (a.level || 1)
+                        : g.gameType === 'hitster'
+                          ? (b.timeline?.length || 0) - (a.timeline?.length || 0)
+                          : g.gameType === 'bang'
+                            ? Number(b.alive) - Number(a.alive) || (b.hp || 0) - (a.hp || 0)
+                            : isExtra
+                              ? 0
+                              : b.landmarks.length - a.landmarks.length || b.coins - a.coins
   );
   victoryStandings.innerHTML = sorted
     .map((p, i) => {
@@ -3442,7 +3530,25 @@ function renderVictoryModal() {
                       ? `🚂 ${p.score} pts`
                       : isKot
                         ? `${p.monster?.emoji || '🦖'} ⭐ ${p.vp} · ${p.alive ? `❤️ ${p.hp}` : '💀 KO'}`
-                        : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
+                        : g.gameType === 'virus'
+                          ? `🏥 ${p.healthyCount}/4 órganos sanos`
+                          : g.gameType === 'munchkin'
+                            ? `🪓 Nivel ${p.level}/10 · ⚔️ ${p.strength}`
+                            : g.gameType === 'bang'
+                              ? `${p.role?.emoji || '🤠'} ${p.role?.name || ''} · ${p.alive ? `❤️ ${p.hp}` : '💀 KO'}`
+                              : g.gameType === 'sushigo'
+                                ? `🍣 ${p.score} pts · 🍮 ${p.puddings}`
+                                : g.gameType === 'forbiddenisland'
+                                  ? `${p.role?.emoji || '🏝️'} ${p.role?.name || ''}`
+                                  : g.gameType === 'hitster'
+                                    ? `💿 ${p.timeline?.length || 0}/${g.targetCards} éxitos · 🪙 ${p.tokens}`
+                                    : g.gameType === 'awkwardguests'
+                                      ? `🔎 ${p.cluesCount || 0} pistas`
+                                      : g.gameType === 'splendor'
+                                        ? `💎 ${p.vp} Prestigio · 🃏 ${p.cardsCount}`
+                                        : g.gameType === 'codenames'
+                                          ? `${p.team === 'red' ? '🔴 Rojo' : '🔵 Azul'} (${p.role === 'spymaster' ? 'Jefe' : 'Agente'})`
+                                          : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
       return `<div class="seat-row" style="border-left-color:${p.color}">
         <span>#${i + 1} ${p.name}</span>
         <span>${right}</span>
@@ -3508,6 +3614,30 @@ function initUI() {
     client.send({ type: 'trio_set_variant', variant: 'spicy' });
   });
 
+  // Bang! Cards OR Dice mode selector (Lobby)
+  const btnBangCards = document.getElementById('btn-bang-cards');
+  const btnBangDice = document.getElementById('btn-bang-dice');
+  btnBangCards.addEventListener('click', () => {
+    appState.bangMode = 'cards';
+    btnBangCards.classList.add('active');
+    btnBangDice.classList.remove('active');
+  });
+  btnBangDice.addEventListener('click', () => {
+    appState.bangMode = 'dice';
+    btnBangDice.classList.add('active');
+    btnBangCards.classList.remove('active');
+  });
+
+  // Bang! Cards OR Dice mode selector (Waiting Room)
+  document.getElementById('btn-wait-bang-cards').addEventListener('click', () => {
+    appState.bangMode = 'cards';
+    client.send({ type: 'bang_set_mode', mode: 'cards' });
+  });
+  document.getElementById('btn-wait-bang-dice').addEventListener('click', () => {
+    appState.bangMode = 'dice';
+    client.send({ type: 'bang_set_mode', mode: 'dice' });
+  });
+
   const joinWithMode = (mode) => {
     lobbyError.classList.add('hidden');
     const name = inputName.value.trim() || 'Jugador';
@@ -3520,7 +3650,9 @@ function initUI() {
       name,
       color: appState.selectedColor,
       sessionToken: appState.sessionToken,
-      variant: appState.trioVariant
+      variant: appState.trioVariant,
+      munchkinExpansions: appState.munchkinExpansions,
+      bangMode: appState.bangMode
     });
     if (!sentImmediately) {
       lobbyError.textContent = '⏳ Conectando con el servidor... entrarás en cuanto responda.';
@@ -3818,53 +3950,31 @@ function initUI() {
     client.send({ type: 'kot_yield', yieldTokyo: true });
   });
 
+  // Universal Extra Dock collapse toggle
+  document.getElementById('btn-collapse-extra').addEventListener('click', (e) => {
+    extraUIState.dockCollapsed = !extraUIState.dockCollapsed;
+    e.currentTarget.textContent = extraUIState.dockCollapsed ? '▴' : '▾';
+    renderAll();
+  });
+
   // Camera buttons
   document.getElementById('btn-cam-table').addEventListener('click', () => {
-    if (
-      (appState.selectedGame === 'trio' ||
-        appState.selectedGame === 'fujiflush' ||
-        appState.selectedGame === 'littletavern' ||
-        appState.selectedGame === 'powerhungrypets' ||
-        appState.selectedGame === 'camelup' ||
-        appState.selectedGame === 'deadofwinter' ||
-        appState.selectedGame === 'catan' ||
-        appState.selectedGame === 'iberia' ||
-        appState.selectedGame === 'kingoftokyo') &&
-      cameraCtrl
-    ) {
+    if (appState.selectedGame !== 'machikoro2' && cameraCtrl) {
       cameraCtrl.desiredTarget.set(0, 0, 0);
-      cameraCtrl.desiredDistance =
-        appState.selectedGame === 'iberia'
-          ? 50
-          : appState.selectedGame === 'camelup' ||
-              appState.selectedGame === 'deadofwinter' ||
-              appState.selectedGame === 'catan' ||
-              appState.selectedGame === 'kingoftokyo'
-            ? 48
-            : appState.selectedGame === 'fujiflush'
-              ? 46
-              : appState.selectedGame === 'powerhungrypets'
-                ? 42
-                : 43;
+      cameraCtrl.desiredDistance = appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames' ? 50 : 47;
       cameraCtrl.desiredPhi =
-        appState.selectedGame === 'iberia' || appState.selectedGame === 'catan' ? 0.66 : 0.72;
+        appState.selectedGame === 'iberia' ||
+        appState.selectedGame === 'catan' ||
+        appState.selectedGame === 'codenames' ||
+        appState.selectedGame === 'forbiddenisland'
+          ? 0.64
+          : 0.72;
     } else {
       cameraCtrl?.focusTable(Math.max(0, appState.mySeatIndex));
     }
   });
   document.getElementById('btn-cam-my-town').addEventListener('click', () => {
-    if (
-      (appState.selectedGame === 'trio' ||
-        appState.selectedGame === 'fujiflush' ||
-        appState.selectedGame === 'littletavern' ||
-        appState.selectedGame === 'powerhungrypets' ||
-        appState.selectedGame === 'camelup' ||
-        appState.selectedGame === 'deadofwinter' ||
-        appState.selectedGame === 'catan' ||
-        appState.selectedGame === 'iberia' ||
-        appState.selectedGame === 'kingoftokyo') &&
-      cameraCtrl
-    ) {
+    if (appState.selectedGame !== 'machikoro2' && cameraCtrl) {
       cameraCtrl.desiredTarget.set(0, 0, 10);
       cameraCtrl.desiredDistance = 26;
       cameraCtrl.desiredPhi = 0.88;
@@ -3930,7 +4040,7 @@ function initUI() {
   });
   document.getElementById('btn-skip-swap').addEventListener('click', () => client.send({ type: 'swap', skip: true }));
 
-  // Check if opened via direct invite link (?room=KOT-XXXX, IBE-XXXX, CAT-XXXX, DOW-XXXX, CAM-XXXX, PET-XXXX, TAV-XXXX, FUJ-XXXX, TRI-XXXX or MK2-XXXX)
+  // Check if opened via direct invite link (?room=XXXX)
   renderHomeGrid();
   const params = new URLSearchParams(window.location.search);
   const invited = params.get('room');
@@ -3944,7 +4054,7 @@ function initUI() {
   }
 }
 
-// === 60FPS RENDER LOOP (Switches cleanly across all 10 Tabletop Ander Games 3D scenes!) ===
+// === 60FPS RENDER LOOP (Switches cleanly across all 19 Tabletop Ander Games 3D scenes!) ===
 let lastTime = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
@@ -3975,6 +4085,9 @@ function loop(now) {
     iberiaScene.render(dt);
   } else if (activeType === 'kingoftokyo' && tokyoScene) {
     tokyoScene.render(dt);
+  } else if (EXTRA_GAME_TYPES.includes(activeType) && extraScene) {
+    extraScene.ensureTheme(activeType);
+    extraScene.render(dt);
   } else {
     mkScene?.render(dt);
   }

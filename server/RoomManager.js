@@ -8,6 +8,15 @@ import { DeadOfWinterGame } from './DeadOfWinterGame.js';
 import { CatanGame } from './CatanGame.js';
 import { IberiaGame } from './IberiaGame.js';
 import { KingOfTokyoGame } from './KingOfTokyoGame.js';
+import { VirusGame } from './VirusGame.js';
+import { MunchkinGame } from './MunchkinGame.js';
+import { BangGame } from './BangGame.js';
+import { SushiGoGame } from './SushiGoGame.js';
+import { ForbiddenIslandGame } from './ForbiddenIslandGame.js';
+import { HitsterGame } from './HitsterGame.js';
+import { AwkwardGuestsGame } from './AwkwardGuestsGame.js';
+import { SplendorGame } from './SplendorGame.js';
+import { CodenamesGame } from './CodenamesGame.js';
 import { GAMES_REGISTRY, inferGameTypeFromRoomCode } from '../shared/gamesRegistry.js';
 
 const EMPTY_PRIVATE_TTL_MS = 5 * 60 * 1000;
@@ -32,6 +41,15 @@ function createGameInstance(gameType, roomId, isPublic) {
   if (gameType === 'catan') return new CatanGame(roomId, isPublic);
   if (gameType === 'iberia') return new IberiaGame(roomId, isPublic);
   if (gameType === 'kingoftokyo') return new KingOfTokyoGame(roomId, isPublic);
+  if (gameType === 'virus') return new VirusGame(roomId, isPublic);
+  if (gameType === 'munchkin') return new MunchkinGame(roomId, isPublic);
+  if (gameType === 'bang') return new BangGame(roomId, isPublic);
+  if (gameType === 'sushigo') return new SushiGoGame(roomId, isPublic);
+  if (gameType === 'forbiddenisland') return new ForbiddenIslandGame(roomId, isPublic);
+  if (gameType === 'hitster') return new HitsterGame(roomId, isPublic);
+  if (gameType === 'awkwardguests') return new AwkwardGuestsGame(roomId, isPublic);
+  if (gameType === 'splendor') return new SplendorGame(roomId, isPublic);
+  if (gameType === 'codenames') return new CodenamesGame(roomId, isPublic);
   const mk = new MachiKoroGame(roomId, isPublic);
   mk.gameType = 'machikoro2';
   return mk;
@@ -40,16 +58,9 @@ function createGameInstance(gameType, roomId, isPublic) {
 export class RoomManager {
   constructor() {
     this.rooms = new Map(); // roomId -> { id, gameType, game, clients: Map<playerId, ws>, emptySince }
-    this.ensurePublicRoom('machikoro2');
-    this.ensurePublicRoom('trio');
-    this.ensurePublicRoom('fujiflush');
-    this.ensurePublicRoom('littletavern');
-    this.ensurePublicRoom('powerhungrypets');
-    this.ensurePublicRoom('camelup');
-    this.ensurePublicRoom('deadofwinter');
-    this.ensurePublicRoom('catan');
-    this.ensurePublicRoom('iberia');
-    this.ensurePublicRoom('kingoftokyo');
+    for (const gameId of Object.keys(GAMES_REGISTRY)) {
+      this.ensurePublicRoom(gameId);
+    }
   }
 
   ensurePublicRoom(gameType = 'machikoro2') {
@@ -69,26 +80,8 @@ export class RoomManager {
       }
     }
     // 3. Create a fresh public table for this game
-    const basePrefix =
-      type === 'trio'
-        ? 'TRIO-'
-        : type === 'fujiflush'
-          ? 'FUJ-MESA-'
-          : type === 'littletavern'
-            ? 'TAV-MESA-'
-            : type === 'powerhungrypets'
-              ? 'PET-MESA-'
-              : type === 'camelup'
-                ? 'CAM-MESA-'
-                : type === 'deadofwinter'
-                  ? 'DOW-MESA-'
-                  : type === 'catan'
-                    ? 'CAT-MESA-'
-                    : type === 'iberia'
-                      ? 'IBE-MESA-'
-                      : type === 'kingoftokyo'
-                        ? 'KOT-MESA-'
-                        : 'MK2-MESA-';
+    const codePrefix = GAMES_REGISTRY[type]?.codePrefix || 'TAG-';
+    const basePrefix = type === 'trio' ? 'TRIO-' : `${codePrefix}MESA-`;
     let idx = 1;
     while (this.rooms.has(`${basePrefix}${idx}`)) idx++;
     const id = `${basePrefix}${idx}`;
@@ -120,7 +113,7 @@ export class RoomManager {
     return room;
   }
 
-  joinRoom({ gameType, mode, roomCode, playerId, ws, name, color, sessionToken, variant }) {
+  joinRoom({ gameType, mode, roomCode, playerId, ws, name, color, sessionToken, variant, munchkinExpansions, bangMode }) {
     let room = null;
     const resolvedType = GAMES_REGISTRY[gameType]
       ? gameType
@@ -130,6 +123,12 @@ export class RoomManager {
       room = this.createPrivateRoom(resolvedType);
       if (resolvedType === 'trio' && variant === 'spicy') {
         room.game.variant = 'spicy';
+      }
+      if (resolvedType === 'munchkin' && Array.isArray(munchkinExpansions)) {
+        room.game.setExpansions(null, munchkinExpansions);
+      }
+      if (resolvedType === 'bang' && bangMode) {
+        room.game.setMode(null, bangMode);
       }
     } else if ((mode === 'private' || mode === 'rejoin') && roomCode) {
       const normalized = String(roomCode).trim().toUpperCase().replace(/\s+/g, '');
@@ -142,6 +141,12 @@ export class RoomManager {
       }
     } else {
       room = this.ensurePublicRoom(resolvedType);
+      // If first human joining an empty public lobby, apply their selected room config!
+      if (room.game.phase === 'lobby' && room.game.players.length === 0) {
+        if (resolvedType === 'trio' && variant === 'spicy') room.game.variant = 'spicy';
+        if (resolvedType === 'munchkin' && Array.isArray(munchkinExpansions)) room.game.setExpansions(null, munchkinExpansions);
+        if (resolvedType === 'bang' && bangMode) room.game.setMode(null, bangMode);
+      }
     }
 
     const res = room.game.addHumanPlayer(playerId, name, color, sessionToken);
@@ -258,18 +263,8 @@ export class RoomManager {
 
   getStats() {
     let totalPlayers = 0;
-    const byGame = {
-      machikoro2: 0,
-      trio: 0,
-      fujiflush: 0,
-      littletavern: 0,
-      powerhungrypets: 0,
-      camelup: 0,
-      deadofwinter: 0,
-      catan: 0,
-      iberia: 0,
-      kingoftokyo: 0
-    };
+    const byGame = {};
+    for (const gid of Object.keys(GAMES_REGISTRY)) byGame[gid] = 0;
     for (const room of this.rooms.values()) {
       totalPlayers += room.clients.size;
       if (byGame[room.gameType] !== undefined) {

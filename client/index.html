@@ -90,6 +90,21 @@
               </div>
             </div>
 
+            <!-- Munchkin Selectable Expansions Picker (Lobby) -->
+            <div id="munchkin-expansions-row" class="form-row hidden">
+              <label>🪓 Expansiones de Munchkin (elige antes de arrancar)</label>
+              <div id="munchkin-expansions-picker"></div>
+            </div>
+
+            <!-- Bang! Mode Picker: Cards OR Dice (Lobby) -->
+            <div id="bang-mode-row" class="form-row hidden">
+              <label>🤠 Modalidad de Bang!</label>
+              <div class="variant-toggle">
+                <button type="button" id="btn-bang-cards" class="var-btn active">🃏 Modo Cartas (Clásico)</button>
+                <button type="button" id="btn-bang-dice" class="var-btn">🎲 Modo Dados (El Juego de Dados)</button>
+              </div>
+            </div>
+
             <!-- Live Active Public Tables for Selected Game -->
             <div id="public-rooms-box" class="public-rooms-box hidden">
               <div class="form-row"><label>🟢 Mesas abiertas ahora (toca para unirte)</label></div>
@@ -142,6 +157,18 @@
           <div id="wait-trio-variant" class="variant-toggle hidden" style="margin-bottom:10px;">
             <button type="button" id="btn-wait-simple" class="var-btn active">🃏 Modo Simple</button>
             <button type="button" id="btn-wait-spicy" class="var-btn">🌶️ Modo Picante</button>
+          </div>
+
+          <!-- Munchkin Expansions Selector inside Waiting Room (Host) -->
+          <div id="wait-munchkin-expansions" class="hidden" style="margin-bottom:10px;">
+            <div style="font-size:12px;font-weight:700;color:#fb923c;margin-bottom:5px;">🪓 Expansiones activas en esta sala:</div>
+            <div id="wait-munchkin-picker"></div>
+          </div>
+
+          <!-- Bang! Cards/Dice Mode Toggle inside Waiting Room (Host) -->
+          <div id="wait-bang-mode" class="variant-toggle hidden" style="margin-bottom:10px;">
+            <button type="button" id="btn-wait-bang-cards" class="var-btn active">🃏 Modo Cartas</button>
+            <button type="button" id="btn-wait-bang-dice" class="var-btn">🎲 Modo Dados</button>
           </div>
 
           <div id="waiting-seats" class="waiting-seats"></div>
@@ -345,6 +372,15 @@
             <button id="btn-collapse-kot" class="collapse-btn" title="Plegar o desplegar">▾</button>
           </div>
           <div id="kot-dock-content" class="trio-dock-content"></div>
+        </footer>
+
+        <!-- UNIVERSAL ADAPTIVE DOCK (Virus!, Munchkin, Bang!, Sushi Go!, Isla Prohibida, Hitster, Incómodos Invitados, Splendor, Código Secreto) -->
+        <footer id="extra-dock" class="hud-bottom hidden">
+          <div class="dock-header-row">
+            <div id="extra-dock-tabs" class="dock-tabs"></div>
+            <button id="btn-collapse-extra" class="collapse-btn" title="Plegar o desplegar">▾</button>
+          </div>
+          <div id="extra-dock-content" class="trio-dock-content"></div>
         </footer>
       </div>
 

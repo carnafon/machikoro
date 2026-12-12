@@ -165,11 +165,164 @@ export const GAMES_REGISTRY = {
     maxPlayers: 6,
     defaultBotsTotal: 4,
     available: true
+  },
+  virus: {
+    id: 'virus',
+    name: 'Virus!',
+    tagline: '¡El éxito español más contagioso! Completa un cuerpo de 4 órganos sanos distintos mientras infectas a tus rivales y lanzas Tratamientos.',
+    badge: '3D · CARTAS & PIQUE',
+    playersLabel: '2–6 jugadores',
+    durationLabel: '15–20 min',
+    icon: '🦠',
+    accent: '#10b981',
+    gradient: 'linear-gradient(135deg, #059669, #ef4444)',
+    codePrefix: 'VIR-',
+    minPlayers: 2,
+    maxPlayers: 6,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  munchkin: {
+    id: 'munchkin',
+    name: 'Munchkin',
+    tagline: '¡Patea puertas, mata monstruos, equípate botín y traiciona a tus amigos hasta Nivel 10! Elige tus expansiones favoritas antes de empezar.',
+    badge: '3D · MAZMORRA + 8 EXPANSIONES',
+    playersLabel: '2–6 jugadores',
+    durationLabel: '30–45 min',
+    icon: '🪓',
+    accent: '#f97316',
+    gradient: 'linear-gradient(135deg, #ea580c, #b45309)',
+    codePrefix: 'MUN-',
+    minPlayers: 2,
+    maxPlayers: 6,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  bang: {
+    id: 'bang',
+    name: 'Bang!',
+    tagline: 'Duelo de roles ocultos en el Salvaje Oeste (Sheriff, Alguacil, Forajidos y Renegado). ¡Elige Modo Cartas o Modo Dados en la sala!',
+    badge: '3D · CARTAS O DADOS',
+    playersLabel: '3–7 jugadores',
+    durationLabel: '20–30 min',
+    icon: '🤠',
+    accent: '#eab308',
+    gradient: 'linear-gradient(135deg, #b45309, #dc2626)',
+    codePrefix: 'BNG-',
+    minPlayers: 3,
+    maxPlayers: 7,
+    defaultBotsTotal: 5,
+    available: true
+  },
+  sushigo: {
+    id: 'sushigo',
+    name: 'Sushi Go!',
+    tagline: 'Draft frenético en barra japonesa 3D: combina Tempura, Sashimi, Gyozas, Makis, Nigiris con Wasabi y guarda sitio para el Pudín.',
+    badge: '3D · DRAFT & COMBOS',
+    playersLabel: '2–5 jugadores',
+    durationLabel: '15 min',
+    icon: '🍣',
+    accent: '#fb7185',
+    gradient: 'linear-gradient(135deg, #e11d48, #f59e0b)',
+    codePrefix: 'SUS-',
+    minPlayers: 2,
+    maxPlayers: 5,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  forbiddenisland: {
+    id: 'forbiddenisland',
+    name: 'La Isla Prohibida',
+    tagline: 'Aventura COOPERATIVA en 3D: drena losetas inundadas, reúne los 4 Tesoros Sagrados con habilidades únicas y escapa en helicóptero.',
+    badge: '3D · COOPERATIVO',
+    playersLabel: '2–4 jugadores',
+    durationLabel: '25–35 min',
+    icon: '🏝️',
+    accent: '#0ea5e9',
+    gradient: 'linear-gradient(135deg, #0284c7, #10b981)',
+    codePrefix: 'ISL-',
+    minPlayers: 2,
+    maxPlayers: 4,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  hitster: {
+    id: 'hitster',
+    name: 'Hitster',
+    tagline: '¡Escucha el temazo sintetizado en directo, adivina su año y construye una línea temporal musical de 8 éxitos con fichas Hitster!',
+    badge: '3D · MÚSICA & TIMELINE',
+    playersLabel: '2–8 jugadores',
+    durationLabel: '20–30 min',
+    icon: '🎵',
+    accent: '#d946ef',
+    gradient: 'linear-gradient(135deg, #c026d3, #2563eb)',
+    codePrefix: 'HIT-',
+    minPlayers: 2,
+    maxPlayers: 8,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  awkwardguests: {
+    id: 'awkwardguests',
+    name: 'Incómodos Invitados',
+    tagline: 'Misterio lógico en la Mansión Walton: intercambia pistas con los demás detectives, descarta sospechosos y resuelve Asesino, Arma y Móvil.',
+    badge: '3D · DEDUCCIÓN & MISTERIO',
+    playersLabel: '2–6 jugadores',
+    durationLabel: '30–40 min',
+    icon: '🔎',
+    accent: '#f43f5e',
+    gradient: 'linear-gradient(135deg, #9f1239, #4338ca)',
+    codePrefix: 'GUE-',
+    minPlayers: 2,
+    maxPlayers: 6,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  splendor: {
+    id: 'splendor',
+    name: 'Splendor',
+    tagline: 'Comercio renacentista de gemas 3D: reúne Diamantes, Zafiros, Esmeraldas, Rubíes y Ónice, compra minas, atrae Nobles y llega a 15 puntos.',
+    badge: '3D · GEMAS & MOTOR',
+    playersLabel: '2–4 jugadores',
+    durationLabel: '25–30 min',
+    icon: '💎',
+    accent: '#3b82f6',
+    gradient: 'linear-gradient(135deg, #1d4ed8, #7c3aed)',
+    codePrefix: 'SPL-',
+    minPlayers: 2,
+    maxPlayers: 4,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  codenames: {
+    id: 'codenames',
+    name: 'Código Secreto',
+    tagline: 'Equipo Rojo vs Azul sobre un tablero 5×5 de 25 palabras 3D: da pistas magistrales, contacta a todos tus agentes... ¡y evita al Asesino!',
+    badge: '3D · EQUIPOS & PALABRAS',
+    playersLabel: '2–8 jugadores',
+    durationLabel: '15–20 min',
+    icon: '🕵️',
+    accent: '#ef4444',
+    gradient: 'linear-gradient(135deg, #dc2626, #2563eb)',
+    codePrefix: 'COD-',
+    minPlayers: 2,
+    maxPlayers: 8,
+    defaultBotsTotal: 4,
+    available: true
   }
 };
 
 export function inferGameTypeFromRoomCode(code) {
   const upper = String(code || '').trim().toUpperCase();
+  if (upper.startsWith('COD-')) return 'codenames';
+  if (upper.startsWith('SPL-')) return 'splendor';
+  if (upper.startsWith('GUE-')) return 'awkwardguests';
+  if (upper.startsWith('HIT-')) return 'hitster';
+  if (upper.startsWith('ISL-')) return 'forbiddenisland';
+  if (upper.startsWith('SUS-')) return 'sushigo';
+  if (upper.startsWith('BNG-')) return 'bang';
+  if (upper.startsWith('MUN-')) return 'munchkin';
+  if (upper.startsWith('VIR-')) return 'virus';
   if (upper.startsWith('KOT-')) return 'kingoftokyo';
   if (upper.startsWith('IBE-')) return 'iberia';
   if (upper.startsWith('CAT-')) return 'catan';

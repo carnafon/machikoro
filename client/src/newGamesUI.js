@@ -1,0 +1,1281 @@
+/**
+ * Unified Modular HUD & Interactive Dock Controller for the 9 New Tabletop Games:
+ * Virus!, Munchkin (+8 Expansions), Bang! (Cards & Dice), Sushi Go!,
+ * Forbidden Island (Co-op), Hitster (Web Audio), Awkward Guests, Splendor & Codenames.
+ */
+
+import { VIRUS_COLORS, VIRUS_TREATMENTS } from '@shared/virusCards.js';
+import { MUNCHKIN_EXPANSIONS } from '@shared/munchkinCards.js';
+import { BANG_DICE_INFO } from '@shared/bangCards.js';
+import { ISLAND_TREASURES } from '@shared/islandCards.js';
+import { GUESTS_SUSPECTS, GUESTS_WEAPONS, GUESTS_MOTIVES, GUESTS_ROOMS } from '@shared/guestsCards.js';
+import { SPLENDOR_GEMS, SPLENDOR_COLOR_IDS } from '@shared/splendorCards.js';
+import { hitsterAudio } from './audio/HitsterAudio.js';
+
+// Local ephemeral UI state for multi-step picks (e.g. target selection, gem selection, accusation)
+export const extraUIState = {
+  dockCollapsed: false,
+  tab: 'main',
+  virusTargetSeat: null,
+  bangTargetSeat: null,
+  sushiSecondUid: null,
+  islandMode: 'move', // 'move' | 'shore'
+  hitsterShowAnswerHint: false,
+  guestsKiller: GUESTS_SUSPECTS[0].id,
+  guestsWeapon: GUESTS_WEAPONS[0].id,
+  guestsMotive: GUESTS_MOTIVES[0].id,
+  splendorSelectedGems: [],
+  codenamesClueWord: '',
+  codenamesClueCount: 2
+};
+
+export function resetExtraUI() {
+  extraUIState.tab = 'main';
+  extraUIState.virusTargetSeat = null;
+  extraUIState.bangTargetSeat = null;
+  extraUIState.sushiSecondUid = null;
+  extraUIState.islandMode = 'move';
+  extraUIState.splendorSelectedGems = [];
+  hitsterAudio.stop();
+}
+
+export function renderExtraGameHUD(ctx) {
+  const { game: g, me, isMyTurn, els, send, showToast, rerender } = ctx;
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockTabs, extraDockContent } = els;
+
+  actionBar.innerHTML = '';
+  actionBar.classList.toggle('dock-collapsed', extraUIState.dockCollapsed);
+
+  const setTabs = (tabs) => {
+    if (!tabs.some((t) => t.id === extraUIState.tab)) extraUIState.tab = tabs[0].id;
+    extraDockTabs.innerHTML = '';
+    for (const t of tabs) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `dock-tab ${extraUIState.tab === t.id ? 'active' : ''}`;
+      b.textContent = t.label;
+      b.addEventListener('click', () => {
+        extraUIState.tab = t.id;
+        extraUIState.dockCollapsed = false;
+        rerender();
+      });
+      extraDockTabs.appendChild(b);
+    }
+  };
+
+  extraDockContent.classList.toggle('hidden', extraUIState.dockCollapsed);
+  extraDockContent.innerHTML = '';
+
+  switch (g.gameType) {
+    case 'virus':
+      return renderVirus(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
+    case 'munchkin':
+      return renderMunchkin(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
+    case 'bang':
+      return renderBang(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
+    case 'sushigo':
+      return renderSushiGo(g, me, els, send, showToast, setTabs, rerender);
+    case 'forbiddenisland':
+      return renderForbiddenIsland(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
+    case 'hitster':
+      return renderHitster(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
+    case 'awkwardguests':
+      return renderAwkwardGuests(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
+    case 'splendor':
+      return renderSplendor(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
+    case 'codenames':
+      return renderCodenames(g, me, els, send, showToast, setTabs, rerender);
+  }
+}
+
+// =========================================================================
+// 1. VIRUS!
+// =========================================================================
+function renderVirus(g, me, mine, els, send, _toast, setTabs, rerender) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  playersBar.innerHTML = g.players
+    .map((p) => {
+      const isTurn = p.seatIndex === g.turnIndex && g.phase !== 'finished';
+      const orgIcons = (p.body || [])
+        .map((o) => {
+          const st = o.immune ? '🛡️' : o.viruses?.length ? '🦠' : o.medicines?.length ? '💉' : '';
+          return `${o.emoji}${st}`;
+        })
+        .join(' ');
+      return `<div class="player-chip ${isTurn ? 'active-turn' : ''}" style="border-top-color:${p.color}">
+        <div class="chip-top"><span>${p.isAI ? '🤖' : '👤'} ${p.name}${p.id === me?.id ? ' (Tú)' : ''}</span></div>
+        <div class="chip-stats"><span style="color:#4ade80">🏥 ${p.healthyCount}/4</span><span>${orgIcons || 'Vacío'}</span></div>
+      </div>`;
+    })
+    .join('');
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : mine
+        ? `<strong>🦠 ¡Tu turno en Virus!</strong> · Juega 1 carta o descarta tu mano para robar`
+        : `<span>⏳ Turno de <strong>${active?.name}</strong>...</span>`;
+
+  // Target selector pill for Virus/Treatments
+  const rivals = g.players.filter((p) => p.id !== me?.id);
+  if (extraUIState.virusTargetSeat === null || extraUIState.virusTargetSeat === me?.seatIndex) {
+    extraUIState.virusTargetSeat = rivals[0]?.seatIndex ?? 0;
+  }
+  const tgt = g.players[extraUIState.virusTargetSeat];
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#10b981;gap:8px;">
+    <span>🎯 Objetivo ataques/tratamientos: <b>${tgt?.name || '-'}</b></span>
+    <span style="color:#64748b">|</span>
+    <span>🎴 Mazo: ${g.deckCount}</span>
+  </div>`;
+
+  if (mine && g.phase === 'playing') {
+    actionBar.classList.remove('hidden');
+    for (const r of rivals) {
+      const b = document.createElement('button');
+      b.className = `act-btn ${r.seatIndex === extraUIState.virusTargetSeat ? 'act-roll-2' : 'act-pass'}`;
+      b.textContent = `🎯 ${r.name} (${r.healthyCount}/4)`;
+      b.addEventListener('click', () => {
+        extraUIState.virusTargetSeat = r.seatIndex;
+        rerender();
+      });
+      actionBar.appendChild(b);
+    }
+    const bDrop = document.createElement('button');
+    bDrop.className = 'act-btn act-roll-1';
+    bDrop.textContent = '🗑️ Descartar Mano y Robar';
+    bDrop.addEventListener('click', () => send({ type: 'virus_discard', uids: [] }));
+    actionBar.appendChild(bDrop);
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([
+    { id: 'main', label: `🃏 Tu Mano (${(g.myHand || []).length})` },
+    { id: 'bodies', label: '🏥 Cuerpos en Mesa' }
+  ]);
+  if (extraUIState.dockCollapsed) return;
+
+  if (extraUIState.tab === 'main') {
+    for (const card of g.myHand || []) {
+      const col = VIRUS_COLORS[card.color] || VIRUS_COLORS.wild;
+      const tr = card.treatmentId ? VIRUS_TREATMENTS[card.treatmentId] : null;
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = `mk-card ${mine ? 'can-buy' : ''}`;
+      el.style.width = '180px';
+      el.style.borderColor = col.hex;
+      el.innerHTML = `
+        <div class="mk-card-head" style="background:${col.bg};">
+          <span>${card.emoji} ${card.kind.toUpperCase()}</span>
+          <span>${col.name}</span>
+        </div>
+        <div class="mk-card-body">
+          <div class="mk-card-title">${card.name}</div>
+          <div style="font-size:11px;color:#cbd5e1;margin-top:4px;">${tr ? tr.desc : card.kind === 'organ' ? 'Coloca en tu cuerpo' : card.kind === 'medicine' ? 'Cura o vacuna tu órgano' : `Infecta a ${tgt?.name || 'rival'}`}</div>
+        </div>
+      `;
+      if (mine) {
+        el.addEventListener('click', () => {
+          const targetSeat = card.kind === 'medicine' ? me.seatIndex : extraUIState.virusTargetSeat;
+          send({ type: 'virus_play', cardUid: card.uid, params: { targetSeat } });
+        });
+      }
+      extraDockContent.appendChild(el);
+    }
+  } else {
+    for (const p of g.players) {
+      const box = document.createElement('div');
+      box.className = 'mk-card';
+      box.style.width = '215px';
+      box.style.borderColor = p.color;
+      const bodyHtml =
+        (p.body || []).length > 0
+          ? p.body
+              .map((o) => {
+                const st = o.immune ? '🛡️ Inmune' : o.viruses?.length ? '🦠 Infectado' : o.medicines?.length ? '💉 Vacunado' : '✅ Sano';
+                return `<div style="font-size:11.5px;margin-top:3px;">${o.emoji} <b>${o.name}</b> · ${st}</div>`;
+              })
+              .join('')
+          : '<div style="font-size:11px;color:#64748b;">Sin órganos aún</div>';
+      box.innerHTML = `<div class="mk-card-head" style="background:rgba(15,23,42,0.9);border-bottom:2px solid ${p.color};"><span>${p.name}</span><span>${p.healthyCount}/4 ✅</span></div>
+        <div class="mk-card-body" style="text-align:left;">${bodyHtml}</div>`;
+      extraDockContent.appendChild(box);
+    }
+  }
+}
+
+// =========================================================================
+// 2. MUNCHKIN (+8 EXPANSIONS)
+// =========================================================================
+function renderMunchkin(g, me, mine, els, send, _toast, setTabs) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  playersBar.innerHTML = g.players
+    .map((p) => {
+      const isTurn = p.seatIndex === g.turnIndex && g.phase !== 'finished';
+      return `<div class="player-chip ${isTurn ? 'active-turn' : ''}" style="border-top-color:${p.color}">
+        <div class="chip-top"><span>${p.isAI ? '🤖' : '👤'} ${p.name}${p.id === me?.id ? ' (Tú)' : ''}</span></div>
+        <div class="chip-stats">
+          <span style="color:#fde047">⭐ Nv.${p.level}/10</span>
+          <span style="color:#38bdf8">⚔️ ${p.strength}</span>
+          <span>${p.race?.icon || '🧑'}${p.classCard?.icon || ''}${p.steed?.icon || ''}</span>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  if (g.phase === 'finished') {
+    turnBanner.innerHTML = `<strong>🏆 ${g.winReason}</strong>`;
+  } else if (g.phase === 'combat' && g.combat) {
+    turnBanner.innerHTML = `<strong>⚔️ COMBATE: ${g.combat.monster.icon} ${g.combat.monster.name} (Fuerza ${g.combat.monsterStrength}) vs ${active?.name} (Fuerza ${g.combat.heroStrength})</strong>`;
+  } else if (mine) {
+    turnBanner.innerHTML =
+      g.phase === 'kick_door'
+        ? `<strong>🚪 ¡Tu turno Munchkin!</strong> · Equipa objetos o Patea la Puerta`
+        : `<strong>🎒 Habitación despejada</strong> · Saquea la Habitación o Busca Problemas jugando un monstruo`;
+  } else {
+    turnBanner.innerHTML = `<span>🪓 Turno de <strong>${active?.name}</strong> (${g.phase})...</span>`;
+  }
+
+  const expNames = (g.enabledExpansions || []).length;
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#f97316;gap:9px;">
+    <span>🪓 Expansiones activas: <b>${expNames}</b></span>
+    ${g.activeDungeon ? `<span>| 🏰 <b>${g.activeDungeon.name}</b>: ${g.activeDungeon.desc}</span>` : ''}
+    <span>| 🚪 ${g.doorDeckCount} · 💰 ${g.treasureDeckCount}</span>
+  </div>`;
+
+  if (mine && g.phase !== 'finished') {
+    actionBar.classList.remove('hidden');
+    if (g.phase === 'kick_door') {
+      const b = document.createElement('button');
+      b.className = 'act-btn act-roll-2';
+      b.textContent = '🚪 ¡Patear la Puerta!';
+      b.addEventListener('click', () => send({ type: 'munchkin_kick_door' }));
+      actionBar.appendChild(b);
+    } else if (g.phase === 'combat' && g.combat) {
+      if (g.combat.canWin) {
+        const bWin = document.createElement('button');
+        bWin.className = 'act-btn act-roll-2';
+        bWin.textContent = `🏆 ¡Matar a ${g.combat.monster.name}! (+${g.combat.monster.levelsGain || 1} Nv)`;
+        bWin.addEventListener('click', () => send({ type: 'munchkin_win_combat' }));
+        actionBar.appendChild(bWin);
+      }
+      const bRun = document.createElement('button');
+      bRun.className = 'act-btn act-pass';
+      bRun.textContent = '🏃 Huir (Dado 5–6)';
+      bRun.addEventListener('click', () => send({ type: 'munchkin_run' }));
+      actionBar.appendChild(bRun);
+    } else if (g.phase === 'loot_or_trouble') {
+      const bLoot = document.createElement('button');
+      bLoot.className = 'act-btn act-roll-1';
+      bLoot.textContent = '🎒 Saquear Habitación (+1 Puerta y Fin Turno)';
+      bLoot.addEventListener('click', () => send({ type: 'munchkin_loot' }));
+      actionBar.appendChild(bLoot);
+    }
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([
+    { id: 'main', label: `🃏 Tu Mano (${(g.myHand || []).length})` },
+    { id: 'gear', label: `🛡️ Tu Equipo (⚔️ ${me?.strength || 1})` }
+  ]);
+  if (extraUIState.dockCollapsed) return;
+
+  if (extraUIState.tab === 'main') {
+    for (const card of g.myHand || []) {
+      const canInterfere = g.phase === 'combat' && (card.kind === 'enhancer' || card.kind === 'oneshot');
+      const canUse = mine || canInterfere;
+      const el = document.createElement('div');
+      el.className = `mk-card ${canUse ? 'can-buy' : ''}`;
+      el.style.width = '195px';
+      el.style.borderColor = card.kind === 'monster' ? '#ef4444' : card.kind === 'item' ? '#facc15' : '#a855f7';
+      const sub = card.kind === 'monster'
+        ? `Monstruo Nv.${card.level} · ${card.treasures} Tesoros`
+        : card.kind === 'item'
+          ? `+${card.bonus} Fuerza (${card.slot}) · ${card.gold} oro`
+          : card.desc || card.kind;
+
+      el.innerHTML = `
+        <div class="mk-card-head" style="background:#1e1b4b;">
+          <span>${card.icon || '🃏'} ${card.kind.toUpperCase()}</span>
+          <span>${card.bonus ? `+${card.bonus}` : card.level ? `Nv.${card.level}` : ''}</span>
+        </div>
+        <div class="mk-card-body">
+          <div class="mk-card-title">${card.name}</div>
+          <div style="font-size:11px;color:#cbd5e1;margin-top:4px;text-align:left;">${sub}</div>
+          <div style="display:flex;gap:4px;margin-top:6px;"></div>
+        </div>
+      `;
+      const btnRow = el.querySelector('.mk-card-body > div:last-child');
+      if (canUse) {
+        const bPlay = document.createElement('button');
+        bPlay.type = 'button';
+        bPlay.className = 'btn-accent';
+        bPlay.style.cssText = 'flex:1;padding:5px;font-size:11px;';
+        bPlay.textContent =
+          g.phase === 'combat' && !mine
+            ? '😈 Al Monstruo'
+            : card.kind === 'item'
+              ? '🛡️ Equipar'
+              : card.kind === 'monster'
+                ? '⚔️ Buscar Lío'
+                : '▶ Jugar';
+        bPlay.addEventListener('click', () =>
+          send({ type: 'munchkin_play', cardUid: card.uid, targetSide: g.phase === 'combat' && !mine ? 'monster' : 'hero' })
+        );
+        btnRow.appendChild(bPlay);
+
+        if (mine && g.phase !== 'combat' && (card.gold || 0) >= 500 && (me?.level || 1) < 9) {
+          const bSell = document.createElement('button');
+          bSell.type = 'button';
+          bSell.className = 'btn-secondary';
+          bSell.style.cssText = 'padding:5px 7px;font-size:11px;';
+          bSell.textContent = '💰+1Nv';
+          bSell.addEventListener('click', () => send({ type: 'munchkin_sell', cardUid: card.uid }));
+          btnRow.appendChild(bSell);
+        }
+      }
+      extraDockContent.appendChild(el);
+    }
+  } else {
+    const eq = me?.equipped || {};
+    const rows = [
+      `🧑 Raza: <b>${me?.race?.raceName || 'Humano'}</b>`,
+      `🎭 Clase: <b>${me?.classCard?.className || 'Ninguna'}</b>`,
+      `🐉 Montura: <b>${me?.steed ? `${me.steed.name} (+${me.steed.bonus})` : 'Ninguna'}</b>`,
+      `🪖 Cabeza: <b>${eq.head ? `${eq.head.name} (+${eq.head.bonus})` : '-'}</b>`,
+      `🛡️ Armadura: <b>${eq.armor ? `${eq.armor.name} (+${eq.armor.bonus})` : '-'}</b>`,
+      `👢 Calzado: <b>${eq.foot ? `${eq.foot.name} (+${eq.foot.bonus})` : '-'}</b>`,
+      `⚔️ Manos: <b>${(eq.hand || []).map((x) => `${x.name} (+${x.bonus})`).join(', ') || '-'}</b>`,
+      `✨ Extras: <b>${(eq.bonus || []).map((x) => `${x.name} (+${x.bonus})`).join(', ') || '-'}</b>`
+    ];
+    extraDockContent.innerHTML = `<div style="padding:10px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px 16px;width:100%;font-size:12px;color:#e2e8f0;">${rows.map((r) => `<div>${r}</div>`).join('')}</div>`;
+  }
+}
+
+// =========================================================================
+// 3. BANG! (CARDS MODE OR DICE MODE)
+// =========================================================================
+function renderBang(g, me, mine, els, send, _toast, setTabs, rerender) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  playersBar.innerHTML = g.players
+    .map((p) => {
+      const isTurn = p.seatIndex === g.turnIndex && g.phase !== 'finished';
+      const roleTag = p.role ? `${p.role.emoji} ${p.role.name}` : '❓ Rol oculto';
+      const extra = g.mode === 'dice' ? `🏹${p.arrows}` : `🔫${p.weapon?.range || 1} · 📏${p.distanceFromMe}`;
+      return `<div class="player-chip ${isTurn ? 'active-turn' : ''}" style="border-top-color:${p.color};opacity:${p.alive ? 1 : 0.4}">
+        <div class="chip-top"><span>${p.character?.emoji || '🤠'} ${p.name}${p.id === me?.id ? ' (Tú)' : ''}</span></div>
+        <div class="chip-stats">
+          <span style="color:#fb7185">${p.alive ? `❤️ ${p.hp}/${p.maxHp}` : '💀 KO'}</span>
+          <span style="color:#fde047">${roleTag}</span>
+          <span>${extra}</span>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : mine
+        ? g.mode === 'dice'
+          ? `<strong>🎲 Bang! Dados (${g.rollsUsed}/3)</strong> · ${g.phase === 'dice_assign' ? 'Asigna cada dado a un jugador' : 'Lanza o bloquea dados y resuelve'}`
+          : `<strong>🃏 ¡Tu turno en Bang! Cartas</strong> · Elige objetivo y juega cartas o termina turno`
+        : `<span>🤠 Turno de <strong>${active?.name}</strong> (${g.mode === 'dice' ? 'Dados' : 'Cartas'})...</span>`;
+
+  const myRole = g.myRole;
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#eab308;gap:9px;">
+    <span>🎭 Tu Rol: <b style="color:${myRole?.color || '#fff'}">${myRole?.emoji || ''} ${myRole?.name || '-'}</b> (${myRole?.goal || ''})</span>
+    <span>|</span>
+    <span>${g.mode === 'dice' ? `🏹 Flechas restantes: <b>${g.arrowsPool}/9</b>` : `🃏 Mazo: ${g.deckCount}`}</span>
+  </div>`;
+
+  const aliveRivals = g.players.filter((p) => p.alive && p.id !== me?.id);
+  if (extraUIState.bangTargetSeat === null || !g.players[extraUIState.bangTargetSeat]?.alive || extraUIState.bangTargetSeat === me?.seatIndex) {
+    extraUIState.bangTargetSeat = aliveRivals[0]?.seatIndex ?? 0;
+  }
+
+  if (mine && g.phase !== 'finished') {
+    actionBar.classList.remove('hidden');
+    if (g.mode === 'cards') {
+      for (const r of aliveRivals) {
+        const b = document.createElement('button');
+        b.className = `act-btn ${r.seatIndex === extraUIState.bangTargetSeat ? 'act-roll-2' : 'act-pass'}`;
+        b.textContent = `🎯 ${r.name} (Dist.${r.distanceFromMe})`;
+        b.addEventListener('click', () => {
+          extraUIState.bangTargetSeat = r.seatIndex;
+          rerender();
+        });
+        actionBar.appendChild(b);
+      }
+      const bEnd = document.createElement('button');
+      bEnd.className = 'act-btn act-roll-1';
+      bEnd.textContent = '✅ Terminar Turno';
+      bEnd.addEventListener('click', () => send({ type: 'bang_end_turn' }));
+      actionBar.appendChild(bEnd);
+    } else if (g.phase === 'dice_roll') {
+      if (g.rollsUsed < 3) {
+        const bRoll = document.createElement('button');
+        bRoll.className = 'act-btn act-roll-2';
+        bRoll.textContent = g.rollsUsed === 0 ? '🎲 Lanzar 5 Dados (1/3)' : `🔄 Relanzar Libres (${g.rollsUsed + 1}/3)`;
+        bRoll.addEventListener('click', () => send({ type: 'bang_roll' }));
+        actionBar.appendChild(bRoll);
+      }
+      if (g.rollsUsed > 0) {
+        const bRes = document.createElement('button');
+        bRes.className = 'act-btn act-roll-1';
+        bRes.textContent = '⚡ Resolver Dados';
+        bRes.addEventListener('click', () => send({ type: 'bang_resolve_dice' }));
+        actionBar.appendChild(bRes);
+      }
+    } else if (g.phase === 'dice_assign' && g.pendingDiceAction) {
+      const act = g.pendingDiceAction;
+      const info = BANG_DICE_INFO[act.type];
+      for (const s of g.validDiceTargets || []) {
+        const p = g.players[s];
+        const b = document.createElement('button');
+        b.className = 'act-btn act-roll-2';
+        b.textContent = `${info.icon} -> ${p.name} (❤️${p.hp}/${p.maxHp})`;
+        b.addEventListener('click', () => send({ type: 'bang_assign_die', targetSeat: s }));
+        actionBar.appendChild(b);
+      }
+    }
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([
+    { id: 'main', label: g.mode === 'dice' ? '🎲 5 Dados del Oeste' : `🃏 Tu Mano (${(g.myHand || []).length})` },
+    { id: 'info', label: '🤠 Pistoleros & Poderes' }
+  ]);
+  if (extraUIState.dockCollapsed) return;
+
+  if (extraUIState.tab === 'main') {
+    if (g.mode === 'dice') {
+      if ((g.dice || []).length === 0) {
+        extraDockContent.innerHTML = `<div style="padding:14px;color:#cbd5e1;font-size:13px;">${mine ? 'Pulsa <b>Lanzar 5 Dados</b> arriba para disparar o curarte.' : `Esperando a ${active?.name}...`}</div>`;
+      } else {
+        const canToggle = mine && g.phase === 'dice_roll' && g.rollsUsed > 0 && g.rollsUsed < 3;
+        g.dice.forEach((d, idx) => {
+          const info = BANG_DICE_INFO[d.face];
+          const isDyn = d.face === 'dynamite';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `kot-die-card ${d.kept ? 'kept' : ''} ${canToggle && !isDyn ? 'clickable' : ''}`;
+          btn.style.borderColor = isDyn ? '#ef4444' : d.kept ? '#facc15' : 'rgba(148,163,184,0.3)';
+          btn.innerHTML = `
+            <div class="kot-die-lock">${isDyn ? '🧨 FIJA' : d.kept ? '🔒 GUARDADO' : canToggle ? '👆 Tocar' : '🎲'}</div>
+            <div class="kot-die-face" style="color:${info.color}">${info.icon}</div>
+            <div class="kot-die-label">${info.label}</div>
+          `;
+          btn.title = info.desc;
+          if (canToggle && !isDyn) {
+            btn.addEventListener('click', () => send({ type: 'bang_toggle_die', dieIndex: idx }));
+          }
+          extraDockContent.appendChild(btn);
+        });
+      }
+    } else {
+      for (const card of g.myHand || []) {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = `mk-card ${mine ? 'can-buy' : ''}`;
+        el.style.width = '182px';
+        el.style.borderColor = card.kind === 'weapon' || card.kind === 'equip' ? '#38bdf8' : '#eab308';
+        el.innerHTML = `
+          <div class="mk-card-head" style="background:${card.kind === 'weapon' || card.kind === 'equip' ? '#1e3a8a' : '#78350f'};">
+            <span>${card.emoji} ${card.kind.toUpperCase()}</span>
+          </div>
+          <div class="mk-card-body">
+            <div class="mk-card-title">${card.name}</div>
+            <div style="font-size:11px;color:#cbd5e1;margin-top:4px;">${card.desc}</div>
+          </div>
+        `;
+        if (mine) {
+          el.addEventListener('click', () =>
+            send({ type: 'bang_play_card', cardUid: card.uid, targetSeat: extraUIState.bangTargetSeat })
+          );
+        }
+        extraDockContent.appendChild(el);
+      }
+    }
+  } else {
+    for (const p of g.players) {
+      const box = document.createElement('div');
+      box.className = 'mk-card';
+      box.style.width = '215px';
+      box.style.borderColor = p.color;
+      box.innerHTML = `<div class="mk-card-head" style="background:#1c1917;"><span>${p.character?.emoji} ${p.name}</span><span>❤️ ${p.hp}/${p.maxHp}</span></div>
+        <div class="mk-card-body" style="text-align:left;">
+          <div class="mk-card-title">${p.character?.name}</div>
+          <div style="font-size:11px;color:#cbd5e1;margin-top:3px;">${p.character?.power}</div>
+        </div>`;
+      extraDockContent.appendChild(box);
+    }
+  }
+}
+
+// =========================================================================
+// 4. SUSHI GO!
+// =========================================================================
+function renderSushiGo(g, me, els, send, _toast, setTabs) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  actionBar.classList.add('hidden');
+
+  playersBar.innerHTML = g.players
+    .map(
+      (p) => `<div class="player-chip ${!p.picked && g.phase === 'drafting' ? 'active-turn' : ''}" style="border-top-color:${p.color}">
+        <div class="chip-top"><span>${p.isAI ? '🤖' : '👤'} ${p.name}${p.id === me?.id ? ' (Tú)' : ''}</span><span>${p.picked ? '✅' : '⏳'}</span></div>
+        <div class="chip-stats"><span style="color:#fde047">⭐ ${p.score} pts</span><span style="color:#f472b6">🍮 ${p.puddings}</span></div>
+      </div>`
+    )
+    .join('');
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : g.iPicked
+        ? `<span>✅ Sushi elegido · Esperando al resto de comensales...</span>`
+        : `<strong>🍣 Ronda ${g.round}/${g.maxRounds}</strong> · Elige 1 carta de tu mano para bajar a la mesa (el resto gira a la izquierda)`;
+
+  const myPlayed = (me?.played || []).map((c) => c.emoji).join(' ');
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#fb7185;gap:8px;">
+    <span>🍱 Tu mesa esta ronda: ${myPlayed || 'Vacía'}</span>
+    ${g.myHasChopsticks ? '<span style="color:#38bdf8">| 🥢 Tienes Palillos</span>' : ''}
+  </div>`;
+
+  setTabs([
+    { id: 'main', label: `🍣 Elegir de tu Mano (${(g.myHand || []).length})` },
+    { id: 'tables', label: '🍱 Mesas de Todos' }
+  ]);
+  if (extraUIState.dockCollapsed) return;
+
+  if (extraUIState.tab === 'main') {
+    for (const card of g.myHand || []) {
+      const canPick = g.phase === 'drafting' && !g.iPicked;
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = `trio-hand-card ${canPick ? 'actionable' : ''}`;
+      el.style.width = '122px';
+      el.style.background = `linear-gradient(155deg, ${card.bg}, #0b1120)`;
+      el.style.borderColor = card.color;
+      el.innerHTML = `
+        <div style="font-size:11px;font-weight:800;color:#fff;">${card.name}</div>
+        <div class="trio-card-emoji">${card.emoji}</div>
+        <div style="font-size:10px;color:#e2e8f0;line-height:1.2;">${card.desc}</div>
+      `;
+      if (canPick) {
+        el.addEventListener('click', () => send({ type: 'sushi_pick', cardUid: card.uid }));
+      }
+      extraDockContent.appendChild(el);
+    }
+  } else {
+    for (const p of g.players) {
+      const box = document.createElement('div');
+      box.className = 'mk-card';
+      box.style.width = '210px';
+      box.style.borderColor = p.color;
+      box.innerHTML = `<div class="mk-card-head" style="background:#1e293b;"><span>${p.name}</span><span>⭐ ${p.score} · 🍮${p.puddings}</span></div>
+        <div class="mk-card-body" style="font-size:16px;text-align:left;">${(p.played || []).map((c) => c.emoji).join(' ') || '<span style="font-size:11px;color:#64748b">Sin platos aún</span>'}</div>`;
+      extraDockContent.appendChild(box);
+    }
+  }
+}
+
+// =========================================================================
+// 5. LA ISLA PROHIBIDA (FORBIDDEN ISLAND — COOPERATIVE)
+// =========================================================================
+function renderForbiddenIsland(g, me, mine, els, send, _toast, setTabs, rerender) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  playersBar.innerHTML = g.players
+    .map((p) => {
+      const isTurn = p.seatIndex === g.turnIndex && g.phase !== 'finished';
+      const tile = (g.tiles || []).find((t) => t.id === p.tileId);
+      return `<div class="player-chip ${isTurn ? 'active-turn' : ''}" style="border-top-color:${p.color}">
+        <div class="chip-top"><span>${p.role?.emoji} ${p.name} (${p.role?.name})</span></div>
+        <div class="chip-stats"><span>📍 ${tile?.name?.split(' ')[0] || '-'}</span><span>🃏 ${p.hand?.length || 0}</span></div>
+      </div>`;
+    })
+    .join('');
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>${g.coopWon ? '🏆' : '🌊'} ${g.winReason}</strong>`
+      : mine
+        ? `<strong>🏝️ ¡Tu turno (${me?.role?.name})!</strong> · Te quedan <b>${g.actionsLeft} acciones</b> (toca losetas en 3D o abajo)`
+        : `<span>⏳ Turno cooperativo de <strong>${active?.name}</strong> (${g.actionsLeft} acc.)...</span>`;
+
+  const trHtml = Object.values(ISLAND_TREASURES)
+    .map((t) => `<span style="opacity:${g.capturedTreasures?.[t.id] ? 1 : 0.35}">${t.emoji}${g.capturedTreasures?.[t.id] ? '✅' : ''}</span>`)
+    .join(' ');
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#0ea5e9;gap:10px;">
+    <span>🌊 Agua: <b style="color:${g.waterLevel >= 7 ? '#f87171' : '#38bdf8'}">${g.waterLevel}/10</b> (${g.floodPerTurn}/turno)</span>
+    <span>|</span>
+    <span>Tesoros: ${trHtml}</span>
+  </div>`;
+
+  if (mine && g.phase === 'playing') {
+    actionBar.classList.remove('hidden');
+    const bMove = document.createElement('button');
+    bMove.className = `act-btn ${extraUIState.islandMode === 'move' ? 'act-roll-2' : 'act-pass'}`;
+    bMove.textContent = '🚶 Modo Mover (clic 3D)';
+    bMove.addEventListener('click', () => {
+      extraUIState.islandMode = 'move';
+      rerender();
+    });
+    const bShore = document.createElement('button');
+    bShore.className = `act-btn ${extraUIState.islandMode === 'shore' ? 'act-roll-1' : 'act-pass'}`;
+    bShore.textContent = '🪣 Modo Drenar (clic 3D)';
+    bShore.addEventListener('click', () => {
+      extraUIState.islandMode = 'shore';
+      rerender();
+    });
+    const bCap = document.createElement('button');
+    bCap.className = 'act-btn act-roll-2';
+    bCap.textContent = '🏆 Capturar Tesoro (×4)';
+    bCap.addEventListener('click', () => send({ type: 'island_capture' }));
+    const bEnd = document.createElement('button');
+    bEnd.className = 'act-btn act-pass';
+    bEnd.textContent = '⏭️ Terminar Turno';
+    bEnd.addEventListener('click', () => send({ type: 'island_end_turn' }));
+    actionBar.append(bMove, bShore, bCap, bEnd);
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([
+    { id: 'main', label: `🎒 Tu Mano (${(g.myHand || []).length})` },
+    { id: 'tiles', label: '🗺️ Losetas Rápidas' }
+  ]);
+  if (extraUIState.dockCollapsed) return;
+
+  if (extraUIState.tab === 'main') {
+    for (const c of g.myHand || []) {
+      const el = document.createElement('div');
+      el.className = 'mk-card can-buy';
+      el.style.width = '175px';
+      el.style.borderColor = c.treasure ? ISLAND_TREASURES[c.treasure].color : '#38bdf8';
+      el.innerHTML = `<div class="mk-card-head" style="background:#0c4a6e;"><span>${c.emoji} ${c.kind}</span></div>
+        <div class="mk-card-body"><div class="mk-card-title">${c.name}</div><div style="margin-top:6px;"></div></div>`;
+      const slot = el.querySelector('.mk-card-body > div:last-child');
+      if (c.kind === 'sandbags' || c.kind === 'helicopter') {
+        const b = document.createElement('button');
+        b.className = 'btn-accent';
+        b.style.cssText = 'width:100%;padding:5px;font-size:11px;';
+        b.textContent = c.kind === 'helicopter' ? '🚁 Despegar / Volar' : '🧱 Secar Loseta';
+        b.addEventListener('click', () => {
+          const targetTile =
+            c.kind === 'sandbags'
+              ? g.tiles.find((t) => t.state === 'flooded')?.id
+              : 'fools_landing';
+          send({ type: 'island_special', cardUid: c.uid, tileId: targetTile });
+        });
+        slot.appendChild(b);
+      } else if (mine && c.kind === 'treasure') {
+        const mate = g.players.find((p) => p.id !== me.id && (me.role.id === 'messenger' || p.tileId === me.tileId));
+        if (mate) {
+          const b = document.createElement('button');
+          b.className = 'btn-secondary';
+          b.style.cssText = 'width:100%;padding:5px;font-size:11px;';
+          b.textContent = `🤝 Dar a ${mate.name}`;
+          b.addEventListener('click', () => send({ type: 'island_give', cardUid: c.uid, targetSeat: mate.seatIndex }));
+          slot.appendChild(b);
+        }
+      }
+      extraDockContent.appendChild(el);
+    }
+  } else {
+    const cur = g.tiles.find((t) => t.id === me?.tileId);
+    const flooded = g.tiles.filter((t) => t.state === 'flooded');
+    const nearby = g.tiles.filter((t) => t.state !== 'sunk' && cur && Math.abs(t.row - cur.row) + Math.abs(t.col - cur.col) <= (me?.role?.id === 'explorer' ? 2 : 1));
+    const list = extraUIState.islandMode === 'shore' ? flooded : nearby;
+    for (const t of list) {
+      const b = document.createElement('button');
+      b.className = 'trio-hand-card actionable';
+      b.style.width = '126px';
+      b.style.borderColor = t.state === 'flooded' ? '#38bdf8' : '#22c55e';
+      b.innerHTML = `<div style="font-size:11px;font-weight:700;">${t.name}</div><div class="trio-card-emoji">${t.emoji}</div><div style="font-size:10px;">${t.state === 'flooded' ? '🌊 Drenar/Ir' : '🏝️ Seca'}</div>`;
+      b.addEventListener('click', () => {
+        if (extraUIState.islandMode === 'shore' && t.state === 'flooded') send({ type: 'island_shore', tileId: t.id });
+        else send({ type: 'island_move', tileId: t.id });
+      });
+      extraDockContent.appendChild(b);
+    }
+  }
+}
+
+// =========================================================================
+// 6. HITSTER (WEB AUDIO SYNTH + MUSICAL TIMELINE)
+// =========================================================================
+function renderHitster(g, me, mine, els, send, _toast, setTabs, rerender) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  playersBar.innerHTML = g.players
+    .map(
+      (p) => `<div class="player-chip ${p.seatIndex === g.turnIndex && g.phase !== 'finished' ? 'active-turn' : ''}" style="border-top-color:${p.color}">
+        <div class="chip-top"><span>${p.isAI ? '🤖' : '👤'} ${p.name}${p.id === me?.id ? ' (Tú)' : ''}</span></div>
+        <div class="chip-stats"><span style="color:#e879f9">💿 ${p.timeline.length}/${g.targetCards}</span><span style="color:#fde047">🪙 ${p.tokens}</span></div>
+      </div>`
+    )
+    .join('');
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : mine
+        ? `<strong>🎵 ¡Tu turno en Hitster!</strong> · Escucha el temazo y colócalo en el hueco correcto de tu línea temporal`
+        : `<span>💿 Turno musical de <strong>${active?.name}</strong>...</span>`;
+
+  const song = g.currentSong;
+  fujiStatusStrip.innerHTML = song
+    ? `<div class="trio-reveal-pill" style="border-color:#d946ef;gap:10px;">
+        <span>🎶 Género: <b>${song.genre}</b></span>
+        <span>|</span>
+        <span>💡 ${song.clue}</span>
+        ${extraUIState.hitsterShowAnswerHint ? `<span>| 🎤 <b>${song.title}</b> (${song.artist})</span>` : ''}
+      </div>`
+    : '';
+
+  if (g.phase === 'listening' && song) {
+    actionBar.classList.remove('hidden');
+    const bPlay = document.createElement('button');
+    bPlay.className = 'act-btn act-roll-2';
+    bPlay.textContent = '▶️ Escuchar Canción (Synth)';
+    bPlay.addEventListener('click', () => hitsterAudio.playSong(song));
+    actionBar.appendChild(bPlay);
+
+    const bHint = document.createElement('button');
+    bHint.className = 'act-btn act-pass';
+    bHint.textContent = extraUIState.hitsterShowAnswerHint ? '🙈 Ocultar Título' : '🎤 Ver Título y Artista';
+    bHint.addEventListener('click', () => {
+      extraUIState.hitsterShowAnswerHint = !extraUIState.hitsterShowAnswerHint;
+      rerender();
+    });
+    actionBar.appendChild(bHint);
+
+    if (mine && (me?.tokens || 0) >= 1) {
+      const bSkip = document.createElement('button');
+      bSkip.className = 'act-btn act-roll-1';
+      bSkip.textContent = '🪙 Cambiar Canción (-1 ficha)';
+      bSkip.addEventListener('click', () => {
+        extraUIState.hitsterShowAnswerHint = false;
+        send({ type: 'hitster_skip' });
+      });
+      actionBar.appendChild(bSkip);
+    }
+    if (mine && (me?.tokens || 0) >= 3) {
+      const bBuy = document.createElement('button');
+      bBuy.className = 'act-btn act-roll-2';
+      bBuy.textContent = '💿 Comprar Disco Directo (-3 fichas)';
+      bBuy.addEventListener('click', () => send({ type: 'hitster_buy_card' }));
+      actionBar.appendChild(bBuy);
+    }
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([
+    { id: 'main', label: `💿 Tu Línea Temporal (${me?.timeline?.length || 0}/${g.targetCards})` },
+    { id: 'rivals', label: '👥 Líneas de Rivales' }
+  ]);
+  if (extraUIState.dockCollapsed) return;
+
+  if (extraUIState.tab === 'main') {
+    const tl = me?.timeline || [];
+    for (let slot = 0; slot <= tl.length; slot++) {
+      if (mine && g.phase === 'listening') {
+        const bSlot = document.createElement('button');
+        bSlot.type = 'button';
+        bSlot.className = 'kot-die-card clickable kept';
+        bSlot.style.width = '92px';
+        bSlot.style.borderColor = '#e879f9';
+        const leftY = slot > 0 ? tl[slot - 1].year : '←';
+        const rightY = slot < tl.length ? tl[slot].year : '→';
+        bSlot.innerHTML = `<div class="kot-die-lock">AQUÍ</div><div class="kot-die-face">➕</div><div class="kot-die-label">${leftY}..${rightY}</div>`;
+        bSlot.addEventListener('click', () => {
+          hitsterAudio.stop();
+          extraUIState.hitsterShowAnswerHint = false;
+          send({ type: 'hitster_place', slotIndex: slot });
+        });
+        extraDockContent.appendChild(bSlot);
+      }
+      if (slot < tl.length) {
+        const s = tl[slot];
+        const card = document.createElement('div');
+        card.className = 'mk-card';
+        card.style.width = '148px';
+        card.style.borderColor = '#d946ef';
+        card.innerHTML = `<div class="mk-card-head" style="background:#581c87;justify-content:center;font-size:18px;font-weight:900;color:#fde047;">${s.year}</div>
+          <div class="mk-card-body"><div class="mk-card-title">${s.title}</div><div style="font-size:11px;color:#cbd5e1;">${s.artist}</div></div>`;
+        extraDockContent.appendChild(card);
+      }
+    }
+  } else {
+    for (const p of g.players) {
+      const box = document.createElement('div');
+      box.className = 'mk-card';
+      box.style.width = '220px';
+      box.style.borderColor = p.color;
+      box.innerHTML = `<div class="mk-card-head" style="background:#1e1b4b;"><span>${p.name}</span><span>💿 ${p.timeline.length}/${g.targetCards}</span></div>
+        <div class="mk-card-body" style="font-size:12px;color:#e9d5ff;">${p.timeline.map((s) => `<b>${s.year}</b>`).join(' → ')}</div>`;
+      extraDockContent.appendChild(box);
+    }
+  }
+}
+
+// =========================================================================
+// 7. INCÓMODOS INVITADOS (AWKWARD GUESTS)
+// =========================================================================
+function renderAwkwardGuests(g, me, mine, els, send, _toast, setTabs, rerender) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  playersBar.innerHTML = g.players
+    .map(
+      (p) => `<div class="player-chip ${p.seatIndex === g.turnIndex && g.phase !== 'finished' ? 'active-turn' : ''}" style="border-top-color:${p.color};opacity:${p.eliminated ? 0.4 : 1}">
+        <div class="chip-top"><span>🔎 ${p.name}${p.id === me?.id ? ' (Tú)' : ''}</span></div>
+        <div class="chip-stats"><span>📋 ${p.cluesCount} pistas</span><span>${p.eliminated ? '❌ Fuera' : '🕵️ Activo'}</span></div>
+      </div>`
+    )
+    .join('');
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : mine
+        ? `<strong>🔎 ¡Tu turno de Detective!</strong> · Investiga pistas (Sospechosos / Armas / Motivos) o Resuelve el Crimen`
+        : `<span>🕵️ Investigando: <strong>${active?.name}</strong>...</span>`;
+
+  const room = GUESTS_ROOMS.find((r) => r.id === g.crimeRoomId);
+  const elim = g.myEliminated || { suspect: [], weapon: [], motive: [] };
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#f43f5e;gap:10px;">
+    <span>🩸 Escena: <b>${room?.name || 'Despacho'}</b></span>
+    <span>| Descartados: 👤 ${elim.suspect.length}/5 · 🗡️ ${elim.weapon.length}/5 · 💡 ${elim.motive.length}/5</span>
+  </div>`;
+
+  if (mine && g.phase === 'playing') {
+    actionBar.classList.remove('hidden');
+    for (const [topic, label] of [
+      ['suspect', '👤 Investigar Sospechosos'],
+      ['weapon', '🗡️ Investigar Armas'],
+      ['motive', '💡 Investigar Motivos']
+    ]) {
+      const b = document.createElement('button');
+      b.className = 'act-btn act-roll-1';
+      b.textContent = label;
+      b.addEventListener('click', () => {
+        const rival = g.players.find((p) => p.id !== me.id);
+        send({ type: 'guests_investigate', topic, targetSeat: rival ? rival.seatIndex : -1 });
+      });
+      actionBar.appendChild(b);
+    }
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([
+    { id: 'main', label: '📓 Cuaderno de Deducción' },
+    { id: 'clues', label: `📋 Mis Pistas (${(g.myClues || []).length})` },
+    { id: 'solve', label: '⚖️ Acusar y Resolver' }
+  ]);
+  if (extraUIState.dockCollapsed) return;
+
+  if (extraUIState.tab === 'main') {
+    const colBox = (title, items, elimArr) => {
+      const set = new Set(elimArr || []);
+      const card = document.createElement('div');
+      card.className = 'mk-card';
+      card.style.width = '225px';
+      card.style.borderColor = '#f43f5e';
+      card.innerHTML = `<div class="mk-card-head" style="background:#4c0519;"><span>${title}</span><span>${items.length - set.size} posibles</span></div>
+        <div class="mk-card-body" style="text-align:left;font-size:12px;">${items
+          .map((it) => {
+            const out = set.has(it.id);
+            return `<div style="margin-top:3px;text-decoration:${out ? 'line-through' : 'none'};opacity:${out ? 0.42 : 1};color:${out ? '#94a3b8' : '#fef08a'}">${it.emoji} ${it.name}</div>`;
+          })
+          .join('')}</div>`;
+      return card;
+    };
+    extraDockContent.append(
+      colBox('👤 Sospechosos', GUESTS_SUSPECTS, elim.suspect),
+      colBox('🗡️ Armas', GUESTS_WEAPONS, elim.weapon),
+      colBox('💡 Motivos', GUESTS_MOTIVES, elim.motive)
+    );
+  } else if (extraUIState.tab === 'clues') {
+    for (const c of g.myClues || []) {
+      const el = document.createElement('div');
+      el.className = 'mk-card';
+      el.style.width = '215px';
+      el.style.borderColor = '#f43f5e';
+      el.innerHTML = `<div class="mk-card-head" style="background:#3f0d1e;"><span>${c.icon} ${c.title}</span><span>★${c.value}</span></div>
+        <div class="mk-card-body" style="font-size:11.5px;color:#e2e8f0;text-align:left;">${c.text}</div>`;
+      extraDockContent.appendChild(el);
+    }
+  } else {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px;width:100%;';
+    const makeSel = (label, items, key) => {
+      const box = document.createElement('label');
+      box.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-size:11px;color:#cbd5e1;';
+      box.innerHTML = `<span>${label}</span>`;
+      const sel = document.createElement('select');
+      sel.style.cssText = 'padding:8px;border-radius:10px;background:#0f172a;color:#fff;border:1px solid #f43f5e;';
+      for (const it of items) {
+        const opt = document.createElement('option');
+        opt.value = it.id;
+        opt.textContent = `${it.emoji} ${it.name}`;
+        if (extraUIState[key] === it.id) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      sel.addEventListener('change', () => {
+        extraUIState[key] = sel.value;
+        rerender();
+      });
+      box.appendChild(sel);
+      return box;
+    };
+    wrap.append(
+      makeSel('Asesino', GUESTS_SUSPECTS, 'guestsKiller'),
+      makeSel('Arma', GUESTS_WEAPONS, 'guestsWeapon'),
+      makeSel('Móvil', GUESTS_MOTIVES, 'guestsMotive')
+    );
+    const bAcc = document.createElement('button');
+    bAcc.className = 'act-btn act-roll-2';
+    bAcc.disabled = !mine || g.phase !== 'playing';
+    bAcc.textContent = '⚖️ ¡RESOLVER EL CRIMEN!';
+    bAcc.addEventListener('click', () =>
+      send({
+        type: 'guests_solve',
+        killerId: extraUIState.guestsKiller,
+        weaponId: extraUIState.guestsWeapon,
+        motiveId: extraUIState.guestsMotive
+      })
+    );
+    wrap.appendChild(bAcc);
+    extraDockContent.appendChild(wrap);
+  }
+}
+
+// =========================================================================
+// 8. SPLENDOR
+// =========================================================================
+function renderSplendor(g, me, mine, els, send, _toast, setTabs, rerender) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  playersBar.innerHTML = g.players
+    .map(
+      (p) => `<div class="player-chip ${p.seatIndex === g.turnIndex && g.phase !== 'finished' ? 'active-turn' : ''}" style="border-top-color:${p.color}">
+        <div class="chip-top"><span>${p.isAI ? '🤖' : '👤'} ${p.name}${p.id === me?.id ? ' (Tú)' : ''}</span></div>
+        <div class="chip-stats">
+          <span style="color:#fde047">👑 ${p.vp}/${g.targetVP}</span>
+          <span>🃏 ${p.cardsCount}</span>
+          <span>🪙 ${p.tokens?.gold || 0}</span>
+        </div>
+      </div>`
+    )
+    .join('');
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : mine
+        ? `<strong>💎 ¡Tu turno en Splendor!</strong> · Coge 3 gemas distintas (o 2 iguales), compra una carta o reserva (+1🪙)`
+        : `<span>💎 Turno de <strong>${active?.name}</strong>...</span>`;
+
+  const myGemsStr = [...SPLENDOR_COLOR_IDS, 'gold']
+    .map((c) => `${SPLENDOR_GEMS[c].emoji}${me?.tokens?.[c] || 0}${me?.bonuses?.[c] ? `(+${me.bonuses[c]})` : ''}`)
+    .join(' ');
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#3b82f6;gap:10px;">
+    <span>Tus gemas (+minas): <b>${myGemsStr}</b></span>
+  </div>`;
+
+  // Gem taking controls in Action Bar
+  if (mine && g.phase === 'playing') {
+    actionBar.classList.remove('hidden');
+    for (const col of SPLENDOR_COLOR_IDS) {
+      const bankAmt = g.bank?.[col] || 0;
+      const selCount = extraUIState.splendorSelectedGems.filter((x) => x === col).length;
+      const b = document.createElement('button');
+      b.className = `act-btn ${selCount > 0 ? 'act-roll-2' : 'act-pass'}`;
+      b.disabled = bankAmt <= 0;
+      b.textContent = `${SPLENDOR_GEMS[col].emoji} ${bankAmt}${selCount ? ` [×${selCount}]` : ''}`;
+      b.addEventListener('click', () => {
+        const arr = extraUIState.splendorSelectedGems;
+        if (arr.includes(col)) {
+          if (arr.length === 1 && bankAmt >= 4) arr.push(col); // take 2 of same!
+          else extraUIState.splendorSelectedGems = arr.filter((x) => x !== col);
+        } else if (arr.length < 3 && !(arr.length === 2 && arr[0] === arr[1])) {
+          arr.push(col);
+        }
+        rerender();
+      });
+      actionBar.appendChild(b);
+    }
+    if (extraUIState.splendorSelectedGems.length > 0) {
+      const bTake = document.createElement('button');
+      bTake.className = 'act-btn act-roll-1';
+      bTake.textContent = `✅ Coger (${extraUIState.splendorSelectedGems.map((c) => SPLENDOR_GEMS[c].emoji).join('')})`;
+      bTake.addEventListener('click', () => {
+        send({ type: 'splendor_take_gems', colors: [...extraUIState.splendorSelectedGems] });
+        extraUIState.splendorSelectedGems = [];
+      });
+      actionBar.appendChild(bTake);
+    }
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([
+    { id: 'main', label: '💎 Nivel 1 (Básicas)' },
+    { id: 't2', label: '🔷 Nivel 2 (Medias)' },
+    { id: 't3', label: '👑 Nivel 3 (Lujo)' },
+    { id: 'nobles', label: `⚜️ Nobles & Reservadas (${me?.reserved?.length || 0})` }
+  ]);
+  if (extraUIState.dockCollapsed) return;
+
+  const canAfford = (card) => {
+    let gold = 0;
+    for (const [col, req] of Object.entries(card.cost || {})) {
+      const eff = Math.max(0, req - (me?.bonuses?.[col] || 0));
+      gold += Math.max(0, eff - (me?.tokens?.[col] || 0));
+    }
+    return gold <= (me?.tokens?.gold || 0);
+  };
+
+  if (extraUIState.tab === 'nobles') {
+    for (const n of g.nobles || []) {
+      const reqStr = Object.entries(n.req).map(([c, v]) => `${SPLENDOR_GEMS[c].emoji}${v}`).join(' ');
+      const el = document.createElement('div');
+      el.className = 'mk-card';
+      el.style.width = '185px';
+      el.style.borderColor = '#facc15';
+      el.innerHTML = `<div class="mk-card-head" style="background:#713f12;"><span>${n.icon} Noble</span><span style="color:#fde047">+${n.vp}⭐</span></div>
+        <div class="mk-card-body"><div class="mk-card-title">${n.name}</div><div style="font-size:12px;margin-top:4px;">Req. Minas: ${reqStr}</div></div>`;
+      extraDockContent.appendChild(el);
+    }
+    for (const c of me?.reserved || []) {
+      const aff = mine && canAfford(c);
+      const costStr = Object.entries(c.cost).map(([k, v]) => `${SPLENDOR_GEMS[k].emoji}${v}`).join(' ');
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = `mk-card ${aff ? 'can-buy' : ''}`;
+      el.style.width = '175px';
+      el.style.borderColor = '#38bdf8';
+      el.innerHTML = `<div class="mk-card-head" style="background:#1e3a8a;"><span>🔖 Reservada</span><span>${SPLENDOR_GEMS[c.bonus].emoji} +${c.vp}⭐</span></div>
+        <div class="mk-card-body"><div style="font-size:12px;">Coste: ${costStr}</div><div class="mk-card-foot" style="color:${aff ? '#4ade80' : '#94a3b8'}">${aff ? '💎 Comprar ahora' : 'Reservada'}</div></div>`;
+      if (aff) el.addEventListener('click', () => send({ type: 'splendor_buy', tier: c.tier, indexOrUid: c.uid, fromReserved: true }));
+      extraDockContent.appendChild(el);
+    }
+  } else {
+    const tier = extraUIState.tab === 't3' ? 3 : extraUIState.tab === 't2' ? 2 : 1;
+    (g.rows?.[tier] || []).forEach((c, idx) => {
+      const aff = mine && canAfford(c);
+      const gDef = SPLENDOR_GEMS[c.bonus];
+      const costStr = Object.entries(c.cost).map(([k, v]) => `${SPLENDOR_GEMS[k].emoji}${v}`).join(' ');
+      const el = document.createElement('div');
+      el.className = `mk-card ${aff ? 'can-buy' : ''}`;
+      el.style.width = '182px';
+      el.style.borderColor = aff ? '#4ade80' : gDef.hex;
+      el.innerHTML = `
+        <div class="mk-card-head" style="background:${gDef.bg};">
+          <span>${gDef.emoji} ${gDef.name}</span>
+          <span style="color:#fde047;font-weight:800;">${c.vp ? `+${c.vp}⭐` : 'Mina'}</span>
+        </div>
+        <div class="mk-card-body">
+          <div style="font-size:12.5px;font-weight:700;">Coste: ${costStr}</div>
+          <div style="display:flex;gap:5px;margin-top:8px;"></div>
+        </div>
+      `;
+      const row = el.querySelector('.mk-card-body > div:last-child');
+      if (mine) {
+        if (aff) {
+          const bBuy = document.createElement('button');
+          bBuy.className = 'btn-accent';
+          bBuy.style.cssText = 'flex:1;padding:5px;font-size:11px;';
+          bBuy.textContent = '💎 Comprar';
+          bBuy.addEventListener('click', () => send({ type: 'splendor_buy', tier, indexOrUid: idx, fromReserved: false }));
+          row.appendChild(bBuy);
+        }
+        if ((me?.reserved?.length || 0) < 3) {
+          const bRes = document.createElement('button');
+          bRes.className = 'btn-secondary';
+          bRes.style.cssText = 'padding:5px 8px;font-size:11px;';
+          bRes.textContent = '🔖 +🪙';
+          bRes.addEventListener('click', () => send({ type: 'splendor_reserve', tier, index: idx }));
+          row.appendChild(bRes);
+        }
+      }
+      extraDockContent.appendChild(el);
+    });
+  }
+}
+
+// =========================================================================
+// 9. CÓDIGO SECRETO (CODENAMES 5x5)
+// =========================================================================
+function renderCodenames(g, me, els, send, _toast, setTabs) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const isMyTeamTurn = g.activeTeam === g.myTeam && g.phase !== 'finished';
+  const iAmSpymaster = g.myRole === 'spymaster';
+
+  playersBar.innerHTML = `
+    <div class="player-chip ${g.activeTeam === 'red' ? 'active-turn' : ''}" style="border-top-color:#ef4444;">
+      <div class="chip-top"><span>🔴 EQUIPO ROJO</span></div>
+      <div class="chip-stats"><span style="color:#fca5a5">Restan: ${g.redLeft}</span></div>
+    </div>
+    <div class="player-chip ${g.activeTeam === 'blue' ? 'active-turn' : ''}" style="border-top-color:#3b82f6;">
+      <div class="chip-top"><span>🔵 EQUIPO AZUL</span></div>
+      <div class="chip-stats"><span style="color:#93c5fd">Restan: ${g.blueLeft}</span></div>
+    </div>
+    <div class="player-chip" style="border-top-color:${g.myTeam === 'red' ? '#ef4444' : '#3b82f6'};">
+      <div class="chip-top"><span>🎭 Tú: ${g.myTeam === 'red' ? '🔴 Rojo' : '🔵 Azul'}</span></div>
+      <div class="chip-stats"><span>${iAmSpymaster ? '👁️ Jefe de Espías' : '🕵️ Agente'}</span></div>
+    </div>
+  `;
+
+  if (g.phase === 'finished') {
+    turnBanner.innerHTML = `<strong>🏆 ${g.winReason}</strong>`;
+  } else if (g.phase === 'clue') {
+    turnBanner.innerHTML =
+      isMyTeamTurn && iAmSpymaster
+        ? `<strong>👁️ ¡Da una pista a tu Equipo ${g.activeTeam === 'red' ? 'Rojo' : 'Azul'}!</strong>`
+        : `<span>⏳ Jefe de Espías ${g.activeTeam === 'red' ? '🔴 Rojo' : '🔵 Azul'} pensando pista...</span>`;
+  } else {
+    turnBanner.innerHTML = `<strong>💬 PISTA ${g.activeTeam === 'red' ? '🔴' : '🔵'}: "${g.currentClue?.word}" · ${g.currentClue?.count}</strong> (intentos restantes: ${g.currentClue?.guessesLeft})`;
+  }
+
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:${g.activeTeam === 'red' ? '#ef4444' : '#3b82f6'};gap:10px;">
+    <span>${iAmSpymaster ? '👁️ Ves la clave secreta de colores' : '🕵️ Toca una palabra en el tablero 3D o abajo'}</span>
+  </div>`;
+
+  actionBar.classList.remove('hidden');
+  if (g.phase === 'guess' && isMyTeamTurn && !iAmSpymaster) {
+    const bPass = document.createElement('button');
+    bPass.className = 'act-btn act-pass';
+    bPass.textContent = '⏭️ Plantar Turno';
+    bPass.addEventListener('click', () => send({ type: 'codenames_end' }));
+    actionBar.appendChild(bPass);
+  }
+  const bSwap = document.createElement('button');
+  bSwap.className = 'act-btn act-roll-1';
+  bSwap.textContent = iAmSpymaster ? '🕵️ Cambiar a Agente' : '👁️ Cambiar a Jefe de Espías';
+  bSwap.addEventListener('click', () => send({ type: 'codenames_toggle_role' }));
+  actionBar.appendChild(bSwap);
+
+  setTabs([
+    { id: 'main', label: '🕵️ Tablero 5×5 (25 Palabras)' },
+    { id: 'clue', label: '💬 Dar Pista (Jefe de Espías)' }
+  ]);
+  if (extraUIState.dockCollapsed) return;
+
+  if (extraUIState.tab === 'clue') {
+    const form = document.createElement('div');
+    form.style.cssText = 'display:flex;gap:8px;align-items:center;padding:10px;width:100%;flex-wrap:wrap;';
+    form.innerHTML = `
+      <input id="cod-clue-word" type="text" maxlength="20" placeholder="PALABRA PISTA (ej. MAR)" value="${extraUIState.codenamesClueWord}" style="flex:1;min-width:150px;padding:9px 12px;border-radius:10px;background:#0f172a;color:#fff;border:1px solid #38bdf8;" />
+      <input id="cod-clue-num" type="number" min="1" max="9" value="${extraUIState.codenamesClueCount}" style="width:68px;padding:9px;border-radius:10px;background:#0f172a;color:#fff;border:1px solid #38bdf8;" />
+    `;
+    const bSend = document.createElement('button');
+    bSend.className = 'act-btn act-roll-2';
+    bSend.disabled = !(g.phase === 'clue' && isMyTeamTurn && iAmSpymaster);
+    bSend.textContent = '📤 Enviar Pista';
+    bSend.addEventListener('click', () => {
+      const w = form.querySelector('#cod-clue-word').value.trim();
+      const n = Number(form.querySelector('#cod-clue-num').value) || 1;
+      send({ type: 'codenames_clue', word: w, count: n });
+    });
+    form.appendChild(bSend);
+    extraDockContent.appendChild(form);
+  } else {
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(5,minmax(108px,1fr));gap:6px;width:100%;padding:4px;';
+    const canGuess = g.phase === 'guess' && isMyTeamTurn && !iAmSpymaster;
+    for (const c of g.board || []) {
+      const bgMap = {
+        red: '#7f1d1d',
+        blue: '#1e3a8a',
+        neutral: '#57534e',
+        assassin: '#09090b',
+        hidden: '#1e293b'
+      };
+      const bdMap = {
+        red: '#ef4444',
+        blue: '#3b82f6',
+        neutral: '#a8a29e',
+        assassin: '#f43f5e',
+        hidden: 'rgba(148,163,184,0.35)'
+      };
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.style.cssText = `padding:8px 5px;border-radius:10px;border:2px solid ${bdMap[c.team]};background:${bgMap[c.team]};color:#fff;font-size:11px;font-weight:800;cursor:${canGuess && !c.revealed ? 'pointer' : 'default'};opacity:${c.revealed ? 0.58 : 1};`;
+      btn.textContent = `${c.revealed ? (c.team === 'red' ? '🔴 ' : c.team === 'blue' ? '🔵 ' : c.team === 'assassin' ? '☠️ ' : '🟡 ') : ''}${c.word}`;
+      if (canGuess && !c.revealed) {
+        btn.addEventListener('click', () => send({ type: 'codenames_guess', cardIndex: c.index }));
+      }
+      grid.appendChild(btn);
+    }
+    extraDockContent.appendChild(grid);
+  }
+}
+
+/**
+ * Helper to render the Munchkin Expansions Checklist inside Lobby OR Waiting Room!
+ */
+export function renderMunchkinExpansionsPicker(container, selectedIds, onToggle, readOnly = false) {
+  container.innerHTML = '';
+  const selectedSet = new Set(selectedIds || []);
+
+  if (!readOnly) {
+    const bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;';
+    const bAll = document.createElement('button');
+    bAll.type = 'button';
+    bAll.className = 'var-btn';
+    bAll.style.cssText = 'padding:5px 8px;font-size:11px;';
+    bAll.textContent = '✅ Todas (8 expansiones)';
+    bAll.addEventListener('click', () => onToggle(MUNCHKIN_EXPANSIONS.map((e) => e.id)));
+
+    const bNone = document.createElement('button');
+    bNone.type = 'button';
+    bNone.className = 'var-btn';
+    bNone.style.cssText = 'padding:5px 8px;font-size:11px;';
+    bNone.textContent = '📦 Solo Base';
+    bNone.addEventListener('click', () => onToggle([]));
+
+    bar.append(bAll, bNone);
+    container.appendChild(bar);
+  }
+
+  const grid = document.createElement('div');
+  grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:6px;max-height:155px;overflow-y:auto;';
+  for (const exp of MUNCHKIN_EXPANSIONS) {
+    const active = selectedSet.has(exp.id);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `var-btn ${active ? 'active' : ''}`;
+    btn.style.cssText = 'text-align:left;padding:6px 8px;font-size:11.5px;display:flex;align-items:center;gap:6px;';
+    btn.disabled = readOnly;
+    btn.title = exp.desc;
+    btn.innerHTML = `<span>${active ? '☑️' : '⬜'}</span><span>${exp.icon} ${exp.name}</span>`;
+    if (!readOnly) {
+      btn.addEventListener('click', () => {
+        const next = new Set(selectedSet);
+        if (next.has(exp.id)) next.delete(exp.id);
+        else next.add(exp.id);
+        onToggle(Array.from(next));
+      });
+    }
+    grid.appendChild(btn);
+  }
+  container.appendChild(grid);
+}
