@@ -22,6 +22,7 @@ import { RACING_CAMELS, ALL_CAMELS_BY_ID } from '@shared/camelCards.js';
 import { DOW_LOCATIONS, DOW_LOCATION_LIST, DOW_ITEM_TYPES } from '@shared/dowCards.js';
 import { CATAN_RESOURCES, CATAN_RESOURCE_IDS, CATAN_COSTS, CATAN_DEV_CARDS } from '@shared/catanBoard.js';
 import { IBERIA_TRAIN_COLORS, IBERIA_NORMAL_COLORS, IBERIA_CITIES, IBERIA_ROUTES, ROUTE_POINTS } from '@shared/iberiaMap.js';
+import { TOKYO_FACE_INFO, TOKYO_TARGET_VP } from '@shared/tokyoCards.js';
 import { TabletopScene } from './graphics/TabletopScene.js';
 import { TrioScene } from './graphics/TrioScene.js';
 import { FujiScene } from './graphics/FujiScene.js';
@@ -31,6 +32,7 @@ import { CamelScene } from './graphics/CamelScene.js';
 import { DeadOfWinterScene } from './graphics/DeadOfWinterScene.js';
 import { CatanScene } from './graphics/CatanScene.js';
 import { IberiaScene } from './graphics/IberiaScene.js';
+import { TokyoScene } from './graphics/TokyoScene.js';
 import { CameraController } from './controls/CameraController.js';
 import { GameClient } from './network/GameClient.js';
 
@@ -126,8 +128,12 @@ const appState = {
   iberiaDockCollapsed: false,
   iberiaKeptTickets: new Set(),
 
+  // King of Tokyo UI state
+  kotDockTab: 'dice', // 'dice' | 'market' | 'monsters'
+  kotDockCollapsed: false,
+
   // Visual showcase state
-  previewGame: 'iberia',
+  previewGame: 'kingoftokyo',
   victoryConfettiFired: false
 };
 
@@ -205,6 +211,10 @@ const iberiaDock = document.getElementById('iberia-dock');
 const iberiaDockContent = document.getElementById('iberia-dock-content');
 const iberiaTicketsModal = document.getElementById('iberia-tickets-modal');
 const iberiaTicketsChoices = document.getElementById('iberia-tickets-choices');
+const kotDock = document.getElementById('kot-dock');
+const kotDockContent = document.getElementById('kot-dock-content');
+const kotYieldModal = document.getElementById('kot-yield-modal');
+const kotYieldDesc = document.getElementById('kot-yield-desc');
 
 const logDrawer = document.getElementById('log-drawer');
 const logList = document.getElementById('log-list');
@@ -237,6 +247,7 @@ let camelScene = null;
 let dowScene = null;
 let catanScene = null;
 let iberiaScene = null;
+let tokyoScene = null;
 let cameraCtrl = null;
 
 try {
@@ -249,6 +260,7 @@ try {
   dowScene = new DeadOfWinterScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
   catanScene = new CatanScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
   iberiaScene = new IberiaScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
+  tokyoScene = new TokyoScene(mkScene.renderer, mkScene.camera, mkScene.scene.environment);
   cameraCtrl = new CameraController(mkScene.camera, canvas, {
     onTap: (clientX, clientY) => {
       if (
@@ -291,6 +303,18 @@ try {
         const routeId = iberiaScene.pickRoute(clientX, clientY, canvas);
         if (routeId) {
           client.send({ type: 'iberia_claim_route', routeId });
+        }
+      } else if (
+        appState.game?.gameType === 'kingoftokyo' &&
+        appState.game.phase === 'rolling' &&
+        isMyTurn() &&
+        appState.game.rollsUsed > 0 &&
+        appState.game.rollsUsed < appState.game.maxRolls &&
+        tokyoScene
+      ) {
+        const dieIndex = tokyoScene.pickDie(clientX, clientY, canvas);
+        if (dieIndex !== null) {
+          client.send({ type: 'kot_toggle_keep', dieIndex });
         }
       }
     }
@@ -387,6 +411,23 @@ function processEvents(events = []) {
       showToast(`🎲 Catán: ${ev.d1} + ${ev.d2} = ${ev.sum}${ev.sum === 7 ? ' · ¡LADRÓN!' : ''}`, ev.sum === 7 ? 'error' : 'info');
     } else if (ev.type === 'iberia_route_claimed') {
       iberiaScene?.triggerRouteClaimed(ev.routeId);
+    } else if (ev.type === 'kot_roll') {
+      tokyoScene?.triggerDiceRoll();
+    } else if (ev.type === 'kot_attack') {
+      tokyoScene?.triggerAttack(ev.targetSeats || []);
+    } else if (ev.type === 'kot_enter_tokyo') {
+      tokyoScene?.triggerEnterTokyo(ev.zone);
+      const pName = appState.game?.players?.[ev.seat]?.name || 'Un Kaiju';
+      showToast(`👑 ¡${pName} conquista ${ev.zone === 'bay' ? 'la Bahía de Tokio 🌊' : 'Tokyo City 🗼'} (+1⭐)!`);
+    } else if (ev.type === 'kot_energy' || ev.type === 'kot_buy') {
+      tokyoScene?.triggerEnergy(ev.seat);
+      if (ev.type === 'kot_buy') {
+        const pName = appState.game?.players?.[ev.seat]?.name || 'Un Kaiju';
+        showToast(`⚡ ${pName} adquirió ${ev.cardName}`);
+      }
+    } else if (ev.type === 'kot_eliminated') {
+      const pName = appState.game?.players?.[ev.seat]?.name || 'Un Kaiju';
+      showToast(`💀 ¡${pName} ha caído en combate!`, 'error');
     }
   }
 }
@@ -421,6 +462,7 @@ function openHomePortal(leaveServerRoom = false) {
   petsTargetModal.classList.add('hidden');
   dowCrossroadModal.classList.add('hidden');
   iberiaTicketsModal.classList.add('hidden');
+  kotYieldModal.classList.add('hidden');
   inviteBanner.classList.add('hidden');
   inputRoomCode.value = '';
 
@@ -452,17 +494,18 @@ function selectGameForLobby(gameId) {
   const isDow = def.id === 'deadofwinter';
   const isCatan = def.id === 'catan';
   const isIberia = def.id === 'iberia';
+  const isKot = def.id === 'kingoftokyo';
   trioVariantRow.classList.toggle('hidden', !isTrio);
   const btnSolo = document.getElementById('btn-play-solo');
   btnSolo.style.background = def.gradient;
   const botCount = (def.defaultBotsTotal || 4) - 1;
   btnSolo.querySelector('span').textContent = `🎲 Partida Rápida (Tú vs ${botCount} Bots IA)`;
 
-  if (isTrio || isFuji || isTavern || isPets || isCamel || isDow || isCatan || isIberia) {
+  if (isTrio || isFuji || isTavern || isPets || isCamel || isDow || isCatan || isIberia || isKot) {
     cameraCtrl?.focusTable(0);
     if (cameraCtrl) {
-      cameraCtrl.desiredDistance = isIberia ? 50 : isCamel || isDow || isCatan ? 48 : isFuji ? 46 : isTavern ? 44 : 42;
-      cameraCtrl.desiredPhi = isIberia || isCatan ? 0.66 : isPets || isCamel || isDow ? 0.72 : 0.74;
+      cameraCtrl.desiredDistance = isIberia ? 50 : isCamel || isDow || isCatan || isKot ? 48 : isFuji ? 46 : isTavern ? 44 : 42;
+      cameraCtrl.desiredPhi = isIberia || isCatan ? 0.66 : isPets || isCamel || isDow || isKot ? 0.72 : 0.74;
     }
   } else {
     cameraCtrl?.focusTable(0);
@@ -476,7 +519,7 @@ function renderHomeGrid() {
   const stats = appState.latestStats;
   const totalOnline = stats?.totalPlayers || 0;
   homeOnlinePill.textContent = stats
-    ? `🟢 ${totalOnline} jugadores en línea · 9 mesas 3D activas`
+    ? `🟢 ${totalOnline} jugadores en línea · 10 mesas 3D activas`
     : '⏳ Conectando con Tabletop Ander Games...';
 
   gamesGrid.innerHTML = '';
@@ -633,7 +676,8 @@ const client = new GameClient({
         appState.selectedGame === 'camelup' ||
         appState.selectedGame === 'deadofwinter' ||
         appState.selectedGame === 'catan' ||
-        appState.selectedGame === 'iberia'
+        appState.selectedGame === 'iberia' ||
+        appState.selectedGame === 'kingoftokyo'
       ) {
         if (cameraCtrl) {
           cameraCtrl.desiredTarget.set(0, 0, 0);
@@ -642,7 +686,8 @@ const client = new GameClient({
               ? 50
               : appState.selectedGame === 'camelup' ||
                   appState.selectedGame === 'deadofwinter' ||
-                  appState.selectedGame === 'catan'
+                  appState.selectedGame === 'catan' ||
+                  appState.selectedGame === 'kingoftokyo'
                 ? 48
                 : appState.selectedGame === 'fujiflush'
                   ? 46
@@ -693,6 +738,8 @@ function syncActive3DScene(gameState) {
     catanScene?.syncState(gameState, appState.catanBuildMode, isMyTurn());
   } else if (gameState.gameType === 'iberia') {
     iberiaScene?.syncState(gameState);
+  } else if (gameState.gameType === 'kingoftokyo') {
+    tokyoScene?.syncState(gameState);
   } else {
     mkScene?.syncState(gameState);
   }
@@ -713,6 +760,7 @@ function renderAll() {
     petsTargetModal.classList.add('hidden');
     dowCrossroadModal.classList.add('hidden');
     iberiaTicketsModal.classList.add('hidden');
+    kotYieldModal.classList.add('hidden');
     renderWaitingRoom();
     return;
   }
@@ -731,26 +779,29 @@ function renderAll() {
   const isDow = g.gameType === 'deadofwinter';
   const isCatan = g.gameType === 'catan';
   const isIberia = g.gameType === 'iberia';
-  const isMK = !isTrio && !isFuji && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia;
+  const isKot = g.gameType === 'kingoftokyo';
+  const isMK = !isTrio && !isFuji && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia && !isKot;
 
   marketDock.classList.toggle('hidden', !isMK);
   globalLandmarksStrip.classList.toggle('hidden', !isMK);
   trioDock.classList.toggle('hidden', !isTrio);
   trioRevealsStrip.classList.toggle('hidden', !isTrio);
   fujiDock.classList.toggle('hidden', !isFuji);
-  fujiStatusStrip.classList.toggle('hidden', !isFuji && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia);
+  fujiStatusStrip.classList.toggle('hidden', !isFuji && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia && !isKot);
   tavernDock.classList.toggle('hidden', !isTavern);
   petsDock.classList.toggle('hidden', !isPets);
   camelDock.classList.toggle('hidden', !isCamel);
   dowDock.classList.toggle('hidden', !isDow);
   catanDock.classList.toggle('hidden', !isCatan);
   iberiaDock.classList.toggle('hidden', !isIberia);
-  actionBar.classList.toggle('hidden', !isMK && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia);
+  kotDock.classList.toggle('hidden', !isKot);
+  actionBar.classList.toggle('hidden', !isMK && !isTavern && !isPets && !isCamel && !isDow && !isCatan && !isIberia && !isKot);
 
   if (!isTavern) tavernEventModal.classList.add('hidden');
   if (!isPets) petsTargetModal.classList.add('hidden');
   if (!isDow) dowCrossroadModal.classList.add('hidden');
   if (!isIberia) iberiaTicketsModal.classList.add('hidden');
+  if (!isKot) kotYieldModal.classList.add('hidden');
 
   if (isTrio) {
     swapModal.classList.add('hidden');
@@ -776,12 +827,260 @@ function renderAll() {
   } else if (isIberia) {
     swapModal.classList.add('hidden');
     renderIberiaHUD();
+  } else if (isKot) {
+    swapModal.classList.add('hidden');
+    renderTokyoHUD();
   } else {
     renderMachiKoroHUD();
   }
 
   renderLogAndChat();
   renderVictoryModal();
+}
+
+// =========================================================================
+// KING OF TOKYO HUD RENDERER
+// =========================================================================
+function renderTokyoHUD() {
+  const g = appState.game;
+  const me = getMe();
+  const active = g.players[g.turnIndex];
+  const mine = isMyTurn();
+
+  // 1. Top Kaiju Players Bar
+  playersBar.innerHTML = '';
+  g.players.forEach((p) => {
+    const isTurn = p.seatIndex === g.turnIndex && g.phase !== 'finished';
+    const isMe = p.id === appState.myPlayerId;
+    const tokyoBadge =
+      p.inTokyo === 'city'
+        ? '<span style="background:#dc2626;color:#fff;padding:1px 5px;border-radius:6px;font-size:10px;font-weight:700;">🗼 CITY</span>'
+        : p.inTokyo === 'bay'
+          ? '<span style="background:#0284c7;color:#fff;padding:1px 5px;border-radius:6px;font-size:10px;font-weight:700;">🌊 BAY</span>'
+          : '';
+    const chip = document.createElement('div');
+    chip.className = `player-chip ${isTurn ? 'active-turn' : ''}`;
+    chip.style.borderTopColor = p.color;
+    chip.style.opacity = p.alive ? '1' : '0.42';
+    chip.innerHTML = `
+      <div class="chip-top">
+        <span>${p.monster?.emoji || '🦖'} ${p.name}${isMe ? ' (Tú)' : ''} ${tokyoBadge}</span>
+      </div>
+      <div class="chip-stats">
+        <span style="color:#fde047">⭐ ${p.vp}/${g.targetVP || TOKYO_TARGET_VP}</span>
+        <span style="color:${p.hp <= 3 ? '#f87171' : '#fb7185'}">${p.alive ? `❤️ ${p.hp}/${p.maxHp}` : '💀 KO'}</span>
+        <span style="color:#4ade80">⚡ ${p.energy}</span>
+      </div>
+    `;
+    playersBar.appendChild(chip);
+  });
+
+  // 2. Turn Banner
+  const myYieldPrompt = (g.pendingYields || []).find((y) => g.players[y.seatIndex]?.id === appState.myPlayerId);
+  if (g.phase === 'finished') {
+    turnBanner.innerHTML = `<strong>🏆 ${g.winReason}</strong>`;
+  } else if (myYieldPrompt) {
+    turnBanner.innerHTML = `<strong>🗼 ¡Te han atacado en Tokio!</strong> · Elige si aguantas o abandonas`;
+  } else if (g.phase === 'yield_decision') {
+    const waitNames = (g.pendingYields || []).map((y) => g.players[y.seatIndex]?.name).filter(Boolean).join(', ');
+    turnBanner.innerHTML = `<span>⏳ Esperando decisión de Tokio de <strong>${waitNames}</strong>...</span>`;
+  } else if (mine && g.phase === 'rolling') {
+    if (g.rollsUsed === 0) {
+      turnBanner.innerHTML = `<strong>🎲 ¡Tu turno (${me?.monster?.name || 'Kaiju'})!</strong> · Lanza los dados para atacar Tokio`;
+    } else if (g.rollsUsed < g.maxRolls) {
+      turnBanner.innerHTML = `<strong>🎲 Tirada ${g.rollsUsed}/${g.maxRolls}</strong> · Toca dados para bloquearlos, relanza o resuelve`;
+    } else {
+      turnBanner.innerHTML = `<strong>⚡ Tirada final (${g.rollsUsed}/${g.maxRolls})</strong> · Pulsa Resolver Dados`;
+    }
+  } else if (mine && g.phase === 'buy') {
+    turnBanner.innerHTML = `<strong>⚡ Fase de Poderes</strong> · Tienes <b style="color:#4ade80">${me?.energy || 0}⚡</b> para comprar cartas o terminar turno`;
+  } else if (active) {
+    turnBanner.innerHTML = `<span>${active.monster?.emoji || '🦖'} Turno de <strong>${active.name}</strong> (${g.phase === 'buy' ? 'comprando poderes' : 'tirando dados'})...</span>`;
+  }
+
+  // 3. Tokyo City / Tokyo Bay Status Strip
+  const cityKing = g.players.find((p) => p.alive && p.inTokyo === 'city');
+  const bayKing = g.players.find((p) => p.alive && p.inTokyo === 'bay');
+  fujiStatusStrip.innerHTML = `
+    <div class="trio-reveal-pill" style="border-color:#22c55e;gap:10px;">
+      <span>🗼 <b>Tokyo City:</b> ${cityKing ? `${cityKing.monster.emoji} ${cityKing.name}` : '<i style="color:#94a3b8">Vacía</i>'}</span>
+      ${g.bayActive ? `<span style="color:#64748b">|</span><span>🌊 <b>Bahía:</b> ${bayKing ? `${bayKing.monster.emoji} ${bayKing.name}` : '<i style="color:#94a3b8">Vacía</i>'}</span>` : ''}
+      <span style="color:#64748b">|</span>
+      <span>🃏 Mazo: ${g.deckCount}</span>
+    </div>
+  `;
+
+  // 4. Floating Action Bar
+  actionBar.innerHTML = '';
+  actionBar.classList.toggle('dock-collapsed', appState.kotDockCollapsed);
+
+  if (mine && g.phase === 'rolling') {
+    actionBar.classList.remove('hidden');
+    if (g.rollsUsed === 0) {
+      const btnRoll = document.createElement('button');
+      btnRoll.className = 'act-btn act-roll-2';
+      btnRoll.textContent = '🎲 Lanzar Dados (1/' + g.maxRolls + ')';
+      btnRoll.addEventListener('click', () => client.send({ type: 'kot_roll' }));
+      actionBar.appendChild(btnRoll);
+    } else {
+      if (g.rollsUsed < g.maxRolls) {
+        const hasUnkept = (g.dice || []).some((d) => !d.kept);
+        const btnReroll = document.createElement('button');
+        btnReroll.className = 'act-btn act-roll-1';
+        btnReroll.disabled = !hasUnkept;
+        btnReroll.style.opacity = hasUnkept ? '1' : '0.45';
+        btnReroll.textContent = `🔄 Relanzar Libres (${g.rollsUsed + 1}/${g.maxRolls})`;
+        btnReroll.addEventListener('click', () => client.send({ type: 'kot_roll' }));
+        actionBar.appendChild(btnReroll);
+      }
+      const btnResolve = document.createElement('button');
+      btnResolve.className = 'act-btn act-roll-2';
+      btnResolve.textContent = '⚡ Resolver Dados';
+      btnResolve.addEventListener('click', () => client.send({ type: 'kot_resolve' }));
+      actionBar.appendChild(btnResolve);
+    }
+  } else if (mine && g.phase === 'buy') {
+    actionBar.classList.remove('hidden');
+    if ((me?.energy || 0) >= 2) {
+      const btnSweep = document.createElement('button');
+      btnSweep.className = 'act-btn act-roll-1';
+      btnSweep.textContent = '🔄 Renovar Mercado (-2⚡)';
+      btnSweep.addEventListener('click', () => client.send({ type: 'kot_sweep' }));
+      actionBar.appendChild(btnSweep);
+    }
+    const btnEnd = document.createElement('button');
+    btnEnd.className = 'act-btn act-pass';
+    btnEnd.textContent = g.extraTurnQueued ? '🔥 Terminar e iniciar Turno Extra' : '✅ Terminar Turno';
+    btnEnd.addEventListener('click', () => client.send({ type: 'kot_end_turn' }));
+    actionBar.appendChild(btnEnd);
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  // 5. Yield Tokyo Modal
+  if (myYieldPrompt && g.phase === 'yield_decision') {
+    kotYieldModal.classList.remove('hidden');
+    const attacker = g.players[myYieldPrompt.attackerSeat];
+    const hasJets = myYieldPrompt.pendingDamageIfStay > 0;
+    const zoneLabel = myYieldPrompt.zone === 'bay' ? 'la Bahía de Tokio 🌊' : 'Tokyo City 🗼';
+    kotYieldDesc.innerHTML = hasJets
+      ? `<b>${attacker?.name || 'Un rival'}</b> te ha golpeado en ${zoneLabel} por <b style="color:#f87171">${myYieldPrompt.pendingDamageIfStay} daño</b>. Con <b>🚀 Propulsores Jet</b>, si abandonas Tokio ¡evitarás todo el daño! (Vida actual: <b>${me?.hp}/${me?.maxHp} ❤️</b>)`
+      : `<b>${attacker?.name || 'Un rival'}</b> te ha dañado en ${zoneLabel}. Te quedan <b style="color:${(me?.hp || 0) <= 4 ? '#f87171' : '#4ade80'}">${me?.hp}/${me?.maxHp} ❤️</b>. ¿Aguantas el trono o sales para curarte?`;
+  } else {
+    kotYieldModal.classList.add('hidden');
+  }
+
+  // 6. Bottom Dock Badges & Content
+  const bRolls = document.getElementById('badge-kot-rolls');
+  if (bRolls) bRolls.textContent = g.phase === 'rolling' ? `(${g.rollsUsed}/${g.maxRolls})` : '';
+  const bEnergy = document.getElementById('badge-kot-energy');
+  if (bEnergy) bEnergy.textContent = `(${me?.energy || 0}⚡)`;
+
+  // Auto-switch dock tab smoothly when entering Buy phase on my turn (unless user chose monsters)
+  if (mine && g.phase === 'buy' && appState.kotDockTab === 'dice') {
+    appState.kotDockTab = 'market';
+    document.querySelectorAll('.dock-tab[data-kot-tab]').forEach((t) => {
+      t.classList.toggle('active', t.dataset.kotTab === 'market');
+    });
+  } else if (mine && g.phase === 'rolling' && g.rollsUsed === 0 && appState.kotDockTab === 'market') {
+    appState.kotDockTab = 'dice';
+    document.querySelectorAll('.dock-tab[data-kot-tab]').forEach((t) => {
+      t.classList.toggle('active', t.dataset.kotTab === 'dice');
+    });
+  }
+
+  kotDockContent.classList.toggle('hidden', appState.kotDockCollapsed);
+  if (appState.kotDockCollapsed) return;
+  kotDockContent.innerHTML = '';
+
+  if (appState.kotDockTab === 'dice') {
+    const dice = g.dice || [];
+    if (dice.length === 0) {
+      kotDockContent.innerHTML = `<div style="padding:14px;color:#cbd5e1;font-size:13px;">${
+        mine && g.phase === 'rolling'
+          ? '🎲 Pulsa <b>Lanzar Dados</b> arriba para empezar tu turno de Kaiju (3 tiradas, bloquea los dados que quieras conservar).'
+          : `Esperando la tirada de <b>${active?.name || 'el Kaiju activo'}</b>...`
+      }</div>`;
+    } else {
+      const canToggle = mine && g.phase === 'rolling' && g.rollsUsed > 0 && g.rollsUsed < g.maxRolls;
+      dice.forEach((d, idx) => {
+        const info = TOKYO_FACE_INFO[d.face] || TOKYO_FACE_INFO['1'];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `kot-die-card ${d.kept ? 'kept' : ''} ${canToggle ? 'clickable' : ''}`;
+        btn.style.borderColor = d.kept ? '#4ade80' : 'rgba(148,163,184,0.3)';
+        btn.innerHTML = `
+          <div class="kot-die-lock">${d.kept ? '🔒 GUARDADO' : canToggle ? '👆 Tocar' : '🎲'}</div>
+          <div class="kot-die-face" style="color:${info.color}">${info.icon}</div>
+          <div class="kot-die-label">${info.label}</div>
+        `;
+        btn.title = info.desc;
+        if (canToggle) {
+          btn.addEventListener('click', () => client.send({ type: 'kot_toggle_keep', dieIndex: idx }));
+        }
+        kotDockContent.appendChild(btn);
+      });
+    }
+  } else if (appState.kotDockTab === 'market') {
+    (g.market || []).forEach((card, idx) => {
+      const canBuy = mine && g.phase === 'buy' && (me?.energy || 0) >= card.cost;
+      const isKeep = card.type === 'keep';
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = `mk-card ${canBuy ? 'can-buy' : ''}`;
+      el.style.width = '210px';
+      el.style.borderColor = canBuy ? '#4ade80' : isKeep ? '#a855f7' : '#f59e0b';
+      el.innerHTML = `
+        <div class="mk-card-head" style="background:${isKeep ? '#4c1d95' : '#78350f'};">
+          <span>${card.icon} ${isKeep ? 'PERMANENTE' : 'DESCARTAR'}</span>
+          <span style="color:#4ade80;font-weight:800;">⚡ ${card.cost}</span>
+        </div>
+        <div class="mk-card-body">
+          <div class="mk-card-title">${card.name}</div>
+          <div style="font-size:11px;color:#cbd5e1;line-height:1.35;margin-top:4px;text-align:left;">${card.desc}</div>
+          <div class="mk-card-foot" style="margin-top:6px;">
+            <span style="color:${canBuy ? '#4ade80' : '#94a3b8'};font-weight:700;">
+              ${canBuy ? '⚡ Comprar ahora' : mine && g.phase === 'buy' ? `Faltan ${card.cost - (me?.energy || 0)}⚡` : 'Disponible en fase Compra'}
+            </span>
+          </div>
+        </div>
+      `;
+      if (canBuy) {
+        el.addEventListener('click', () => client.send({ type: 'kot_buy', marketIndex: idx }));
+      }
+      kotDockContent.appendChild(el);
+    });
+  } else {
+    // Kaiju Roster & Purchased Keep Cards
+    g.players.forEach((p) => {
+      const el = document.createElement('div');
+      el.className = 'mk-card';
+      el.style.width = '225px';
+      el.style.borderColor = p.alive ? p.color : '#475569';
+      el.style.opacity = p.alive ? '1' : '0.5';
+      const cardsHtml =
+        (p.cards || []).length > 0
+          ? p.cards
+              .map((c) => `<div style="font-size:11px;color:#e9d5ff;margin-top:3px;" title="${c.desc}">${c.icon} <b>${c.name}</b></div>`)
+              .join('')
+          : '<div style="font-size:11px;color:#64748b;margin-top:4px;">Sin poderes permanentes aún</div>';
+      el.innerHTML = `
+        <div class="mk-card-head" style="background:rgba(15,23,42,0.92);border-bottom:2px solid ${p.color};">
+          <span>${p.monster?.emoji || '🦖'} ${p.name}</span>
+          <span>${p.inTokyo === 'city' ? '🗼' : p.inTokyo === 'bay' ? '🌊' : p.alive ? '🌍' : '💀'}</span>
+        </div>
+        <div class="mk-card-body" style="text-align:left;">
+          <div style="display:flex;gap:10px;font-size:12px;font-weight:700;margin-bottom:4px;">
+            <span style="color:#fde047">⭐ ${p.vp}/20</span>
+            <span style="color:#fb7185">❤️ ${p.hp}/${p.maxHp}</span>
+            <span style="color:#4ade80">⚡ ${p.energy}</span>
+          </div>
+          ${cardsHtml}
+        </div>
+      `;
+      kotDockContent.appendChild(el);
+    });
+  }
 }
 
 // =========================================================================
@@ -3084,6 +3383,7 @@ function renderVictoryModal() {
   const isDow = g.gameType === 'deadofwinter';
   const isCatan = g.gameType === 'catan';
   const isIberia = g.gameType === 'iberia';
+  const isKot = g.gameType === 'kingoftokyo';
 
   if (isDow) {
     if (Array.isArray(g.winnerSeats) && g.winnerSeats.length > 0) {
@@ -3116,7 +3416,9 @@ function renderVictoryModal() {
                 ? b.vp - a.vp
                 : isIberia
                   ? b.score - a.score
-                  : b.landmarks.length - a.landmarks.length || b.coins - a.coins
+                  : isKot
+                    ? Number(b.alive) - Number(a.alive) || b.vp - a.vp || b.hp - a.hp
+                    : b.landmarks.length - a.landmarks.length || b.coins - a.coins
   );
   victoryStandings.innerHTML = sorted
     .map((p, i) => {
@@ -3138,7 +3440,9 @@ function renderVictoryModal() {
                     ? `🏝️ ${p.vp} PV`
                     : isIberia
                       ? `🚂 ${p.score} pts`
-                      : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
+                      : isKot
+                        ? `${p.monster?.emoji || '🦖'} ⭐ ${p.vp} · ${p.alive ? `❤️ ${p.hp}` : '💀 KO'}`
+                        : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
       return `<div class="seat-row" style="border-left-color:${p.color}">
         <span>#${i + 1} ${p.name}</span>
         <span>${right}</span>
@@ -3489,6 +3793,31 @@ function initUI() {
     appState.iberiaKeptTickets.clear();
   });
 
+  // King of Tokyo Dock tabs, collapse toggle & Yield Tokyo modal
+  document.querySelectorAll('.dock-tab[data-kot-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      appState.kotDockTab = tab.dataset.kotTab;
+      appState.kotDockCollapsed = false;
+      document.getElementById('btn-collapse-kot').textContent = '▾';
+      document.querySelectorAll('.dock-tab[data-kot-tab]').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      renderTokyoHUD();
+    });
+  });
+
+  document.getElementById('btn-collapse-kot').addEventListener('click', (e) => {
+    appState.kotDockCollapsed = !appState.kotDockCollapsed;
+    e.currentTarget.textContent = appState.kotDockCollapsed ? '▴' : '▾';
+    renderTokyoHUD();
+  });
+
+  document.getElementById('btn-kot-stay').addEventListener('click', () => {
+    client.send({ type: 'kot_yield', yieldTokyo: false });
+  });
+  document.getElementById('btn-kot-leave').addEventListener('click', () => {
+    client.send({ type: 'kot_yield', yieldTokyo: true });
+  });
+
   // Camera buttons
   document.getElementById('btn-cam-table').addEventListener('click', () => {
     if (
@@ -3499,7 +3828,8 @@ function initUI() {
         appState.selectedGame === 'camelup' ||
         appState.selectedGame === 'deadofwinter' ||
         appState.selectedGame === 'catan' ||
-        appState.selectedGame === 'iberia') &&
+        appState.selectedGame === 'iberia' ||
+        appState.selectedGame === 'kingoftokyo') &&
       cameraCtrl
     ) {
       cameraCtrl.desiredTarget.set(0, 0, 0);
@@ -3508,7 +3838,8 @@ function initUI() {
           ? 50
           : appState.selectedGame === 'camelup' ||
               appState.selectedGame === 'deadofwinter' ||
-              appState.selectedGame === 'catan'
+              appState.selectedGame === 'catan' ||
+              appState.selectedGame === 'kingoftokyo'
             ? 48
             : appState.selectedGame === 'fujiflush'
               ? 46
@@ -3530,7 +3861,8 @@ function initUI() {
         appState.selectedGame === 'camelup' ||
         appState.selectedGame === 'deadofwinter' ||
         appState.selectedGame === 'catan' ||
-        appState.selectedGame === 'iberia') &&
+        appState.selectedGame === 'iberia' ||
+        appState.selectedGame === 'kingoftokyo') &&
       cameraCtrl
     ) {
       cameraCtrl.desiredTarget.set(0, 0, 10);
@@ -3598,7 +3930,7 @@ function initUI() {
   });
   document.getElementById('btn-skip-swap').addEventListener('click', () => client.send({ type: 'swap', skip: true }));
 
-  // Check if opened via direct invite link (?room=IBE-XXXX, CAT-XXXX, DOW-XXXX, CAM-XXXX, PET-XXXX, TAV-XXXX, FUJ-XXXX, TRI-XXXX or MK2-XXXX)
+  // Check if opened via direct invite link (?room=KOT-XXXX, IBE-XXXX, CAT-XXXX, DOW-XXXX, CAM-XXXX, PET-XXXX, TAV-XXXX, FUJ-XXXX, TRI-XXXX or MK2-XXXX)
   renderHomeGrid();
   const params = new URLSearchParams(window.location.search);
   const invited = params.get('room');
@@ -3612,7 +3944,7 @@ function initUI() {
   }
 }
 
-// === 60FPS RENDER LOOP (Switches cleanly across all 9 Tabletop Ander Games 3D scenes!) ===
+// === 60FPS RENDER LOOP (Switches cleanly across all 10 Tabletop Ander Games 3D scenes!) ===
 let lastTime = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
@@ -3623,7 +3955,7 @@ function loop(now) {
 
   const activeType =
     appState.game?.gameType ||
-    (appState.screen === 'lobby' ? appState.selectedGame : appState.previewGame || 'iberia');
+    (appState.screen === 'lobby' ? appState.selectedGame : appState.previewGame || 'kingoftokyo');
 
   if (activeType === 'trio' && trioScene) {
     trioScene.render(dt);
@@ -3641,6 +3973,8 @@ function loop(now) {
     catanScene.render(dt);
   } else if (activeType === 'iberia' && iberiaScene) {
     iberiaScene.render(dt);
+  } else if (activeType === 'kingoftokyo' && tokyoScene) {
+    tokyoScene.render(dt);
   } else {
     mkScene?.render(dt);
   }

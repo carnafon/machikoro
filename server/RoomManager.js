@@ -7,6 +7,7 @@ import { CamelUpGame } from './CamelUpGame.js';
 import { DeadOfWinterGame } from './DeadOfWinterGame.js';
 import { CatanGame } from './CatanGame.js';
 import { IberiaGame } from './IberiaGame.js';
+import { KingOfTokyoGame } from './KingOfTokyoGame.js';
 import { GAMES_REGISTRY, inferGameTypeFromRoomCode } from '../shared/gamesRegistry.js';
 
 const EMPTY_PRIVATE_TTL_MS = 5 * 60 * 1000;
@@ -30,6 +31,7 @@ function createGameInstance(gameType, roomId, isPublic) {
   if (gameType === 'deadofwinter') return new DeadOfWinterGame(roomId, isPublic);
   if (gameType === 'catan') return new CatanGame(roomId, isPublic);
   if (gameType === 'iberia') return new IberiaGame(roomId, isPublic);
+  if (gameType === 'kingoftokyo') return new KingOfTokyoGame(roomId, isPublic);
   const mk = new MachiKoroGame(roomId, isPublic);
   mk.gameType = 'machikoro2';
   return mk;
@@ -47,6 +49,7 @@ export class RoomManager {
     this.ensurePublicRoom('deadofwinter');
     this.ensurePublicRoom('catan');
     this.ensurePublicRoom('iberia');
+    this.ensurePublicRoom('kingoftokyo');
   }
 
   ensurePublicRoom(gameType = 'machikoro2') {
@@ -83,7 +86,9 @@ export class RoomManager {
                     ? 'CAT-MESA-'
                     : type === 'iberia'
                       ? 'IBE-MESA-'
-                      : 'MK2-MESA-';
+                      : type === 'kingoftokyo'
+                        ? 'KOT-MESA-'
+                        : 'MK2-MESA-';
     let idx = 1;
     while (this.rooms.has(`${basePrefix}${idx}`)) idx++;
     const id = `${basePrefix}${idx}`;
@@ -262,7 +267,8 @@ export class RoomManager {
       camelup: 0,
       deadofwinter: 0,
       catan: 0,
-      iberia: 0
+      iberia: 0,
+      kingoftokyo: 0
     };
     for (const room of this.rooms.values()) {
       totalPlayers += room.clients.size;

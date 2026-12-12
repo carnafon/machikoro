@@ -24,7 +24,7 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'tabletop-ander-games',
-    games: ['machikoro2', 'trio', 'fujiflush', 'littletavern', 'powerhungrypets', 'camelup', 'deadofwinter', 'catan', 'iberia'],
+    games: ['machikoro2', 'trio', 'fujiflush', 'littletavern', 'powerhungrypets', 'camelup', 'deadofwinter', 'catan', 'iberia', 'kingoftokyo'],
     uptimeSec: Math.round(process.uptime()),
     ...roomManager.getStats()
   });
@@ -163,6 +163,33 @@ wss.on('connection', (ws) => {
     if (msg.type === 'start_game') {
       const defaultTotal = currentRoom.gameType === 'fujiflush' ? 5 : 4;
       res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || defaultTotal);
+    } else if (currentRoom.gameType === 'kingoftokyo') {
+      // === KING OF TOKYO ACTIONS ===
+      switch (msg.type) {
+        case 'kot_roll':
+          res = game.rollDice(playerId);
+          break;
+        case 'kot_toggle_keep':
+          res = game.toggleKeepDie(playerId, msg.dieIndex);
+          break;
+        case 'kot_resolve':
+          res = game.resolveDice(playerId);
+          break;
+        case 'kot_yield':
+          res = game.decideYield(playerId, Boolean(msg.yieldTokyo));
+          break;
+        case 'kot_buy':
+          res = game.buyCard(playerId, msg.marketIndex);
+          break;
+        case 'kot_sweep':
+          res = game.sweepMarket(playerId);
+          break;
+        case 'kot_end_turn':
+          res = game.endTurn(playerId);
+          break;
+        default:
+          return;
+      }
     } else if (currentRoom.gameType === 'catan') {
       // === CATAN ACTIONS ===
       switch (msg.type) {

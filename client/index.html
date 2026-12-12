@@ -333,6 +333,19 @@
           </div>
           <div id="iberia-dock-content" class="trio-dock-content"></div>
         </footer>
+
+        <!-- KING OF TOKYO: Dice Tray, Power Card Market & Kaiju Roster Dock -->
+        <footer id="kot-dock" class="hud-bottom hidden">
+          <div class="dock-header-row">
+            <div class="dock-tabs">
+              <button class="dock-tab active" data-kot-tab="dice">🎲 Dados & Tirada <span id="badge-kot-rolls" class="tab-count"></span></button>
+              <button class="dock-tab" data-kot-tab="market">⚡ Cartas de Poder <span id="badge-kot-energy" class="tab-count"></span></button>
+              <button class="dock-tab" data-kot-tab="monsters">🦖 Kaijus & Poderes</button>
+            </div>
+            <button id="btn-collapse-kot" class="collapse-btn" title="Plegar o desplegar">▾</button>
+          </div>
+          <div id="kot-dock-content" class="trio-dock-content"></div>
+        </footer>
       </div>
 
       <!-- MACHI KORO 2: BUSINESS CENTER SWAP MODAL -->
@@ -398,6 +411,23 @@
           <p class="lobby-subtitle">Selecciona al menos 1 billete para quedártelo (los demás volverán al fondo del mazo).</p>
           <div id="iberia-tickets-choices" class="waiting-seats" style="margin-bottom:14px;"></div>
           <button id="btn-confirm-iberia-tickets" class="btn-primary">Confirmar Billetes Seleccionados</button>
+        </div>
+      </div>
+
+      <!-- KING OF TOKYO: STAY OR YIELD TOKYO MODAL -->
+      <div id="kot-yield-modal" class="overlay-screen hidden">
+        <div class="lobby-card" style="max-width:480px;">
+          <div class="lobby-badge">🗼 ¡TE HAN ATACADO EN TOKIO!</div>
+          <h2 class="lobby-title" style="font-size:23px;">¿Aguantas en <span>Tokio</span>?</h2>
+          <p id="kot-yield-desc" class="lobby-subtitle" style="font-size:14px;color:#e2e8f0;"></p>
+          <div class="lobby-actions" style="margin-top:14px;">
+            <button id="btn-kot-stay" class="btn-primary" style="background:linear-gradient(135deg,#dc2626,#ea580c);">
+              🛡️ Quedarme en Tokio (+2⭐ al empezar turno, pero sin curación)
+            </button>
+            <button id="btn-kot-leave" class="btn-primary" style="background:linear-gradient(135deg,#0284c7,#16a34a);">
+              🏃 Abandonar Tokio (podrás curarte con ❤️)
+            </button>
+          </div>
         </div>
       </div>
 

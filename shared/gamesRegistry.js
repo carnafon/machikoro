@@ -149,11 +149,28 @@ export const GAMES_REGISTRY = {
     maxPlayers: 5,
     defaultBotsTotal: 4,
     available: true
+  },
+  kingoftokyo: {
+    id: 'kingoftokyo',
+    name: 'King of Tokyo',
+    tagline: '¡Conquista Tokio como un Kaiju gigante en 3D! Tira los 6 dados, ataca con garras, compra cartas de poder mutante y alcanza 20⭐ o sé el último en pie.',
+    badge: '3D · KAIJUS & DADOS',
+    playersLabel: '2–6 jugadores',
+    durationLabel: '20–30 min',
+    icon: '🦖',
+    accent: '#22c55e',
+    gradient: 'linear-gradient(135deg, #16a34a, #7c3aed)',
+    codePrefix: 'KOT-',
+    minPlayers: 2,
+    maxPlayers: 6,
+    defaultBotsTotal: 4,
+    available: true
   }
 };
 
 export function inferGameTypeFromRoomCode(code) {
   const upper = String(code || '').trim().toUpperCase();
+  if (upper.startsWith('KOT-')) return 'kingoftokyo';
   if (upper.startsWith('IBE-')) return 'iberia';
   if (upper.startsWith('CAT-')) return 'catan';
   if (upper.startsWith('DOW-')) return 'deadofwinter';
