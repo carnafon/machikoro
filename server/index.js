@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer } from 'ws';
 import { RoomManager } from './RoomManager.js';
 import { GAMES_REGISTRY } from '../shared/gamesRegistry.js';
+import { HITSTER_SONGS } from '../shared/hitsterSongs.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,6 +21,111 @@ app.set('trust proxy', 1);
 app.use(express.json());
 
 const roomManager = new RoomManager();
+
+// === HITSTER REAL AUDIO PREVIEW RESOLVER (Apple iTunes Search API + Deezer API Fallback) ===
+const hitsterPreviewCache = new Map(); // songId -> { previewUrl, source, expiresAt }
+const HITSTER_SONGS_BY_ID = new Map(HITSTER_SONGS.map((s) => [s.id, s]));
+
+function normalizeText(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isBadCover(text) {
+  const n = normalizeText(text);
+  return /\b(karaoke|tribute|cover|lullaby|ringtone|instrumental|8 bit|piano version|made famous)\b/.test(n);
+}
+
+async function resolveHitsterPreview(song) {
+  const cached = hitsterPreviewCache.get(song.id);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached;
+  }
+
+  const query = `${song.title} ${song.artist}`;
+  const artistTokens = normalizeText(song.artist)
+    .split(' ')
+    .filter((w) => w.length >= 3 && w !== 'the' && w !== 'and' && w !== 'los' && w !== 'del');
+  const titleNorm = normalizeText(song.title);
+
+  // 1. Primary: Apple iTunes Search API (free, no key, high-quality 30s AAC/M4A previews, no ads)
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const resp = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=10`,
+      { signal: ctrl.signal }
+    );
+    clearTimeout(timer);
+    if (resp.ok) {
+      const data = await resp.json();
+      const candidates = (data.results || []).filter((r) => r.previewUrl && !isBadCover(`${r.trackName} ${r.artistName} ${r.collectionName}`));
+      const scored = candidates.map((r) => {
+        const aNorm = normalizeText(r.artistName);
+        const tNorm = normalizeText(r.trackName);
+        let score = 0;
+        for (const tok of artistTokens) if (aNorm.includes(tok)) score += 10;
+        if (tNorm.includes(titleNorm) || titleNorm.includes(tNorm)) score += 8;
+        return { previewUrl: r.previewUrl, score };
+      });
+      scored.sort((a, b) => b.score - a.score);
+      if (scored[0]?.previewUrl) {
+        const entry = { previewUrl: scored[0].previewUrl, source: 'itunes', expiresAt: Date.now() + 30 * 60 * 1000 };
+        hitsterPreviewCache.set(song.id, entry);
+        return entry;
+      }
+    }
+  } catch {
+    // Fall through to Deezer
+  }
+
+  // 2. Fallback: Deezer Public Search API (free, no key, 30s MP3 previews)
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const resp = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=8`, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (resp.ok) {
+      const data = await resp.json();
+      const candidates = (data.data || []).filter((r) => r.preview && !isBadCover(`${r.title} ${r.artist?.name}`));
+      const scored = candidates.map((r) => {
+        const aNorm = normalizeText(r.artist?.name);
+        const tNorm = normalizeText(r.title);
+        let score = 0;
+        for (const tok of artistTokens) if (aNorm.includes(tok)) score += 10;
+        if (tNorm.includes(titleNorm) || titleNorm.includes(tNorm)) score += 8;
+        return { previewUrl: r.preview, score };
+      });
+      scored.sort((a, b) => b.score - a.score);
+      if (scored[0]?.previewUrl) {
+        // Deezer signed links expire faster -> cache 10 min
+        const entry = { previewUrl: scored[0].previewUrl, source: 'deezer', expiresAt: Date.now() + 10 * 60 * 1000 };
+        hitsterPreviewCache.set(song.id, entry);
+        return entry;
+      }
+    }
+  } catch {
+    // Fall through to client synth fallback
+  }
+
+  return null;
+}
+
+app.get('/api/hitster/preview/:songId', async (req, res) => {
+  const song = HITSTER_SONGS_BY_ID.get(String(req.params.songId || ''));
+  if (!song) return res.status(404).json({ ok: false, error: 'Canción no encontrada' });
+
+  const resolved = await resolveHitsterPreview(song);
+  if (!resolved) {
+    return res.json({ ok: false, source: 'synth' });
+  }
+  res.json({ ok: true, previewUrl: resolved.previewUrl, source: resolved.source });
+});
 
 app.get('/api/health', (_req, res) => {
   res.json({

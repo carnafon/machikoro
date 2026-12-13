@@ -249,8 +249,8 @@ export const GAMES_REGISTRY = {
   hitster: {
     id: 'hitster',
     name: 'Hitster',
-    tagline: '¡Escucha el temazo sintetizado en directo, adivina su año y construye una línea temporal musical de 8 éxitos con fichas Hitster!',
-    badge: '3D · MÚSICA & TIMELINE',
+    tagline: '¡Escucha el temazo ORIGINAL (30s en streaming sin spoilers ni anuncios), adivina su año y construye tu línea temporal de 8 éxitos!',
+    badge: '3D · MÚSICA REAL & TIMELINE',
     playersLabel: '2–8 jugadores',
     durationLabel: '20–30 min',
     icon: '🎵',

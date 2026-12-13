@@ -713,11 +713,32 @@ function renderForbiddenIsland(g, me, mine, els, send, _toast, setTabs, rerender
 }
 
 // =========================================================================
-// 6. HITSTER (WEB AUDIO SYNTH + MUSICAL TIMELINE)
+// 6. HITSTER (REAL 30s STREAMING AUDIO VIA ITUNES/DEEZER + MUSICAL TIMELINE)
 // =========================================================================
+let hitsterAudioUnsub = null;
+
 function renderHitster(g, me, mine, els, send, _toast, setTabs, rerender) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
+
+  // Keep play/pause button synced cleanly with live audio stream status
+  if (hitsterAudioUnsub) hitsterAudioUnsub();
+  hitsterAudioUnsub = hitsterAudio.subscribe(() => {
+    const btn = document.getElementById('btn-hitster-play');
+    if (!btn || !g.currentSong) return;
+    const st = hitsterAudio.getStatus();
+    const isThis = st.songId === g.currentSong.id;
+    if (isThis && st.status === 'loading') {
+      btn.textContent = '⏳ Cargando canción real...';
+    } else if (isThis && st.status === 'playing') {
+      const srcTag = st.source === 'itunes' ? 'Apple Music' : st.source === 'deezer' ? 'Deezer' : 'Synth';
+      btn.textContent = `⏸️ Pausar Música (${srcTag})`;
+    } else if (isThis && st.status === 'paused') {
+      btn.textContent = '▶️ Reanudar Canción (30s)';
+    } else {
+      btn.textContent = '▶️ Escuchar Canción Real (30s)';
+    }
+  });
 
   playersBar.innerHTML = g.players
     .map(
@@ -732,30 +753,41 @@ function renderHitster(g, me, mine, els, send, _toast, setTabs, rerender) {
     g.phase === 'finished'
       ? `<strong>🏆 ${g.winReason}</strong>`
       : mine
-        ? `<strong>🎵 ¡Tu turno en Hitster!</strong> · Escucha el temazo y colócalo en el hueco correcto de tu línea temporal`
+        ? `<strong>🎵 ¡Tu turno en Hitster!</strong> · Pulsa Escuchar y coloca el temazo en el hueco correcto de tu línea temporal`
         : `<span>💿 Turno musical de <strong>${active?.name}</strong>...</span>`;
 
   const song = g.currentSong;
+  const lastRev = g.lastReveal?.song;
+  const ytUrl = lastRev ? `https://www.youtube.com/results?search_query=${encodeURIComponent(`${lastRev.title} ${lastRev.artist}`)}` : '';
   fujiStatusStrip.innerHTML = song
-    ? `<div class="trio-reveal-pill" style="border-color:#d946ef;gap:10px;">
+    ? `<div class="trio-reveal-pill" style="border-color:#d946ef;gap:10px;flex-wrap:wrap;">
         <span>🎶 Género: <b>${song.genre}</b></span>
-        <span>|</span>
-        <span>💡 ${song.clue}</span>
-        ${extraUIState.hitsterShowAnswerHint ? `<span>| 🎤 <b>${song.title}</b> (${song.artist})</span>` : ''}
+        ${extraUIState.hitsterShowAnswerHint ? `<span>| 🎤 <b>${song.title}</b> (${song.artist})</span>` : '<span>| 🔒 Título y año ocultos</span>'}
+        ${lastRev ? `<span>| Anterior: ${g.lastReveal.correct ? '✅' : '❌'} <b>${lastRev.year}</b> ${lastRev.title} <a href="${ytUrl}" target="_blank" rel="noopener" style="color:#f87171;text-decoration:underline;margin-left:4px;">📺 YouTube</a></span>` : ''}
       </div>`
     : '';
 
   if (g.phase === 'listening' && song) {
     actionBar.classList.remove('hidden');
+    const st = hitsterAudio.getStatus();
+    const isThis = st.songId === song.id;
     const bPlay = document.createElement('button');
+    bPlay.id = 'btn-hitster-play';
     bPlay.className = 'act-btn act-roll-2';
-    bPlay.textContent = '▶️ Escuchar Canción (Synth)';
-    bPlay.addEventListener('click', () => hitsterAudio.playSong(song));
+    bPlay.textContent =
+      isThis && st.status === 'loading'
+        ? '⏳ Cargando canción real...'
+        : isThis && st.status === 'playing'
+          ? `⏸️ Pausar Música (${st.source === 'itunes' ? 'Apple Music' : st.source === 'deezer' ? 'Deezer' : 'Synth'})`
+          : isThis && st.status === 'paused'
+            ? '▶️ Reanudar Canción (30s)'
+            : '▶️ Escuchar Canción Real (30s)';
+    bPlay.addEventListener('click', () => hitsterAudio.toggleSong(song));
     actionBar.appendChild(bPlay);
 
     const bHint = document.createElement('button');
     bHint.className = 'act-btn act-pass';
-    bHint.textContent = extraUIState.hitsterShowAnswerHint ? '🙈 Ocultar Título' : '🎤 Ver Título y Artista';
+    bHint.textContent = extraUIState.hitsterShowAnswerHint ? '🙈 Ocultar Pista' : '🎤 Pista (Título/Artista)';
     bHint.addEventListener('click', () => {
       extraUIState.hitsterShowAnswerHint = !extraUIState.hitsterShowAnswerHint;
       rerender();
@@ -767,6 +799,7 @@ function renderHitster(g, me, mine, els, send, _toast, setTabs, rerender) {
       bSkip.className = 'act-btn act-roll-1';
       bSkip.textContent = '🪙 Cambiar Canción (-1 ficha)';
       bSkip.addEventListener('click', () => {
+        hitsterAudio.stop();
         extraUIState.hitsterShowAnswerHint = false;
         send({ type: 'hitster_skip' });
       });
