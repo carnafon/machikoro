@@ -36,15 +36,161 @@ function normalizeText(str) {
     .trim();
 }
 
+const STOP_WORDS = new Set([
+  'de', 'la', 'el', 'en', 'un', 'una', 'los', 'las', 'del', 'al', 'es', 'y', 'a', 'o', 'por', 'con', 'que', 'mi', 'tu', 'su',
+  'me', 'te', 'se', 'si', 'no', 'lo', 'le', 'para', 'como', 'mas', 'ya', 'the', 'and', 'of', 'to', 'in', 'is', 'it', 'my',
+  'you', 'me', 'on', 'for', 'with', 'from', 'be', 'do', 'an', 'at', 'by', 'or', 'as', 'so', 'up', 'out', 'all', 'pt', 'part'
+]);
+
+function significantWords(str) {
+  return normalizeText(str)
+    .split(' ')
+    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
+}
+
 function isBadCover(text, allowInstrumental = false) {
   const n = normalizeText(text);
-  if (/\b(karaoke|tribute|lullaby|ringtone|8 bit|made famous|music box|harmony group|canciones infantiles|cover)\b/.test(n)) {
+  if (/\b(karaoke|tribute|lullaby|ringtone|8 bit|made famous|music box|harmony group|canciones infantiles|cuentos infantiles|musica para los ninos|cover|parody|reggaeton version)\b/.test(n)) {
     return true;
   }
   if (!allowInstrumental && /\b(instrumental|piano version)\b/.test(n)) {
     return true;
   }
   return false;
+}
+
+function scoreCandidate(song, trackName, artistName, collectionName, allowInst) {
+  if (isBadCover(`${trackName} ${artistName} ${collectionName}`, allowInst)) return -1;
+
+  const baseTitle = song.title.split('(')[0].split('/')[0].trim();
+  const titleNorm = normalizeText(baseTitle);
+  const titleWords = significantWords(baseTitle);
+  const parenMatch = song.title.match(/\(([^)]+)\)/);
+  const movieWords = parenMatch ? significantWords(parenMatch[1]) : [];
+  const artistWords = normalizeText(song.artist)
+    .split(' ')
+    .filter((w) => w.length >= 3 && !['the', 'and', 'los', 'del', 'disney', 'pixar', 'castellano', 'espanol', 'cast', 'elenco', 'coro', 'varios', 'artistas'].includes(w));
+
+  const tNorm = normalizeText(trackName);
+  const aNorm = normalizeText(artistName);
+  const cNorm = normalizeText(collectionName);
+  const fullNorm = `${tNorm} ${aNorm} ${cNorm}`;
+
+  // Title overlap check (strict relevance gate — prevents unrelated songs like Karol G!)
+  const exactTitle = titleNorm.length >= 3 && (tNorm.includes(titleNorm) || titleNorm.includes(tNorm));
+  let titleHits = 0;
+  for (const w of titleWords) {
+    if (tNorm.includes(w)) titleHits++;
+  }
+  const titleRatio = titleWords.length > 0 ? titleHits / titleWords.length : (exactTitle ? 1 : 0);
+
+  let artistHits = 0;
+  for (const w of artistWords) {
+    if (aNorm.includes(w) || cNorm.includes(w)) artistHits++;
+  }
+
+  let movieHits = 0;
+  for (const w of movieWords) {
+    if (fullNorm.includes(w)) movieHits++;
+  }
+
+  // STRICT RELEVANCE GATE:
+  if (song.pack === 'disney_es') {
+    // Reject non-Spanish dubs (French, German, Portuguese, Italian)
+    if (/\b(francaise|bande originale|deutscher|portugues|italiano|brasileiro|enrolados|princesse)\b/.test(`${tNorm} ${cNorm}`)) {
+      return -1;
+    }
+    // Must genuinely match the Spanish title words (and not be a random pop song!)
+    if (!exactTitle && titleRatio < 0.6) return -1;
+    // If title is very short (1 word like "Bella" or "Alas"), require artist OR movie/Disney context!
+    if (titleWords.length <= 1 && artistHits === 0 && movieHits === 0 && !/\b(disney|pixar|banda sonora|castellano|soy luna|violetta|coco|encanto|vaiana|frozen|wish|aladdin|mulan|hercules|tarzan|pocahontas)\b/.test(fullNorm)) {
+      return -1;
+    }
+  } else if (song.pack === 'disney') {
+    if (!exactTitle && titleRatio < 0.6) return -1;
+    if (/\b(castellano|espanol|spanish|french|german|italian|portugues|version en espanol|francaise|bande originale)\b/.test(`${tNorm} ${cNorm}`)) {
+      return -1;
+    }
+    if (titleWords.length <= 1 && artistHits === 0 && movieHits === 0 && !/\b(disney|pixar|soundtrack|motion picture)\b/.test(fullNorm)) {
+      return -1;
+    }
+  } else if (song.pack === 'soundtracks') {
+    const okTitle = exactTitle || titleRatio >= 0.5;
+    const okMovie = movieWords.length > 0 && movieHits >= Math.min(2, movieWords.length) && (artistHits > 0 || /\b(soundtrack|score|theme|motion picture|banda sonora)\b/.test(fullNorm));
+    if (!okTitle && !okMovie) return -1;
+  } else {
+    // Normal music packs: require solid title match AND (artist match if artist specified, unless strong exact title)
+    if (!exactTitle && titleRatio < 0.55) return -1;
+    if (artistWords.length > 0 && artistHits === 0 && !exactTitle) return -1;
+  }
+
+  let score = 0;
+  if (exactTitle) score += 25;
+  score += Math.round(titleRatio * 20);
+  score += artistHits * 12;
+  score += movieHits * 6;
+
+  if (song.pack === 'disney_es') {
+    if (/\b(banda sonora|castellano|espanol|spanish|disney|la magia de disney|edicion)\b/.test(cNorm)) score += 16;
+    if (/\b(castellano|espanol|spanish)\b/.test(tNorm)) score += 8;
+    if (/\b(instrumental|piano|lang lang|reprise|repeticion)\b/.test(`${tNorm} ${aNorm}`)) score -= 18;
+  } else if (song.pack === 'disney') {
+    if (/\b(soundtrack|disney|motion picture)\b/.test(cNorm)) score += 12;
+    if (/\b(instrumental|piano|lang lang)\b/.test(`${tNorm} ${aNorm}`)) score -= 18;
+  }
+
+  return score > 0 ? score : 1;
+}
+
+async function searchDeezer(song, query, allowInst) {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const resp = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=12`, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const scored = [];
+    for (const r of data.data || []) {
+      if (!r.preview) continue;
+      const score = scoreCandidate(song, r.title, r.artist?.name, r.album?.title, allowInst);
+      if (score > 0) {
+        scored.push({ previewUrl: r.preview, score, matchedTrack: `${r.title} — ${r.artist?.name}` });
+      }
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+async function searchItunes(song, query, country, allowInst) {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const resp = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&country=${country}&media=music&entity=song&limit=12`,
+      { signal: ctrl.signal }
+    );
+    clearTimeout(timer);
+    if (!resp.ok) return null;
+    const text = await resp.text();
+    if (!text.trim().startsWith('{')) return null; // rate limit text guard
+    const data = JSON.parse(text);
+    const scored = [];
+    for (const r of data.results || []) {
+      if (!r.previewUrl) continue;
+      const score = scoreCandidate(song, r.trackName, r.artistName, r.collectionName, allowInst);
+      if (score > 0) {
+        scored.push({ previewUrl: r.previewUrl, score, matchedTrack: `${r.trackName} — ${r.artistName}` });
+      }
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored[0] || null;
+  } catch {
+    return null;
+  }
 }
 
 async function resolveHitsterPreview(song) {
@@ -54,83 +200,35 @@ async function resolveHitsterPreview(song) {
   }
 
   const query = song.searchQuery || `${song.title} ${song.artist}`;
+  const baseTitle = song.title.split('(')[0].split('/')[0].trim();
   const allowInst = song.pack === 'soundtracks' || song.pack === 'disney' || song.pack === 'disney_es';
   const isSpanishPack = song.pack === 'spanish' || song.pack === 'disney_es';
   const country = isSpanishPack ? 'ES' : 'US';
-  const artistTokens = normalizeText(song.artist)
-    .split(' ')
-    .filter((w) => w.length >= 3 && !['the', 'and', 'los', 'del', 'disney', 'pixar', 'castellano', 'espanol', 'cast', 'elenco'].includes(w));
-  const titleNorm = normalizeText(song.title.split('(')[0].split('/')[0]);
 
-  // 1. Primary: Apple iTunes Search API (free, no key, high-quality 30s AAC/M4A previews, no ads)
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 5000);
-    const resp = await fetch(
-      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&country=${country}&media=music&entity=song&limit=12`,
-      { signal: ctrl.signal }
-    );
-    clearTimeout(timer);
-    if (resp.ok) {
-      const data = await resp.json();
-      const candidates = (data.results || []).filter(
-        (r) => r.previewUrl && !isBadCover(`${r.trackName} ${r.artistName} ${r.collectionName}`, allowInst)
-      );
-      const scored = candidates.map((r) => {
-        const aNorm = normalizeText(r.artistName);
-        const tNorm = normalizeText(r.trackName);
-        const cNorm = normalizeText(r.collectionName);
-        let score = 0;
-        for (const tok of artistTokens) if (aNorm.includes(tok)) score += 10;
-        if (titleNorm && (tNorm.includes(titleNorm) || titleNorm.includes(tNorm))) score += 12;
-        if (song.pack === 'disney_es') {
-          if (/\b(banda sonora|castellano|espanol|spanish|disney|edicion)\b/.test(cNorm)) score += 14;
-          if (/\b(castellano|espanol|spanish)\b/.test(tNorm)) score += 8;
-        } else if (song.pack === 'disney') {
-          if (/\b(soundtrack|disney|motion picture)\b/.test(cNorm)) score += 10;
-          if (/\b(castellano|espanol|spanish|french|german|italian)\b/.test(`${tNorm} ${cNorm}`)) score -= 18;
-        }
-        return { previewUrl: r.previewUrl, score };
-      });
-      scored.sort((a, b) => b.score - a.score);
-      if (scored[0]?.previewUrl) {
-        const entry = { previewUrl: scored[0].previewUrl, source: 'itunes', expiresAt: Date.now() + 30 * 60 * 1000 };
-        hitsterPreviewCache.set(song.id, entry);
-        return entry;
-      }
-    }
-  } catch {
-    // Fall through to Deezer
+  // For Disney Castellano, Deezer hosts almost all official Spain Disney albums without strict rate limits;
+  // check iTunes ES first (fast & great audio), and cleanly fall through to Deezer (primary + clean fallback query).
+  const itunesHit = await searchItunes(song, query, country, allowInst);
+  if (itunesHit) {
+    const entry = { previewUrl: itunesHit.previewUrl, source: 'itunes', matchedTrack: itunesHit.matchedTrack, expiresAt: Date.now() + 30 * 60 * 1000 };
+    hitsterPreviewCache.set(song.id, entry);
+    return entry;
   }
 
-  // 2. Fallback: Deezer Public Search API (free, no key, 30s MP3 previews)
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 5000);
-    const resp = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=10`, { signal: ctrl.signal });
-    clearTimeout(timer);
-    if (resp.ok) {
-      const data = await resp.json();
-      const candidates = (data.data || []).filter((r) => r.preview && !isBadCover(`${r.title} ${r.artist?.name} ${r.album?.title}`, allowInst));
-      const scored = candidates.map((r) => {
-        const aNorm = normalizeText(r.artist?.name);
-        const tNorm = normalizeText(r.title);
-        const cNorm = normalizeText(r.album?.title);
-        let score = 0;
-        for (const tok of artistTokens) if (aNorm.includes(tok)) score += 10;
-        if (titleNorm && (tNorm.includes(titleNorm) || titleNorm.includes(tNorm))) score += 12;
-        if (song.pack === 'disney_es' && /\b(banda sonora|castellano|espanol|spanish|disney)\b/.test(cNorm)) score += 12;
-        return { previewUrl: r.preview, score };
-      });
-      scored.sort((a, b) => b.score - a.score);
-      if (scored[0]?.previewUrl) {
-        const entry = { previewUrl: scored[0].previewUrl, source: 'deezer', expiresAt: Date.now() + 10 * 60 * 1000 };
-        hitsterPreviewCache.set(song.id, entry);
-        return entry;
-      }
+  const deezerHit = await searchDeezer(song, query, allowInst);
+  if (deezerHit) {
+    const entry = { previewUrl: deezerHit.previewUrl, source: 'deezer', matchedTrack: deezerHit.matchedTrack, expiresAt: Date.now() + 10 * 60 * 1000 };
+    hitsterPreviewCache.set(song.id, entry);
+    return entry;
+  }
+
+  // Secondary cleaner query fallback (title only / title + artist) if custom searchQuery was too narrow
+  if (baseTitle && baseTitle.toLowerCase() !== query.toLowerCase()) {
+    const deezerFallback = await searchDeezer(song, baseTitle, allowInst);
+    if (deezerFallback) {
+      const entry = { previewUrl: deezerFallback.previewUrl, source: 'deezer', matchedTrack: deezerFallback.matchedTrack, expiresAt: Date.now() + 10 * 60 * 1000 };
+      hitsterPreviewCache.set(song.id, entry);
+      return entry;
     }
-  } catch {
-    // Fall through to client synth fallback
   }
 
   return null;
