@@ -38,10 +38,13 @@ function normalizeText(str) {
 
 function isBadCover(text, allowInstrumental = false) {
   const n = normalizeText(text);
-  if (allowInstrumental) {
-    return /\b(karaoke|tribute|lullaby|ringtone|8 bit|made famous)\b/.test(n);
+  if (/\b(karaoke|tribute|lullaby|ringtone|8 bit|made famous|music box|harmony group|canciones infantiles|cover)\b/.test(n)) {
+    return true;
   }
-  return /\b(karaoke|tribute|cover|lullaby|ringtone|instrumental|8 bit|piano version|made famous)\b/.test(n);
+  if (!allowInstrumental && /\b(instrumental|piano version)\b/.test(n)) {
+    return true;
+  }
+  return false;
 }
 
 async function resolveHitsterPreview(song) {
@@ -51,10 +54,12 @@ async function resolveHitsterPreview(song) {
   }
 
   const query = song.searchQuery || `${song.title} ${song.artist}`;
-  const allowInst = song.pack === 'soundtracks' || song.pack === 'disney';
+  const allowInst = song.pack === 'soundtracks' || song.pack === 'disney' || song.pack === 'disney_es';
+  const isSpanishPack = song.pack === 'spanish' || song.pack === 'disney_es';
+  const country = isSpanishPack ? 'ES' : 'US';
   const artistTokens = normalizeText(song.artist)
     .split(' ')
-    .filter((w) => w.length >= 3 && !['the', 'and', 'los', 'del', 'disney', 'pixar'].includes(w));
+    .filter((w) => w.length >= 3 && !['the', 'and', 'los', 'del', 'disney', 'pixar', 'castellano', 'espanol', 'cast', 'elenco'].includes(w));
   const titleNorm = normalizeText(song.title.split('(')[0].split('/')[0]);
 
   // 1. Primary: Apple iTunes Search API (free, no key, high-quality 30s AAC/M4A previews, no ads)
@@ -62,7 +67,7 @@ async function resolveHitsterPreview(song) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
     const resp = await fetch(
-      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=10`,
+      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&country=${country}&media=music&entity=song&limit=12`,
       { signal: ctrl.signal }
     );
     clearTimeout(timer);
@@ -74,9 +79,17 @@ async function resolveHitsterPreview(song) {
       const scored = candidates.map((r) => {
         const aNorm = normalizeText(r.artistName);
         const tNorm = normalizeText(r.trackName);
+        const cNorm = normalizeText(r.collectionName);
         let score = 0;
         for (const tok of artistTokens) if (aNorm.includes(tok)) score += 10;
-        if (titleNorm && (tNorm.includes(titleNorm) || titleNorm.includes(tNorm))) score += 8;
+        if (titleNorm && (tNorm.includes(titleNorm) || titleNorm.includes(tNorm))) score += 12;
+        if (song.pack === 'disney_es') {
+          if (/\b(banda sonora|castellano|espanol|spanish|disney|edicion)\b/.test(cNorm)) score += 14;
+          if (/\b(castellano|espanol|spanish)\b/.test(tNorm)) score += 8;
+        } else if (song.pack === 'disney') {
+          if (/\b(soundtrack|disney|motion picture)\b/.test(cNorm)) score += 10;
+          if (/\b(castellano|espanol|spanish|french|german|italian)\b/.test(`${tNorm} ${cNorm}`)) score -= 18;
+        }
         return { previewUrl: r.previewUrl, score };
       });
       scored.sort((a, b) => b.score - a.score);
@@ -94,17 +107,19 @@ async function resolveHitsterPreview(song) {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
-    const resp = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=8`, { signal: ctrl.signal });
+    const resp = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=10`, { signal: ctrl.signal });
     clearTimeout(timer);
     if (resp.ok) {
       const data = await resp.json();
-      const candidates = (data.data || []).filter((r) => r.preview && !isBadCover(`${r.title} ${r.artist?.name}`, allowInst));
+      const candidates = (data.data || []).filter((r) => r.preview && !isBadCover(`${r.title} ${r.artist?.name} ${r.album?.title}`, allowInst));
       const scored = candidates.map((r) => {
         const aNorm = normalizeText(r.artist?.name);
         const tNorm = normalizeText(r.title);
+        const cNorm = normalizeText(r.album?.title);
         let score = 0;
         for (const tok of artistTokens) if (aNorm.includes(tok)) score += 10;
-        if (titleNorm && (tNorm.includes(titleNorm) || titleNorm.includes(tNorm))) score += 8;
+        if (titleNorm && (tNorm.includes(titleNorm) || titleNorm.includes(tNorm))) score += 12;
+        if (song.pack === 'disney_es' && /\b(banda sonora|castellano|espanol|spanish|disney)\b/.test(cNorm)) score += 12;
         return { previewUrl: r.preview, score };
       });
       scored.sort((a, b) => b.score - a.score);
