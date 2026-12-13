@@ -34,7 +34,14 @@ import { CatanScene } from './graphics/CatanScene.js';
 import { IberiaScene } from './graphics/IberiaScene.js';
 import { TokyoScene } from './graphics/TokyoScene.js';
 import { ExtraGamesScene, EXTRA_GAME_TYPES } from './graphics/ExtraGamesScene.js';
-import { renderExtraGameHUD, renderMunchkinExpansionsPicker, extraUIState, resetExtraUI } from './newGamesUI.js';
+import {
+  renderExtraGameHUD,
+  renderMunchkinExpansionsPicker,
+  renderHitsterPacksPicker,
+  extraUIState,
+  resetExtraUI
+} from './newGamesUI.js';
+import { HITSTER_PACKS } from '@shared/hitsterSongs.js';
 import { hitsterAudio } from './audio/HitsterAudio.js';
 import { CameraController } from './controls/CameraController.js';
 import { GameClient } from './network/GameClient.js';
@@ -135,9 +142,10 @@ const appState = {
   kotDockTab: 'dice', // 'dice' | 'market' | 'monsters'
   kotDockCollapsed: false,
 
-  // Munchkin & Bang! pre-game room configuration
+  // Munchkin, Bang! & Hitster pre-game room configuration
   munchkinExpansions: ['exp2_hacha', 'exp4_monturas'],
   bangMode: 'cards', // 'cards' | 'dice'
+  hitsterPacks: HITSTER_PACKS.map((p) => p.id),
 
   // Visual showcase state
   previewGame: 'kingoftokyo',
@@ -166,6 +174,8 @@ const trioVariantRow = document.getElementById('trio-variant-row');
 const munchkinExpRow = document.getElementById('munchkin-expansions-row');
 const munchkinExpPicker = document.getElementById('munchkin-expansions-picker');
 const bangModeRow = document.getElementById('bang-mode-row');
+const hitsterPacksRow = document.getElementById('hitster-packs-row');
+const hitsterPacksPicker = document.getElementById('hitster-packs-picker');
 const inputName = document.getElementById('input-name');
 const inputRoomCode = document.getElementById('input-room-code');
 const colorPicker = document.getElementById('color-picker');
@@ -177,6 +187,8 @@ const waitTrioVariant = document.getElementById('wait-trio-variant');
 const waitMunchkinExp = document.getElementById('wait-munchkin-expansions');
 const waitMunchkinPicker = document.getElementById('wait-munchkin-picker');
 const waitBangMode = document.getElementById('wait-bang-mode');
+const waitHitsterPacks = document.getElementById('wait-hitster-packs');
+const waitHitsterPicker = document.getElementById('wait-hitster-picker');
 const waitingSeats = document.getElementById('waiting-seats');
 const btnStartBots = document.getElementById('btn-start-bots');
 const btnStartHumans = document.getElementById('btn-start-humans');
@@ -525,9 +537,11 @@ function selectGameForLobby(gameId) {
   const isTrio = def.id === 'trio';
   const isMunchkin = def.id === 'munchkin';
   const isBang = def.id === 'bang';
+  const isHitster = def.id === 'hitster';
   trioVariantRow.classList.toggle('hidden', !isTrio);
   munchkinExpRow.classList.toggle('hidden', !isMunchkin);
   bangModeRow.classList.toggle('hidden', !isBang);
+  hitsterPacksRow.classList.toggle('hidden', !isHitster);
 
   if (isMunchkin) {
     renderMunchkinExpansionsPicker(munchkinExpPicker, appState.munchkinExpansions, (nextList) => {
@@ -538,6 +552,12 @@ function selectGameForLobby(gameId) {
   if (isBang) {
     document.getElementById('btn-bang-cards').classList.toggle('active', appState.bangMode !== 'dice');
     document.getElementById('btn-bang-dice').classList.toggle('active', appState.bangMode === 'dice');
+  }
+  if (isHitster) {
+    renderHitsterPacksPicker(hitsterPacksPicker, appState.hitsterPacks, (nextPacks) => {
+      appState.hitsterPacks = nextPacks;
+      selectGameForLobby('hitster');
+    });
   }
 
   const btnSolo = document.getElementById('btn-play-solo');
@@ -2798,6 +2818,21 @@ function renderWaitingRoom() {
     document.getElementById('btn-wait-bang-dice').disabled = !isHost;
   }
 
+  // Hitster Thematic Song Packs Selector in Waiting Room (editable by Host before starting!)
+  const isHitster = g.gameType === 'hitster';
+  waitHitsterPacks.classList.toggle('hidden', !isHitster);
+  if (isHitster) {
+    renderHitsterPacksPicker(
+      waitHitsterPicker,
+      g.enabledPacks || HITSTER_PACKS.map((p) => p.id),
+      (nextPacks) => {
+        appState.hitsterPacks = nextPacks;
+        client.send({ type: 'hitster_set_packs', packs: nextPacks });
+      },
+      !isHost
+    );
+  }
+
   const rows = [];
   for (let idx = 0; idx < Math.min(maxSeats, displaySlots); idx++) {
     const p = g.players[idx];
@@ -3652,7 +3687,8 @@ function initUI() {
       sessionToken: appState.sessionToken,
       variant: appState.trioVariant,
       munchkinExpansions: appState.munchkinExpansions,
-      bangMode: appState.bangMode
+      bangMode: appState.bangMode,
+      hitsterPacks: appState.hitsterPacks
     });
     if (!sentImmediately) {
       lobbyError.textContent = '⏳ Conectando con el servidor... entrarás en cuanto responda.';

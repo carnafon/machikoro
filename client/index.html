@@ -105,6 +105,12 @@
               </div>
             </div>
 
+            <!-- Hitster Selectable Thematic Song Packs Picker (Lobby) -->
+            <div id="hitster-packs-row" class="form-row hidden">
+              <label>🎵 Paquetes Musicales de Hitster (elige antes de arrancar)</label>
+              <div id="hitster-packs-picker"></div>
+            </div>
+
             <!-- Live Active Public Tables for Selected Game -->
             <div id="public-rooms-box" class="public-rooms-box hidden">
               <div class="form-row"><label>🟢 Mesas abiertas ahora (toca para unirte)</label></div>
@@ -169,6 +175,12 @@
           <div id="wait-bang-mode" class="variant-toggle hidden" style="margin-bottom:10px;">
             <button type="button" id="btn-wait-bang-cards" class="var-btn active">🃏 Modo Cartas</button>
             <button type="button" id="btn-wait-bang-dice" class="var-btn">🎲 Modo Dados</button>
+          </div>
+
+          <!-- Hitster Thematic Packs Selector inside Waiting Room (Host) -->
+          <div id="wait-hitster-packs" class="hidden" style="margin-bottom:10px;">
+            <div style="font-size:12px;font-weight:700;color:#e879f9;margin-bottom:5px;">🎵 Paquetes musicales activos en esta sala:</div>
+            <div id="wait-hitster-picker"></div>
           </div>
 
           <div id="waiting-seats" class="waiting-seats"></div>

@@ -36,8 +36,11 @@ function normalizeText(str) {
     .trim();
 }
 
-function isBadCover(text) {
+function isBadCover(text, allowInstrumental = false) {
   const n = normalizeText(text);
+  if (allowInstrumental) {
+    return /\b(karaoke|tribute|lullaby|ringtone|8 bit|made famous)\b/.test(n);
+  }
   return /\b(karaoke|tribute|cover|lullaby|ringtone|instrumental|8 bit|piano version|made famous)\b/.test(n);
 }
 
@@ -47,11 +50,12 @@ async function resolveHitsterPreview(song) {
     return cached;
   }
 
-  const query = `${song.title} ${song.artist}`;
+  const query = song.searchQuery || `${song.title} ${song.artist}`;
+  const allowInst = song.pack === 'soundtracks' || song.pack === 'disney';
   const artistTokens = normalizeText(song.artist)
     .split(' ')
-    .filter((w) => w.length >= 3 && w !== 'the' && w !== 'and' && w !== 'los' && w !== 'del');
-  const titleNorm = normalizeText(song.title);
+    .filter((w) => w.length >= 3 && !['the', 'and', 'los', 'del', 'disney', 'pixar'].includes(w));
+  const titleNorm = normalizeText(song.title.split('(')[0].split('/')[0]);
 
   // 1. Primary: Apple iTunes Search API (free, no key, high-quality 30s AAC/M4A previews, no ads)
   try {
@@ -64,13 +68,15 @@ async function resolveHitsterPreview(song) {
     clearTimeout(timer);
     if (resp.ok) {
       const data = await resp.json();
-      const candidates = (data.results || []).filter((r) => r.previewUrl && !isBadCover(`${r.trackName} ${r.artistName} ${r.collectionName}`));
+      const candidates = (data.results || []).filter(
+        (r) => r.previewUrl && !isBadCover(`${r.trackName} ${r.artistName} ${r.collectionName}`, allowInst)
+      );
       const scored = candidates.map((r) => {
         const aNorm = normalizeText(r.artistName);
         const tNorm = normalizeText(r.trackName);
         let score = 0;
         for (const tok of artistTokens) if (aNorm.includes(tok)) score += 10;
-        if (tNorm.includes(titleNorm) || titleNorm.includes(tNorm)) score += 8;
+        if (titleNorm && (tNorm.includes(titleNorm) || titleNorm.includes(tNorm))) score += 8;
         return { previewUrl: r.previewUrl, score };
       });
       scored.sort((a, b) => b.score - a.score);
@@ -92,18 +98,17 @@ async function resolveHitsterPreview(song) {
     clearTimeout(timer);
     if (resp.ok) {
       const data = await resp.json();
-      const candidates = (data.data || []).filter((r) => r.preview && !isBadCover(`${r.title} ${r.artist?.name}`));
+      const candidates = (data.data || []).filter((r) => r.preview && !isBadCover(`${r.title} ${r.artist?.name}`, allowInst));
       const scored = candidates.map((r) => {
         const aNorm = normalizeText(r.artist?.name);
         const tNorm = normalizeText(r.title);
         let score = 0;
         for (const tok of artistTokens) if (aNorm.includes(tok)) score += 10;
-        if (tNorm.includes(titleNorm) || titleNorm.includes(tNorm)) score += 8;
+        if (titleNorm && (tNorm.includes(titleNorm) || titleNorm.includes(tNorm))) score += 8;
         return { previewUrl: r.preview, score };
       });
       scored.sort((a, b) => b.score - a.score);
       if (scored[0]?.previewUrl) {
-        // Deezer signed links expire faster -> cache 10 min
         const entry = { previewUrl: scored[0].previewUrl, source: 'deezer', expiresAt: Date.now() + 10 * 60 * 1000 };
         hitsterPreviewCache.set(song.id, entry);
         return entry;
@@ -227,7 +232,8 @@ wss.on('connection', (ws) => {
         sessionToken: msg.sessionToken,
         variant: msg.variant,
         munchkinExpansions: msg.munchkinExpansions,
-        bangMode: msg.bangMode
+        bangMode: msg.bangMode,
+        hitsterPacks: msg.hitsterPacks
       });
 
       if (!res.ok) {
@@ -306,7 +312,8 @@ wss.on('connection', (ws) => {
       else if (msg.type === 'island_end_turn') res = game.endTurn(playerId);
       else return;
     } else if (currentRoom.gameType === 'hitster') {
-      if (msg.type === 'hitster_place') res = game.placeSong(playerId, msg.slotIndex);
+      if (msg.type === 'hitster_set_packs') res = game.setPacks(playerId, msg.packs || []);
+      else if (msg.type === 'hitster_place') res = game.placeSong(playerId, msg.slotIndex);
       else if (msg.type === 'hitster_skip') res = game.spendTokenSkip(playerId);
       else if (msg.type === 'hitster_buy_card') res = game.spendTokenBuyCard(playerId);
       else return;

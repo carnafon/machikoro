@@ -1,15 +1,35 @@
 import { BaseTableGame, DEFAULT_SEAT_COLORS, shuffle } from './BaseTableGame.js';
-import { HITSTER_SONGS, HITSTER_TARGET_CARDS } from '../shared/hitsterSongs.js';
+import { HITSTER_PACKS, HITSTER_TARGET_CARDS, getHitsterSongsForPacks } from '../shared/hitsterSongs.js';
 
 const AI_NAMES = ['DJ Retro (IA)', 'ViniloBot (IA)', 'GrooveIA (IA)', 'DiscoBot (IA)', 'BeatIA (IA)'];
 
 export class HitsterGame extends BaseTableGame {
   constructor(roomId, isPublic = true) {
     super('hitster', roomId, isPublic, 8);
+    this.enabledPacks = HITSTER_PACKS.map((p) => p.id);
     this.deck = [];
     this.currentSong = null;
     this.lastReveal = null; // { song, correct, playerName, placedSlot }
     this.revealUntil = 0;
+  }
+
+  setPacks(requesterId, packs = []) {
+    if (this.phase !== 'lobby' && this.phase !== 'finished') {
+      return { ok: false, error: 'Solo puedes elegir paquetes musicales antes de empezar la partida.' };
+    }
+    if (this.hostPlayerId && requesterId && requesterId !== this.hostPlayerId && this.phase === 'lobby') {
+      return { ok: false, error: 'Solo el anfitrión puede cambiar los paquetes musicales.' };
+    }
+    const valid = new Set(HITSTER_PACKS.map((p) => p.id));
+    const clean = Array.from(new Set((packs || []).filter((id) => valid.has(id))));
+    if (clean.length === 0) {
+      return { ok: false, error: 'Debes seleccionar al menos 1 paquete musical.' };
+    }
+    this.enabledPacks = clean;
+    const labels = clean.map((id) => HITSTER_PACKS.find((p) => p.id === id)?.name).join(', ');
+    this.pushLog(`🎵 Paquetes de Hitster seleccionados (${getHitsterSongsForPacks(clean).length} canciones): ${labels}.`, '#d946ef');
+    this.lastActivity = Date.now();
+    return { ok: true };
   }
 
   startGame(requesterId, fillWithBots = true, totalSeats = 4) {
@@ -25,7 +45,7 @@ export class HitsterGame extends BaseTableGame {
       : Math.max(2, Math.min(8, humans.length));
     if (targetCount < 2) return { ok: false, error: 'Hitster necesita al menos 2 jugadores.' };
 
-    this.deck = shuffle(HITSTER_SONGS);
+    this.deck = shuffle(getHitsterSongsForPacks(this.enabledPacks));
 
     this.players = [];
     humans.forEach((h, i) => {
@@ -63,8 +83,9 @@ export class HitsterGame extends BaseTableGame {
     this.winReason = '';
     this.lastReveal = null;
     this.log = [];
+    const totalPool = getHitsterSongsForPacks(this.enabledPacks).length;
     this.drawNextSong();
-    this.pushLog(`🎵 ¡Comienza HITSTER! Escucha cada éxito y completa tu línea temporal de ${HITSTER_TARGET_CARDS} canciones.`, '#d946ef');
+    this.pushLog(`🎵 ¡Comienza HITSTER (${totalPool} canciones en ${this.enabledPacks.length} paquetes)! Completa tu línea de ${HITSTER_TARGET_CARDS} éxitos.`, '#d946ef');
     this.lastActivity = Date.now();
     return { ok: true };
   }
@@ -186,11 +207,13 @@ export class HitsterGame extends BaseTableGame {
       winnerSeat: this.winnerSeat,
       winReason: this.winReason,
       targetCards: HITSTER_TARGET_CARDS,
+      enabledPacks: this.enabledPacks,
       deckCount: this.deck.length,
       // Hide exact year until placed! Send musical notes + genre + clue + title/artist hint toggle!
       currentSong: this.currentSong
         ? {
             id: this.currentSong.id,
+            pack: this.currentSong.pack,
             title: this.currentSong.title,
             artist: this.currentSong.artist,
             genre: this.currentSong.genre,

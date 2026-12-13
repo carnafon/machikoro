@@ -10,6 +10,7 @@ import { BANG_DICE_INFO } from '@shared/bangCards.js';
 import { ISLAND_TREASURES } from '@shared/islandCards.js';
 import { GUESTS_SUSPECTS, GUESTS_WEAPONS, GUESTS_MOTIVES, GUESTS_ROOMS } from '@shared/guestsCards.js';
 import { SPLENDOR_GEMS, SPLENDOR_COLOR_IDS } from '@shared/splendorCards.js';
+import { HITSTER_PACKS, HITSTER_SONGS } from '@shared/hitsterSongs.js';
 import { hitsterAudio } from './audio/HitsterAudio.js';
 
 // Local ephemeral UI state for multi-step picks (e.g. target selection, gem selection, accusation)
@@ -1305,6 +1306,70 @@ export function renderMunchkinExpansionsPicker(container, selectedIds, onToggle,
         const next = new Set(selectedSet);
         if (next.has(exp.id)) next.delete(exp.id);
         else next.add(exp.id);
+        onToggle(Array.from(next));
+      });
+    }
+    grid.appendChild(btn);
+  }
+  container.appendChild(grid);
+}
+
+/**
+ * Helper to render the Hitster Thematic Song Packs Checklist inside Lobby OR Waiting Room!
+ */
+export function renderHitsterPacksPicker(container, selectedIds, onToggle, readOnly = false) {
+  container.innerHTML = '';
+  const selectedSet = new Set(selectedIds && selectedIds.length > 0 ? selectedIds : HITSTER_PACKS.map((p) => p.id));
+  const countByPack = {};
+  for (const s of HITSTER_SONGS) countByPack[s.pack] = (countByPack[s.pack] || 0) + 1;
+  const activeTotal = HITSTER_SONGS.filter((s) => selectedSet.has(s.pack)).length;
+
+  if (!readOnly) {
+    const bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:center;';
+    const makeQuick = (label, ids) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'var-btn';
+      b.style.cssText = 'padding:5px 8px;font-size:11px;';
+      b.textContent = label;
+      b.addEventListener('click', () => onToggle(ids));
+      return b;
+    };
+    bar.append(
+      makeQuick(`✅ Todos (${HITSTER_SONGS.length})`, HITSTER_PACKS.map((p) => p.id)),
+      makeQuick(`🏰 Solo Disney (${countByPack.disney || 0})`, ['disney']),
+      makeQuick(`🇪🇸 Solo Español (${countByPack.spanish || 0})`, ['spanish']),
+      makeQuick(`🎬 Cine + Disney`, ['soundtracks', 'disney'])
+    );
+    const badge = document.createElement('span');
+    badge.style.cssText = 'margin-left:auto;font-size:11px;color:#e879f9;font-weight:700;';
+    badge.textContent = `🎵 ${activeTotal} canciones`;
+    bar.appendChild(badge);
+    container.appendChild(bar);
+  }
+
+  const grid = document.createElement('div');
+  grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:6px;max-height:155px;overflow-y:auto;';
+  for (const pack of HITSTER_PACKS) {
+    const active = selectedSet.has(pack.id);
+    const cnt = countByPack[pack.id] || 0;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `var-btn ${active ? 'active' : ''}`;
+    btn.style.cssText = 'text-align:left;padding:6px 8px;font-size:11.5px;display:flex;align-items:center;justify-content:space-between;gap:5px;';
+    btn.disabled = readOnly;
+    btn.title = pack.desc;
+    btn.innerHTML = `<span>${active ? '☑️' : '⬜'} ${pack.icon} ${pack.name}</span><small style="opacity:0.75">${cnt}</small>`;
+    if (!readOnly) {
+      btn.addEventListener('click', () => {
+        const next = new Set(selectedSet);
+        if (next.has(pack.id)) {
+          if (next.size <= 1) return; // keep at least 1 pack active
+          next.delete(pack.id);
+        } else {
+          next.add(pack.id);
+        }
         onToggle(Array.from(next));
       });
     }
