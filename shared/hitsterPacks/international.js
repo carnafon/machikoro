@@ -19,7 +19,7 @@ export const INTERNATIONAL_SONGS = [
   ['international', 1976, 'Dancing Queen', 'ABBA', 'Disco Pop'],
   ['international', 1977, 'Stayin’ Alive', 'Bee Gees', 'Disco'],
   ['international', 1977, 'Dreams', 'Fleetwood Mac', 'Soft Rock'],
-  ['international', 1978, 'Y.M.C.A.', 'Village People', 'Disco'],
+  ['international', 1978, 'Y.M.C.A.', 'Village People', 'Disco', 'YMCA Village People'],
   ['international', 1979, 'Don’t Stop Me Now', 'Queen', 'Rock Pop'],
   ['international', 1980, 'Another One Bites the Dust', 'Queen', 'Funk Rock'],
   ['international', 1982, 'Billie Jean', 'Michael Jackson', 'Pop'],

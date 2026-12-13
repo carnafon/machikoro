@@ -31,6 +31,8 @@ function normalizeText(str) {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b([a-z])\.(?=[a-z]\b)/g, '$1')
+    .replace(/\./g, '')
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -39,7 +41,7 @@ function normalizeText(str) {
 const STOP_WORDS = new Set([
   'de', 'la', 'el', 'en', 'un', 'una', 'los', 'las', 'del', 'al', 'es', 'y', 'a', 'o', 'por', 'con', 'que', 'mi', 'tu', 'su',
   'me', 'te', 'se', 'si', 'no', 'lo', 'le', 'para', 'como', 'mas', 'ya', 'the', 'and', 'of', 'to', 'in', 'is', 'it', 'my',
-  'you', 'me', 'on', 'for', 'with', 'from', 'be', 'do', 'an', 'at', 'by', 'or', 'as', 'so', 'up', 'out', 'all', 'pt', 'part'
+  'you', 'on', 'for', 'with', 'from', 'be', 'do', 'an', 'at', 'by', 'or', 'as', 'so', 'up', 'out', 'all', 'pt', 'part'
 ]);
 
 function significantWords(str) {
@@ -48,9 +50,18 @@ function significantWords(str) {
     .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
 }
 
+function extractBaseTitle(title) {
+  // Strip ONLY trailing parenthetical annotations like "(Frozen)" or "(El Padrino)", NEVER leading "(I Can't Get No)"!
+  let base = String(title || '').split('/')[0].trim();
+  while (/\s+\([^)]+\)\s*$/.test(base)) {
+    base = base.replace(/\s+\([^)]+\)\s*$/, '').trim();
+  }
+  return base || String(title || '').trim();
+}
+
 function isBadCover(text, allowInstrumental = false) {
   const n = normalizeText(text);
-  if (/\b(karaoke|tribute|lullaby|ringtone|8 bit|made famous|music box|harmony group|canciones infantiles|cuentos infantiles|musica para los ninos|cover|parody|reggaeton version)\b/.test(n)) {
+  if (/\b(karaoke|tribute|lullaby|ringtone|8 bit|made famous|music box|harmony group|canciones infantiles|cuentos infantiles|musica para los ninos|cover|parody|reggaeton version|hit mix|medley|banda musical)\b/.test(n)) {
     return true;
   }
   if (!allowInstrumental && /\b(instrumental|piano version)\b/.test(n)) {
@@ -62,14 +73,14 @@ function isBadCover(text, allowInstrumental = false) {
 function scoreCandidate(song, trackName, artistName, collectionName, allowInst) {
   if (isBadCover(`${trackName} ${artistName} ${collectionName}`, allowInst)) return -1;
 
-  const baseTitle = song.title.split('(')[0].split('/')[0].trim();
+  const baseTitle = extractBaseTitle(song.title);
   const titleNorm = normalizeText(baseTitle);
   const titleWords = significantWords(baseTitle);
-  const parenMatch = song.title.match(/\(([^)]+)\)/);
-  const movieWords = parenMatch ? significantWords(parenMatch[1]) : [];
+  const trailingParens = song.title.match(/\s+\(([^)]+)\)\s*$/);
+  const movieWords = trailingParens ? significantWords(trailingParens[1]) : [];
   const artistWords = normalizeText(song.artist)
     .split(' ')
-    .filter((w) => w.length >= 3 && !['the', 'and', 'los', 'del', 'disney', 'pixar', 'castellano', 'espanol', 'cast', 'elenco', 'coro', 'varios', 'artistas'].includes(w));
+    .filter((w) => w.length >= 2 && !['the', 'and', 'los', 'las', 'del', 'disney', 'pixar', 'castellano', 'espanol', 'cast', 'elenco', 'coro', 'varios', 'artistas', 'feat'].includes(w));
 
   const tNorm = normalizeText(trackName);
   const aNorm = normalizeText(artistName);
@@ -100,9 +111,7 @@ function scoreCandidate(song, trackName, artistName, collectionName, allowInst) 
     if (/\b(francaise|bande originale|deutscher|portugues|italiano|brasileiro|enrolados|princesse)\b/.test(`${tNorm} ${cNorm}`)) {
       return -1;
     }
-    // Must genuinely match the Spanish title words (and not be a random pop song!)
     if (!exactTitle && titleRatio < 0.6) return -1;
-    // If title is very short (1 word like "Bella" or "Alas"), require artist OR movie/Disney context!
     if (titleWords.length <= 1 && artistHits === 0 && movieHits === 0 && !/\b(disney|pixar|banda sonora|castellano|soy luna|violetta|coco|encanto|vaiana|frozen|wish|aladdin|mulan|hercules|tarzan|pocahontas)\b/.test(fullNorm)) {
       return -1;
     }
@@ -119,9 +128,9 @@ function scoreCandidate(song, trackName, artistName, collectionName, allowInst) 
     const okMovie = movieWords.length > 0 && movieHits >= Math.min(2, movieWords.length) && (artistHits > 0 || /\b(soundtrack|score|theme|motion picture|banda sonora)\b/.test(fullNorm));
     if (!okTitle && !okMovie) return -1;
   } else {
-    // Normal music packs: require solid title match AND (artist match if artist specified, unless strong exact title)
+    // Standard music packs: MUST match BOTH title AND artist!
     if (!exactTitle && titleRatio < 0.55) return -1;
-    if (artistWords.length > 0 && artistHits === 0 && !exactTitle) return -1;
+    if (artistWords.length > 0 && artistHits === 0) return -1;
   }
 
   let score = 0;
@@ -200,7 +209,7 @@ async function resolveHitsterPreview(song) {
   }
 
   const query = song.searchQuery || `${song.title} ${song.artist}`;
-  const baseTitle = song.title.split('(')[0].split('/')[0].trim();
+  const baseTitle = extractBaseTitle(song.title);
   const allowInst = song.pack === 'soundtracks' || song.pack === 'disney' || song.pack === 'disney_es';
   const isSpanishPack = song.pack === 'spanish' || song.pack === 'disney_es';
   const country = isSpanishPack ? 'ES' : 'US';

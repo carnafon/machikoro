@@ -113,16 +113,16 @@ export const RETRO8090_SONGS = [
   ['retro8090', 1993, 'Go West', 'Pet Shop Boys', 'Synth-Pop'],
   ['retro8090', 1994, 'Saturday Night', 'Whigfield', 'Eurodance'],
   ['retro8090', 1994, 'Think About the Way', 'Ice MC', 'Eurodance'],
-  ['retro8090', 1994, 'Be My Lover', 'La Bouche', 'Eurodance'],
+  ['retro8090', 1995, 'Be My Lover', 'La Bouche', 'Eurodance'],
   ['retro8090', 1994, 'Here Comes the Hotstepper', 'Ini Kamoze', 'Reggae Pop'],
   ['retro8090', 1994, 'Baby Come Back', 'Pato Banton', 'Reggae Pop'],
   ['retro8090', 1995, 'Boombastic', 'Shaggy', 'Reggae Pop'],
-  ['retro8090', 1995, 'Coco Jamboo', 'Mr. President', 'Eurodance'],
+  ['retro8090', 1996, 'Coco Jamboo', 'Mr. President', 'Eurodance'],
   ['retro8090', 1995, 'Children', 'Robert Miles', 'Dream Trance'],
-  ['retro8090', 1995, 'Sweet Dreams', 'La Bouche', 'Eurodance', 'Sweet Dreams La Bouche'],
+  ['retro8090', 1994, 'Sweet Dreams', 'La Bouche', 'Eurodance', 'Sweet Dreams La Bouche'],
   ['retro8090', 1996, 'Say You’ll Be There', 'Spice Girls', 'Pop 90s'],
-  ['retro8090', 1996, 'Insomnia', 'Faithless', 'Electronic 90s'],
-  ['retro8090', 1996, 'MMMBop', 'Hanson', 'Pop 90s'],
+  ['retro8090', 1995, 'Insomnia', 'Faithless', 'Electronic 90s'],
+  ['retro8090', 1997, 'MMMBop', 'Hanson', 'Pop 90s'],
   ['retro8090', 1997, 'Tubthumping', 'Chumbawamba', 'Pop Rock'],
   ['retro8090', 1997, 'Spice Up Your Life', 'Spice Girls', 'Pop 90s'],
   ['retro8090', 1998, 'We Like to Party! (The Vengabus)', 'Vengaboys', 'Eurodance', 'We Like to Party Vengaboys'],
@@ -132,5 +132,5 @@ export const RETRO8090_SONGS = [
   ['retro8090', 1999, 'Genie in a Bottle', 'Christina Aguilera', 'Teen Pop'],
   ['retro8090', 1999, 'Better Off Alone', 'Alice Deejay', 'Eurotrance'],
   ['retro8090', 1999, 'Sandstorm', 'Darude', 'Trance'],
-  ['retro8090', 1999, 'Bye Bye Bye', '*NSYNC', 'Boyband']
+  ['retro8090', 1997, 'Tearin’ Up My Heart', '*NSYNC', 'Boyband']
 ];

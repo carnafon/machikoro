@@ -73,7 +73,7 @@ export const DISNEY_VO_SONGS = [
   ['disney', 1994, 'Be Prepared (The Lion King)', 'Jeremy Irons · Disney', 'Disney 90s V.O.', 'Be Prepared Jeremy Irons Lion King'],
   ['disney', 1995, 'Just Around the Riverbend (Pocahontas)', 'Judy Kuhn · Disney', 'Disney 90s V.O.', 'Just Around the Riverbend Judy Kuhn'],
   ['disney', 1995, 'Savages (Pocahontas)', 'David Ogden Stiers · Disney', 'Disney 90s V.O.', 'Savages Pocahontas Disney'],
-  ['disney', 1995, 'I2I (A Goofy Movie)', 'Tevin Campbell · Disney', 'Disney 90s V.O.', 'I 2 I Tevin Campbell Goofy Movie'],
+  ['disney', 1995, 'I2I (A Goofy Movie)', 'Tevin Campbell · Disney', 'Disney 90s V.O.', 'I2I Tevin Campbell'],
   ['disney', 1995, 'Stand Out (A Goofy Movie)', 'Tevin Campbell · Disney', 'Disney 90s V.O.', 'Stand Out Tevin Campbell Goofy Movie'],
   ['disney', 1996, 'The Bells of Notre Dame (The Hunchback of Notre Dame)', 'Paul Kandel · Disney', 'Disney 90s V.O.', 'The Bells of Notre Dame Disney'],
   ['disney', 1996, 'Out There (The Hunchback of Notre Dame)', 'Tom Hulce · Disney', 'Disney 90s V.O.', 'Out There Tom Hulce Hunchback'],
