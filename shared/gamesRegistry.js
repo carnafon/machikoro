@@ -309,11 +309,198 @@ export const GAMES_REGISTRY = {
     maxPlayers: 8,
     defaultBotsTotal: 4,
     available: true
+  },
+  explodingkittens: {
+    id: 'explodingkittens',
+    name: 'Exploding Kittens',
+    tagline: 'Ruleta rusa gatuna en 3D: juega Nope, Ataque, Saltar o Ver el Futuro, desactiva los gatitos explosivos y sé el último en pie.',
+    badge: '3D · PARTY & SUPERAVIVENCIA',
+    playersLabel: '2–5 jugadores',
+    durationLabel: '10–15 min',
+    icon: '💣',
+    accent: '#f97316',
+    gradient: 'linear-gradient(135deg, #ea580c, #dc2626)',
+    codePrefix: 'EXP-',
+    minPlayers: 2,
+    maxPlayers: 5,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  dixit: {
+    id: 'dixit',
+    name: 'Dixit',
+    tagline: 'Imaginación e ingenio poético: da una pista sutil sobre tu carta ilustrada, despista a los rivales y adivina la carta del Cuentacuentos.',
+    badge: '3D · IMAGINACIÓN & PISTAS',
+    playersLabel: '3–6 jugadores',
+    durationLabel: '20–30 min',
+    icon: '🎨',
+    accent: '#c084fc',
+    gradient: 'linear-gradient(135deg, #9333ea, #06b6d4)',
+    codePrefix: 'DIX-',
+    minPlayers: 3,
+    maxPlayers: 6,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  mus: {
+    id: 'mus',
+    name: 'El Mus',
+    tagline: '¡El rey de las cartas españolas por parejas (2 vs 2)! Grande, Chica, Pares, Juego/Punto, envites y ¡ÓRDAGO! con Baraja Española.',
+    badge: '3D · BARAJA ESPAÑOLA 2v2',
+    playersLabel: '4 jugadores (2v2)',
+    durationLabel: '20–30 min',
+    icon: '🃏',
+    accent: '#16a34a',
+    gradient: 'linear-gradient(135deg, #15803d, #ca8a04)',
+    codePrefix: 'MUS-',
+    minPlayers: 4,
+    maxPlayers: 4,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  parchis: {
+    id: 'parchis',
+    name: 'El Parchís',
+    tagline: 'Clásico tablero español de 68 casillas en 3D: saca con 5, come fichas rivales para contar 20, forma barreras y mete tus 4 fichas en Meta.',
+    badge: '3D · TABLERO CLÁSICO',
+    playersLabel: '2–4 jugadores',
+    durationLabel: '20–35 min',
+    icon: '🎲',
+    accent: '#eab308',
+    gradient: 'linear-gradient(135deg, #ca8a04, #2563eb)',
+    codePrefix: 'PAR-',
+    minPlayers: 2,
+    maxPlayers: 4,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  domino: {
+    id: 'domino',
+    name: 'El Dominó',
+    tagline: 'Las 28 fichas clásicas del doble-seis en 3D: encadena tus fichas por ambos extremos, cierra la mesa en el momento justo y suma puntos.',
+    badge: '3D · FICHAS & ESTRATEGIA',
+    playersLabel: '2–4 jugadores',
+    durationLabel: '15–25 min',
+    icon: '🁣',
+    accent: '#94a3b8',
+    gradient: 'linear-gradient(135deg, #475569, #0f766e)',
+    codePrefix: 'DOM-',
+    minPlayers: 2,
+    maxPlayers: 4,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  oca: {
+    id: 'oca',
+    name: 'La Oca',
+    tagline: '¡De oca a oca y tiro porque me toca! Recorre las 63 casillas en espiral 3D esquivando la Posada, el Pozo, el Laberinto y la Calavera.',
+    badge: '3D · CARRERA CLÁSICA',
+    playersLabel: '2–6 jugadores',
+    durationLabel: '10–20 min',
+    icon: '🦆',
+    accent: '#facc15',
+    gradient: 'linear-gradient(135deg, #eab308, #16a34a)',
+    codePrefix: 'OCA-',
+    minPlayers: 2,
+    maxPlayers: 6,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  continental: {
+    id: 'continental',
+    name: 'El Continental',
+    tagline: 'Rummy español en 7 rondas de dificultad creciente (de 2 Tríos a 3 Escaleras): bájate a la mesa, coloca cartas y cierra con la menor puntuación.',
+    badge: '3D · CARTAS & 7 RONDAS',
+    playersLabel: '2–6 jugadores',
+    durationLabel: '25–40 min',
+    icon: '🂡',
+    accent: '#0ea5e9',
+    gradient: 'linear-gradient(135deg, #0369a1, #7c3aed)',
+    codePrefix: 'CON-',
+    minPlayers: 2,
+    maxPlayers: 6,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  kaboom: {
+    id: 'kaboom',
+    name: 'El Kaboom',
+    tagline: 'Memoria y picardía con 4 cartas boca abajo: espía tus cartas o las rivales, intercambia a ciegas y grita ¡KABOOM! con la suma más baja.',
+    badge: '3D · MEMORIA & FAROL',
+    playersLabel: '2–6 jugadores',
+    durationLabel: '10–15 min',
+    icon: '💥',
+    accent: '#ec4899',
+    gradient: 'linear-gradient(135deg, #db2777, #f59e0b)',
+    codePrefix: 'KAB-',
+    minPlayers: 2,
+    maxPlayers: 6,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  impostor: {
+    id: 'impostor',
+    name: 'El Impostor',
+    tagline: 'Todos conocen la palabra secreta... ¡menos el Impostor! Da pistas sin delatar la palabra, desenmascara al infiltrado o sobrevive a la votación.',
+    badge: '3D · DEDUCCIÓN SOCIAL',
+    playersLabel: '3–8 jugadores',
+    durationLabel: '10–15 min',
+    icon: '🎭',
+    accent: '#f43f5e',
+    gradient: 'linear-gradient(135deg, #be123c, #6d28d9)',
+    codePrefix: 'IMP-',
+    minPlayers: 3,
+    maxPlayers: 8,
+    defaultBotsTotal: 5,
+    available: true
+  },
+  sevenwonders: {
+    id: 'sevenwonders',
+    name: '7 Wonders',
+    tagline: 'Draft simultáneo de 3 Eras: levanta tu Maravilla del Mundo Antiguo, desarrolla Ciencia, Comercio y Ejército y lidera tu civilización.',
+    badge: '3D · DRAFT & CIVILIZACIÓN',
+    playersLabel: '3–7 jugadores',
+    durationLabel: '25–35 min',
+    icon: '🏛️',
+    accent: '#d97706',
+    gradient: 'linear-gradient(135deg, #b45309, #0284c7)',
+    codePrefix: '7WN-',
+    minPlayers: 3,
+    maxPlayers: 7,
+    defaultBotsTotal: 4,
+    available: true
+  },
+  citadels: {
+    id: 'citadels',
+    name: 'Ciudadelas',
+    tagline: 'Elige en secreto entre Asesino, Ladrón, Mago, Rey, Obispo, Mercader, Arquitecto o Condotiero y construye la ciudad medieval más gloriosa.',
+    badge: '3D · ROLES OCULTOS & CIUDAD',
+    playersLabel: '2–7 jugadores',
+    durationLabel: '25–40 min',
+    icon: '🏰',
+    accent: '#8b5cf6',
+    gradient: 'linear-gradient(135deg, #6d28d9, #b45309)',
+    codePrefix: 'CIT-',
+    minPlayers: 2,
+    maxPlayers: 7,
+    defaultBotsTotal: 4,
+    available: true
   }
 };
 
 export function inferGameTypeFromRoomCode(code) {
   const upper = String(code || '').trim().toUpperCase();
+  if (upper.startsWith('CIT-')) return 'citadels';
+  if (upper.startsWith('7WN-')) return 'sevenwonders';
+  if (upper.startsWith('IMP-')) return 'impostor';
+  if (upper.startsWith('KAB-')) return 'kaboom';
+  if (upper.startsWith('CON-')) return 'continental';
+  if (upper.startsWith('OCA-')) return 'oca';
+  if (upper.startsWith('DOM-')) return 'domino';
+  if (upper.startsWith('PAR-')) return 'parchis';
+  if (upper.startsWith('MUS-')) return 'mus';
+  if (upper.startsWith('DIX-')) return 'dixit';
+  if (upper.startsWith('EXP-')) return 'explodingkittens';
   if (upper.startsWith('COD-')) return 'codenames';
   if (upper.startsWith('SPL-')) return 'splendor';
   if (upper.startsWith('GUE-')) return 'awkwardguests';

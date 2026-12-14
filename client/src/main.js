@@ -3618,7 +3618,7 @@ function renderVictoryModal() {
     }
   } else if (g.gameType === 'forbiddenisland') {
     victoryTitle.textContent = g.coopWon ? '🚁 ¡Victoria Cooperativa!' : '🌊 ¡La Isla se Hundió!';
-  } else if (g.gameType === 'codenames' || g.gameType === 'bang') {
+  } else if (g.gameType === 'codenames' || g.gameType === 'bang' || g.gameType === 'mus' || g.gameType === 'impostor') {
     victoryTitle.textContent = '🏆 ¡Fin de la Partida!';
   } else if (g.gameType === 'hitster' && g.teamMode && g.teams?.length) {
     const winTeam = g.teams.find((t) => t.id === g.winnerTeamId) || g.teams[0];
@@ -3645,6 +3645,22 @@ function renderVictoryModal() {
     return;
   }
 
+  if (g.gameType === 'mus' && g.pairScores) {
+    const pairs = [
+      { idx: 0, label: '🟥 Pareja A', color: '#ef4444', score: g.pairScores[0] || 0, members: g.players.filter((p) => p.pair === 0) },
+      { idx: 1, label: '🟦 Pareja B', color: '#3b82f6', score: g.pairScores[1] || 0, members: g.players.filter((p) => p.pair === 1) }
+    ].sort((a, b) => b.score - a.score);
+    victoryStandings.innerHTML = pairs
+      .map(
+        (pr, i) => `<div class="seat-row" style="border-left-color:${pr.color}">
+          <span><strong>#${i + 1}</strong> ${pr.label} <small style="color:#94a3b8">(${pr.members.map((m) => m.name).join(' & ')})</small></span>
+          <span>🫘 ${pr.score}/${g.targetScore || 40} piedras</span>
+        </div>`
+      )
+      .join('');
+    return;
+  }
+
   const sorted = [...g.players].sort((a, b) =>
     isTrio
       ? b.trios.length - a.trios.length
@@ -3658,21 +3674,31 @@ function renderVictoryModal() {
               ? Number(b.wonMatch) - Number(a.wonMatch)
               : isCatan || g.gameType === 'splendor'
                 ? b.vp - a.vp
-                : isIberia || g.gameType === 'sushigo'
-                  ? b.score - a.score
-                  : isKot
-                    ? Number(b.alive) - Number(a.alive) || b.vp - a.vp || b.hp - a.hp
-                    : g.gameType === 'virus'
-                      ? (b.healthyCount || 0) - (a.healthyCount || 0)
-                      : g.gameType === 'munchkin'
-                        ? (b.level || 1) - (a.level || 1)
-                        : g.gameType === 'hitster'
-                          ? (b.timeline?.length || 0) - (a.timeline?.length || 0)
-                          : g.gameType === 'bang'
-                            ? Number(b.alive) - Number(a.alive) || (b.hp || 0) - (a.hp || 0)
-                            : isExtra
-                              ? 0
-                              : b.landmarks.length - a.landmarks.length || b.coins - a.coins
+                : isIberia || g.gameType === 'sushigo' || g.gameType === 'dixit' || g.gameType === 'domino' || g.gameType === 'impostor' || g.gameType === 'sevenwonders' || g.gameType === 'citadels'
+                  ? (b.score || 0) - (a.score || 0)
+                  : g.gameType === 'continental'
+                    ? (a.score || 0) - (b.score || 0)
+                    : g.gameType === 'kaboom'
+                      ? (a.finalScore ?? 999) - (b.finalScore ?? 999)
+                      : g.gameType === 'parchis'
+                        ? (b.inGoal || 0) - (a.inGoal || 0)
+                        : g.gameType === 'oca'
+                          ? (b.square || 0) - (a.square || 0)
+                          : g.gameType === 'explodingkittens'
+                            ? Number(b.alive) - Number(a.alive)
+                            : isKot
+                              ? Number(b.alive) - Number(a.alive) || b.vp - a.vp || b.hp - a.hp
+                              : g.gameType === 'virus'
+                                ? (b.healthyCount || 0) - (a.healthyCount || 0)
+                                : g.gameType === 'munchkin'
+                                  ? (b.level || 1) - (a.level || 1)
+                                  : g.gameType === 'hitster'
+                                    ? (b.timeline?.length || 0) - (a.timeline?.length || 0)
+                                    : g.gameType === 'bang'
+                                      ? Number(b.alive) - Number(a.alive) || (b.hp || 0) - (a.hp || 0)
+                                      : isExtra
+                                        ? 0
+                                        : b.landmarks.length - a.landmarks.length || b.coins - a.coins
   );
   victoryStandings.innerHTML = sorted
     .map((p, i) => {
@@ -3714,7 +3740,27 @@ function renderVictoryModal() {
                                         ? `💎 ${p.vp} Prestigio · 🃏 ${p.cardsCount}`
                                         : g.gameType === 'codenames'
                                           ? `${p.team === 'red' ? '🔴 Rojo' : '🔵 Azul'} (${p.role === 'spymaster' ? 'Jefe' : 'Agente'})`
-                                          : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
+                                          : g.gameType === 'explodingkittens'
+                                            ? `${p.alive ? '😼 ¡Superviviente!' : '💥 Explotó'}`
+                                            : g.gameType === 'dixit'
+                                              ? `🎨 ${p.score} pts`
+                                              : g.gameType === 'parchis'
+                                                ? `🏁 ${p.inGoal || 0}/4 fichas en meta`
+                                                : g.gameType === 'domino'
+                                                  ? `🁣 ${p.score} pts`
+                                                  : g.gameType === 'oca'
+                                                    ? `🦆 Casilla ${p.square}/63`
+                                                    : g.gameType === 'continental'
+                                                      ? `🂡 ${p.score} pts (menor gana)`
+                                                      : g.gameType === 'kaboom'
+                                                        ? `💥 ${p.finalScore ?? 0} pts (menor gana)`
+                                                        : g.gameType === 'impostor'
+                                                          ? `${p.seatIndex === g.impostorSeat ? '🔪 Impostor' : '🕵️ Tripulante'} · ⭐ ${p.score || 0} pts`
+                                                          : g.gameType === 'sevenwonders'
+                                                            ? `🏛️ ${p.score} PV · ⚔️ ${p.militaryTokens}`
+                                                            : g.gameType === 'citadels'
+                                                              ? `🏰 ${p.score} PV · ${(p.city || []).length} distritos`
+                                                              : `🏛️ ${p.landmarks.length}/3 · 🪙 ${p.coins}`;
       return `<div class="seat-row" style="border-left-color:${p.color}">
         <span>#${i + 1} ${p.name}</span>
         <span>${right}</span>

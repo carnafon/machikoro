@@ -1,0 +1,788 @@
+/**
+ * Modular Interactive HUD Controllers for the 11 New Tabletop Games:
+ * Exploding Kittens, Dixit, El Mus, El Parchís, El Dominó, La Oca,
+ * El Continental, El Kaboom, El Impostor, 7 Wonders & Ciudadelas.
+ */
+
+import { OCA_GEESE, OCA_SPECIALS, SW_RES_ICONS, SW_SCI_ICONS, CITADELS_ROLES, CITADELS_DISTRICT_COLORS } from '@shared/classicGamesData.js';
+
+const uiMem = {
+  dixitClue: '',
+  dixitCardId: null,
+  musDiscardUids: new Set(),
+  impClue: '',
+  contSelectedCard: null,
+  kabTargetSeat: null,
+  citTargetRank: 4,
+  citTargetSeat: null
+};
+
+function chipBar(playersBar, g, me, extraLineFn) {
+  playersBar.innerHTML = (g.players || [])
+    .map((p) => {
+      const isTurn = p.seatIndex === g.turnIndex && g.phase !== 'finished';
+      return `<div class="player-chip ${isTurn ? 'active-turn' : ''}" style="border-top-color:${p.color}">
+        <div class="chip-top"><span>${p.isAI ? '🤖' : '👤'} ${p.name}${p.id === me?.id ? ' (Tú)' : ''}</span></div>
+        <div class="chip-stats">${extraLineFn(p)}</div>
+      </div>`;
+    })
+    .join('');
+}
+
+function mkBtn(text, cls, onClick, style = '') {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls;
+  b.textContent = text;
+  if (style) b.style.cssText = style;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+export function renderMoreGamesHUD(ctx, setTabs) {
+  const { game: g, me, isMyTurn: mine, els, send, rerender } = ctx;
+  switch (g.gameType) {
+    case 'explodingkittens': return renderEK(g, me, mine, els, send, setTabs);
+    case 'dixit': return renderDixit(g, me, els, send, setTabs, rerender);
+    case 'mus': return renderMus(g, me, mine, els, send, setTabs, rerender);
+    case 'parchis': return renderParchis(g, me, mine, els, send, setTabs);
+    case 'domino': return renderDomino(g, me, mine, els, send, setTabs);
+    case 'oca': return renderOca(g, me, mine, els, send, setTabs);
+    case 'continental': return renderContinental(g, me, mine, els, send, setTabs, rerender);
+    case 'kaboom': return renderKaboom(g, me, mine, els, send, setTabs, rerender);
+    case 'impostor': return renderImpostor(g, me, mine, els, send, setTabs, rerender);
+    case 'sevenwonders': return renderSevenWonders(g, me, els, send, setTabs);
+    case 'citadels': return renderCitadels(g, me, mine, els, send, setTabs, rerender);
+    default: return false;
+  }
+}
+
+// =========================================================================
+// 1. EXPLODING KITTENS
+// =========================================================================
+function renderEK(g, me, mine, els, send, setTabs) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+  const isDefusing = g.phase === 'defuse_insert' && g.pendingDefuseSeat === me?.seatIndex;
+
+  chipBar(playersBar, g, me, (p) =>
+    p.alive ? `<span style="color:#4ade80">😸 Vivo</span><span>🃏 ${p.handCount}</span>` : `<span style="color:#f87171">💥 Eliminado</span>`
+  );
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : isDefusing
+        ? `<strong>🔧 ¡DESACTIVASTE AL GATITO!</strong> · Elige en qué posición del mazo esconderlo`
+        : mine
+          ? `<strong>💣 ¡Tu turno!</strong> · Juega cartas de acción o roba del mazo (${g.turnsRemaining} robo${g.turnsRemaining > 1 ? 's' : ''})`
+          : `<span>⏳ Turno de <strong>${active?.name}</strong>...</span>`;
+
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#f97316;gap:10px;flex-wrap:wrap;">
+    <span>🃏 Mazo: <b>${g.deckCount}</b></span>
+    <span>💣 Gatitos restantes: <b style="color:#f87171">${g.kittensInDeck}</b></span>
+    ${g.topDiscard ? `<span>| Última jugada: ${g.topDiscard.emoji} <b>${g.topDiscard.name}</b></span>` : ''}
+    ${g.peekCards?.length ? `<span>| 🔮 Futuro: <b>${g.peekCards.map((c) => `${c.emoji}${c.name}`).join(' → ')}</b></span>` : ''}
+  </div>`;
+
+  if (isDefusing) {
+    actionBar.classList.remove('hidden');
+    [
+      { label: '⬆️ Arriba del todo (Siguiente jugador!)', depth: 0 },
+      { label: '2️⃣ 2ª posición', depth: 1 },
+      { label: '3️⃣ 3ª posición', depth: 2 },
+      { label: '⬇️ Al fondo del mazo', depth: g.deckCount }
+    ].forEach((opt) => actionBar.appendChild(mkBtn(opt.label, 'act-btn act-roll-1', () => send({ type: 'ek_insert', depth: opt.depth }))));
+  } else if (mine && g.phase === 'playing') {
+    actionBar.classList.remove('hidden');
+    actionBar.appendChild(mkBtn('📥 Robar Carta (Fin de Turno)', 'act-btn act-roll-2', () => send({ type: 'ek_draw' })));
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([{ id: 'main', label: `🃏 Tu Mano (${me?.hand?.length || 0})` }]);
+  const hand = me?.hand || [];
+  hand.forEach((c) => {
+    const canPlay = mine && g.phase === 'playing' && c.id !== 'defuse' && c.id !== 'nope' && c.id !== 'explode';
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `mk-card ${canPlay ? 'clickable' : ''}`;
+    card.style.cssText = `width:136px;border-color:${c.color};text-align:left;`;
+    card.disabled = !canPlay;
+    card.innerHTML = `<div class="mk-card-head" style="background:#1c1917;"><span>${c.emoji}</span><span style="font-size:11px;color:${c.color}">${c.name}</span></div>
+      <div class="mk-card-body" style="font-size:10.5px;color:#cbd5e1;">${c.desc}</div>`;
+    if (canPlay) card.addEventListener('click', () => send({ type: 'ek_play', cardUid: c.uid }));
+    extraDockContent.appendChild(card);
+  });
+  return true;
+}
+
+// =========================================================================
+// 2. DIXIT
+// =========================================================================
+function renderDixit(g, me, els, send, setTabs, rerender) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const st = g.players[g.storytellerSeat];
+  const amStoryteller = me && me.seatIndex === g.storytellerSeat;
+  const alreadySubmitted = me && (g.submittedSeats || []).includes(me.seatIndex);
+  const alreadyVoted = me && (g.votedSeats || []).includes(me.seatIndex);
+
+  chipBar(playersBar, g, me, (p) =>
+    `<span style="color:#c084fc">⭐ ${p.score}/${g.targetScore}</span><span>${p.seatIndex === g.storytellerSeat ? '📖 Cuenta' : '🎨'}</span>`
+  );
+
+  if (g.phase === 'finished') turnBanner.innerHTML = `<strong>🏆 ${g.winReason}</strong>`;
+  else if (g.phase === 'storyteller') turnBanner.innerHTML = amStoryteller ? `<strong>📖 ¡Eres el Cuentacuentos!</strong> · Elige 1 carta y escribe una pista creativa` : `<span>⏳ <strong>${st?.name}</strong> está inventando una pista...</span>`;
+  else if (g.phase === 'submit') turnBanner.innerHTML = amStoryteller || alreadySubmitted ? `<span>⏳ Esperando a que los demás entreguen su carta...</span>` : `<strong>🎨 Pista: "${g.clue}"</strong> · ¡Entrega 1 carta de tu mano que despiste!`;
+  else if (g.phase === 'vote') turnBanner.innerHTML = amStoryteller || alreadyVoted ? `<span>⏳ Esperando los votos...</span>` : `<strong>🗳️ Pista: "${g.clue}"</strong> · ¡Vota cuál es la carta de ${st?.name}!`;
+
+  const last = g.lastRoundSummary;
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#c084fc;gap:10px;flex-wrap:wrap;">
+    <span>📖 Cuentacuentos: <b>${st?.name || '-'}</b></span>
+    ${g.clue ? `<span>| ✨ Pista: <b style="color:#fde047">"${g.clue}"</b></span>` : ''}
+    ${last ? `<span>| Anterior: ${last.storytellerCard.emoji} <b>${last.storytellerCard.title}</b> ("${last.clue}")</span>` : ''}
+  </div>`;
+
+  if (g.phase === 'storyteller' && amStoryteller) {
+    actionBar.classList.remove('hidden');
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.placeholder = 'Escribe tu pista poética...';
+    inp.maxLength = 48;
+    inp.value = uiMem.dixitClue;
+    inp.style.cssText = 'padding:8px 12px;border-radius:10px;border:1px solid #c084fc;background:#0f172a;color:#fff;width:220px;';
+    inp.addEventListener('input', () => { uiMem.dixitClue = inp.value; });
+    actionBar.appendChild(inp);
+    actionBar.appendChild(mkBtn('📖 Enviar Pista + Carta', 'act-btn act-roll-2', () => {
+      const cardId = uiMem.dixitCardId || me?.hand?.[0]?.id;
+      if (!cardId || !uiMem.dixitClue.trim()) return;
+      send({ type: 'dixit_clue', cardId, clue: uiMem.dixitClue.trim() });
+      uiMem.dixitClue = '';
+      uiMem.dixitCardId = null;
+    }));
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([
+    { id: 'main', label: g.phase === 'vote' ? '🗳️ Cartas en la Mesa (Votar)' : `🎨 Tu Mano (${me?.hand?.length || 0})` }
+  ]);
+
+  const list = g.phase === 'vote' ? g.tableCards || [] : me?.hand || [];
+  list.forEach((c) => {
+    const canVote = g.phase === 'vote' && !amStoryteller && !alreadyVoted && !c.isMine;
+    const canSubmit = g.phase === 'submit' && !amStoryteller && !alreadySubmitted;
+    const canSelectSt = g.phase === 'storyteller' && amStoryteller;
+    const selected = canSelectSt && uiMem.dixitCardId === c.id;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `mk-card ${canVote || canSubmit || canSelectSt ? 'clickable' : ''}`;
+    btn.style.cssText = `width:142px;background:${c.bg};border:2px solid ${selected ? '#fde047' : c.accent};text-align:center;`;
+    btn.innerHTML = `<div style="font-size:34px;padding:10px 0 4px;">${c.emoji}</div>
+      <div style="font-size:12px;font-weight:800;color:#f8fafc;padding:0 6px 8px;">${c.title}</div>
+      ${c.isMine ? '<div style="font-size:10px;color:#fde047;padding-bottom:6px;">(Tu carta)</div>' : ''}`;
+    if (canSelectSt) {
+      btn.addEventListener('click', () => { uiMem.dixitCardId = c.id; rerender(); });
+    } else if (canSubmit) {
+      btn.addEventListener('click', () => send({ type: 'dixit_submit', cardId: c.id }));
+    } else if (canVote) {
+      btn.addEventListener('click', () => send({ type: 'dixit_vote', cardId: c.id }));
+    }
+    extraDockContent.appendChild(btn);
+  });
+  return true;
+}
+
+// =========================================================================
+// 3. EL MUS (2v2 Baraja Española)
+// =========================================================================
+function renderMus(g, me, mine, els, send, setTabs, rerender) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  chipBar(playersBar, g, me, (p) =>
+    `<span style="color:${p.pair === 0 ? '#f87171' : '#38bdf8'}">${p.pair === 0 ? '🔴 Pareja A' : '🔵 Pareja B'}</span><span>${p.seatIndex === g.manoSeat ? '🖐️ Mano' : ''}</span>`
+  );
+
+  const lanceTitle = { mus: '¿MUS?', discard: 'DESCARTE', grande: 'GRANDE', chica: 'CHICA', pares: 'PARES', juego: 'JUEGO / PUNTO' }[g.lance] || g.lance;
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : mine
+        ? `<strong>🃏 ¡Tu turno en ${lanceTitle}!</strong>${g.pendingBet ? ` · Hay envite de ${g.pendingBet.ordago ? '¡ÓRDAGO!' : `${g.pendingBet.amount} piedras`}` : ''}`
+        : `<span>⏳ Turno de <strong>${active?.name}</strong> en ${lanceTitle}...</span>`;
+
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#22c55e;gap:12px;flex-wrap:wrap;">
+    <span>🔴 Pareja A: <b>${g.pairScores?.[0] || 0}/${g.targetPiedras}</b></span>
+    <span>🔵 Pareja B: <b>${g.pairScores?.[1] || 0}/${g.targetPiedras}</b></span>
+    <span>| Lance: <b style="color:#fde047">${lanceTitle}</b></span>
+    ${me?.paresLabel ? `<span>| Tus datos: <b>${me.paresLabel}</b> · <b>${me.juegoLabel}</b></span>` : ''}
+  </div>`;
+
+  if (mine && g.phase === 'playing') {
+    actionBar.classList.remove('hidden');
+    if (g.lance === 'mus') {
+      actionBar.appendChild(mkBtn('🗣️ ¡Mus!', 'act-btn act-roll-2', () => send({ type: 'mus_action', action: 'mus' })));
+      actionBar.appendChild(mkBtn('✋ ¡No hay Mus! (Cortar)', 'act-btn act-roll-1', () => send({ type: 'mus_action', action: 'no_mus' })));
+    } else if (g.lance === 'discard') {
+      actionBar.appendChild(mkBtn(`🔄 Descartar (${uiMem.musDiscardUids.size})`, 'act-btn act-roll-2', () => {
+        if (uiMem.musDiscardUids.size === 0) return;
+        send({ type: 'mus_action', action: 'discard', payload: { uids: Array.from(uiMem.musDiscardUids) } });
+        uiMem.musDiscardUids.clear();
+      }));
+    } else if (g.pendingBet) {
+      actionBar.appendChild(mkBtn('✅ ¡Quiero!', 'act-btn act-roll-2', () => send({ type: 'mus_action', action: 'quiero' })));
+      actionBar.appendChild(mkBtn('🙅 No Quiero', 'act-btn act-pass', () => send({ type: 'mus_action', action: 'no_quiero' })));
+      if (!g.pendingBet.ordago) {
+        actionBar.appendChild(mkBtn('💰 Subir +2', 'act-btn act-roll-1', () => send({ type: 'mus_action', action: 'envido' })));
+        actionBar.appendChild(mkBtn('🔥 ¡ÓRDAGO!', 'act-btn act-roll-1', () => send({ type: 'mus_action', action: 'ordago' }), 'background:#dc2626;'));
+      }
+    } else {
+      actionBar.appendChild(mkBtn('👋 Paso', 'act-btn act-pass', () => send({ type: 'mus_action', action: 'paso' })));
+      actionBar.appendChild(mkBtn('💰 Envido (2)', 'act-btn act-roll-2', () => send({ type: 'mus_action', action: 'envido', payload: { amount: 2 } })));
+      actionBar.appendChild(mkBtn('🔥 ¡ÓRDAGO!', 'act-btn act-roll-1', () => send({ type: 'mus_action', action: 'ordago' }), 'background:#dc2626;'));
+    }
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([{ id: 'main', label: '🃏 Tus 4 Cartas (Baraja Española)' }]);
+  (me?.hand || []).forEach((c) => {
+    const sel = uiMem.musDiscardUids.has(c.uid);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `mk-card ${g.lance === 'discard' && mine ? 'clickable' : ''}`;
+    card.style.cssText = `width:118px;border:2px solid ${sel ? '#fde047' : c.suitColor};text-align:center;`;
+    card.innerHTML = `<div style="font-size:28px;padding-top:10px;">${c.suitEmoji}</div>
+      <div style="font-size:22px;font-weight:900;color:#f8fafc;">${c.rank}</div>
+      <div style="font-size:11px;color:${c.suitColor};padding-bottom:8px;">${c.suit.toUpperCase()}${sel ? ' · ☑️' : ''}</div>`;
+    if (g.lance === 'discard' && mine) {
+      card.addEventListener('click', () => {
+        if (uiMem.musDiscardUids.has(c.uid)) uiMem.musDiscardUids.delete(c.uid);
+        else uiMem.musDiscardUids.add(c.uid);
+        rerender();
+      });
+    }
+    extraDockContent.appendChild(card);
+  });
+  return true;
+}
+
+// =========================================================================
+// 4. EL PARCHÍS
+// =========================================================================
+function renderParchis(g, me, mine, els, send, setTabs) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  chipBar(playersBar, g, me, (p) =>
+    `<span style="color:${p.color}">${p.colorName}</span><span style="color:#4ade80">🏁 ${p.inGoal}/4</span>`
+  );
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : mine
+        ? g.phase === 'roll'
+          ? `<strong>🎲 ¡Tu turno en El Parchís!</strong> · Tira el dado`
+          : `<strong>♟️ Elige ficha a mover</strong> · ${g.bonusSteps > 0 ? `¡BONUS +${g.bonusSteps} casillas!` : `Dado: ${g.lastDie}`}`
+        : `<span>⏳ Turno de <strong>${active?.name}</strong>...</span>`;
+
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#eab308;gap:10px;">
+    <span>🎲 Último dado: <b>${g.lastDie ?? '—'}</b></span>
+    ${g.bonusSteps > 0 ? `<span style="color:#4ade80">🔥 BONUS ACTIVO: +${g.bonusSteps}</span>` : ''}
+  </div>`;
+
+  if (mine && g.phase === 'roll') {
+    actionBar.classList.remove('hidden');
+    actionBar.appendChild(mkBtn('🎲 Tirar Dado', 'act-btn act-roll-2', () => send({ type: 'parchis_roll' })));
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([{ id: 'main', label: `♟️ Tus 4 Fichas (${me?.colorName || ''})` }]);
+  const legalSet = new Set((g.legalMoves || []).map((m) => m.pawnIdx));
+  (me?.pawns || []).forEach((prog, idx) => {
+    const canMove = mine && g.phase === 'move' && legalSet.has(idx);
+    const label =
+      prog === -1
+        ? '🏠 En Casa (sale con 5)'
+        : prog === 71
+          ? '🏆 ¡EN META!'
+          : prog >= 64
+            ? `🌟 Pasillo ${prog - 63}/7`
+            : `📍 Casilla ${((me.startSq - 1 + prog) % 68) + 1} (${prog}/63)`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `mk-card ${canMove ? 'clickable' : ''}`;
+    btn.disabled = !canMove;
+    btn.style.cssText = `width:158px;border:2px solid ${canMove ? '#4ade80' : me?.color || '#eab308'};text-align:center;`;
+    btn.innerHTML = `<div class="mk-card-head" style="background:#1e293b;justify-content:center;">Ficha #${idx + 1}</div>
+      <div class="mk-card-body" style="font-size:12px;color:#f8fafc;">${label}${canMove ? '<div style="color:#4ade80;font-weight:800;margin-top:4px;">👆 TOCA PARA MOVER</div>' : ''}</div>`;
+    if (canMove) btn.addEventListener('click', () => send({ type: 'parchis_move', pawnIdx: idx }));
+    extraDockContent.appendChild(btn);
+  });
+  return true;
+}
+
+// =========================================================================
+// 5. EL DOMINÓ
+// =========================================================================
+function renderDomino(g, me, mine, els, send, setTabs) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  chipBar(playersBar, g, me, (p) =>
+    `<span style="color:#fde047">⭐ ${p.score}/${g.targetScore}</span><span>🁣 ${p.handCount}</span>`
+  );
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : mine
+        ? `<strong>🁣 ¡Tu turno en El Dominó!</strong> · Coloca una ficha en un extremo (${g.leftEnd ?? 'libre'} — ${g.rightEnd ?? 'libre'})`
+        : `<span>⏳ Turno de <strong>${active?.name}</strong>...</span>`;
+
+  const chainStr = (g.chain || []).slice(-10).map((t) => `[${t.a}|${t.b}]`).join(' ');
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#14b8a6;gap:10px;flex-wrap:wrap;">
+    <span>Ronda ${g.roundNumber} · Pozo: <b>${g.boneyardCount}</b></span>
+    <span>| Extremos: <b style="color:#fde047">${g.leftEnd ?? '—'}</b> ⋯ <b style="color:#fde047">${g.rightEnd ?? '—'}</b></span>
+    ${chainStr ? `<span style="font-size:11px;color:#cbd5e1;">${chainStr}</span>` : ''}
+  </div>`;
+
+  const hasPlayable = (me?.hand || []).some((t) => g.chain.length === 0 || t.a === g.leftEnd || t.b === g.leftEnd || t.a === g.rightEnd || t.b === g.rightEnd);
+  if (mine && g.phase === 'playing' && !hasPlayable) {
+    actionBar.classList.remove('hidden');
+    actionBar.appendChild(mkBtn(g.boneyardCount > 0 ? '📥 Robar del Pozo' : '⏭️ Pasar Turno', 'act-btn act-roll-1', () => send({ type: 'domino_draw' })));
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([{ id: 'main', label: `🁣 Tus Fichas (${me?.hand?.length || 0})` }]);
+  (me?.hand || []).forEach((t) => {
+    const fitL = g.chain.length === 0 || t.a === g.leftEnd || t.b === g.leftEnd;
+    const fitR = g.chain.length === 0 || t.a === g.rightEnd || t.b === g.rightEnd;
+    const box = document.createElement('div');
+    box.className = 'mk-card';
+    box.style.cssText = `width:120px;border:2px solid ${mine && (fitL || fitR) ? '#14b8a6' : '#334155'};text-align:center;padding:8px;`;
+    box.innerHTML = `<div style="font-size:20px;font-weight:900;color:#f8fafc;margin-bottom:6px;">${t.a} │ ${t.b}</div>`;
+    if (mine && g.phase === 'playing' && (fitL || fitR)) {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:4px;justify-content:center;';
+      if (g.chain.length === 0) {
+        row.appendChild(mkBtn('Colocar', 'var-btn active', () => send({ type: 'domino_play', tileUid: t.uid, side: 'right' }), 'padding:3px 8px;font-size:11px;'));
+      } else {
+        if (fitL) row.appendChild(mkBtn('⬅️ Izq', 'var-btn active', () => send({ type: 'domino_play', tileUid: t.uid, side: 'left' }), 'padding:3px 7px;font-size:10.5px;'));
+        if (fitR) row.appendChild(mkBtn('Der ➡️', 'var-btn active', () => send({ type: 'domino_play', tileUid: t.uid, side: 'right' }), 'padding:3px 7px;font-size:10.5px;'));
+      }
+      box.appendChild(row);
+    }
+    extraDockContent.appendChild(box);
+  });
+  return true;
+}
+
+// =========================================================================
+// 6. LA OCA
+// =========================================================================
+function renderOca(g, me, mine, els, send, setTabs) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  chipBar(playersBar, g, me, (p) =>
+    `<span style="color:#facc15">🦆 Casilla ${p.square}/63</span>${p.skipTurns > 0 ? `<span style="color:#f87171">⏳ -${p.skipTurns}</span>` : ''}`
+  );
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : mine
+        ? `<strong>🦆 ¡Tu turno en La Oca!</strong> · Tira el dado hacia el Jardín de la Oca (63)`
+        : `<span>⏳ Turno de <strong>${active?.name}</strong>...</span>`;
+
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#facc15;">
+    <span>${g.lastEventText || '🦆 ¡De oca a oca y tiro porque me toca!'}</span>
+  </div>`;
+
+  if (mine && g.phase === 'playing') {
+    actionBar.classList.remove('hidden');
+    actionBar.appendChild(mkBtn('🎲 Tirar Dado', 'act-btn act-roll-2', () => send({ type: 'oca_roll' })));
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([{ id: 'main', label: '🗺️ Recorrido de La Oca (1–63)' }]);
+  const grid = document.createElement('div');
+  grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:4px;width:100%;max-height:145px;overflow-y:auto;';
+  for (let sq = 1; sq <= 63; sq++) {
+    const isGoose = OCA_GEESE.includes(sq);
+    const sp = OCA_SPECIALS[sq];
+    const here = g.players.filter((p) => p.square === sq);
+    const cell = document.createElement('div');
+    cell.style.cssText = `padding:3px;border-radius:6px;font-size:10px;text-align:center;border:1px solid ${here.length ? '#f8fafc' : isGoose ? '#facc15' : sp ? '#38bdf8' : '#334155'};background:${isGoose ? 'rgba(234,179,8,0.22)' : sp?.type === 'death' ? 'rgba(239,68,68,0.28)' : 'rgba(15,23,42,0.75)'};`;
+    const icon = sq === 63 ? '🏆' : isGoose ? '🦆' : sp?.label?.split(' ')[0] || '';
+    const dots = here.map((p) => `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${p.color};margin:0 1px;"></span>`).join('');
+    cell.innerHTML = `<div><b>${sq}</b> ${icon}</div><div>${dots}</div>`;
+    grid.appendChild(cell);
+  }
+  extraDockContent.appendChild(grid);
+  return true;
+}
+
+// =========================================================================
+// 7. EL CONTINENTAL
+// =========================================================================
+function renderContinental(g, me, mine, els, send, setTabs, rerender) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  chipBar(playersBar, g, me, (p) =>
+    `<span style="color:#38bdf8">${p.score} pts</span><span>${p.melded ? '✅ Bajado' : `🃏 ${p.handCount}`}</span>`
+  );
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : mine
+        ? !g.hasDrawn
+          ? `<strong>🂡 ¡Tu turno!</strong> · Roba del Mazo o coge el Descarte`
+          : `<strong>🂡 Fase de jugada</strong> · Bájate si cumples contrato o descarta 1 carta`
+        : `<span>⏳ Turno de <strong>${active?.name}</strong>...</span>`;
+
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#0ea5e9;gap:10px;flex-wrap:wrap;">
+    <span>📋 <b>${g.roundSpec?.label || ''}</b></span>
+    <span>| 🃏 Mazo: ${g.deckCount}</span>
+    ${g.topDiscard ? `<span>| Descarte: <b style="color:${g.topDiscard.color}">${g.topDiscard.label}</b></span>` : ''}
+  </div>`;
+
+  if (mine && g.phase === 'playing') {
+    actionBar.classList.remove('hidden');
+    if (!g.hasDrawn) {
+      actionBar.appendChild(mkBtn('📥 Robar del Mazo', 'act-btn act-roll-2', () => send({ type: 'cont_draw', fromDiscard: false })));
+      if (g.topDiscard) actionBar.appendChild(mkBtn(`♻️ Coger ${g.topDiscard.label}`, 'act-btn act-roll-1', () => send({ type: 'cont_draw', fromDiscard: true })));
+    } else if (g.canMeldNow) {
+      actionBar.appendChild(mkBtn('🎉 ¡BAJARSE A LA MESA!', 'act-btn act-roll-2', () => send({ type: 'cont_meld' })));
+    }
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([
+    { id: 'main', label: `🃏 Tu Mano (${me?.hand?.length || 0})` },
+    { id: 'melds', label: `📋 Combinaciones en Mesa (${g.tableMelds?.length || 0})` }
+  ]);
+
+  if (els.extraDockTabs.querySelector('.active')?.textContent?.includes('Combinaciones')) {
+    (g.tableMelds || []).forEach((m) => {
+      const box = document.createElement('button');
+      box.type = 'button';
+      box.className = `mk-card ${mine && g.hasDrawn && me?.melded && uiMem.contSelectedCard ? 'clickable' : ''}`;
+      box.style.cssText = 'width:190px;border-color:#38bdf8;text-align:left;';
+      box.innerHTML = `<div class="mk-card-head" style="background:#0c4a6e;"><span>${m.type === 'run' ? '📈 Escalera' : '🔱 Trío'}</span><span>${m.ownerName}</span></div>
+        <div class="mk-card-body" style="font-size:13px;">${(m.cards || []).map((c) => c.label).join(' ')}</div>`;
+      if (mine && g.hasDrawn && me?.melded && uiMem.contSelectedCard) {
+        box.addEventListener('click', () => {
+          send({ type: 'cont_layoff', cardUid: uiMem.contSelectedCard, meldId: m.id });
+          uiMem.contSelectedCard = null;
+        });
+      }
+      extraDockContent.appendChild(box);
+    });
+    return true;
+  }
+
+  (me?.hand || []).forEach((c) => {
+    const canAct = mine && g.phase === 'playing' && g.hasDrawn;
+    const card = document.createElement('div');
+    card.className = 'mk-card';
+    card.style.cssText = `width:96px;border:2px solid ${uiMem.contSelectedCard === c.uid ? '#fde047' : c.color};text-align:center;padding:6px;`;
+    card.innerHTML = `<div style="font-size:20px;font-weight:900;color:${c.color};margin-bottom:6px;">${c.label}</div>`;
+    if (canAct) {
+      card.appendChild(mkBtn('Descartar', 'var-btn', () => send({ type: 'cont_discard', cardUid: c.uid }), 'padding:3px 6px;font-size:10px;width:100%;'));
+      if (me?.melded && g.tableMelds?.length) {
+        card.appendChild(mkBtn('Colocar', 'var-btn active', () => { uiMem.contSelectedCard = c.uid; rerender(); }, 'padding:3px 6px;font-size:10px;width:100%;margin-top:3px;'));
+      }
+    }
+    extraDockContent.appendChild(card);
+  });
+  return true;
+}
+
+// =========================================================================
+// 8. EL KABOOM
+// =========================================================================
+function renderKaboom(g, me, mine, els, send, setTabs, rerender) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  chipBar(playersBar, g, me, (p) =>
+    p.finalScore !== null ? `<span style="color:#fde047">🏁 ${p.finalScore} pts</span>` : `<span>🃏 4 cartas</span>${g.kaboomCallerSeat === p.seatIndex ? '<span>💥</span>' : ''}`
+  );
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : mine
+        ? g.phase === 'draw'
+          ? `<strong>💥 ¡Tu turno en El Kaboom!</strong> · Roba carta o grita ¡KABOOM!`
+          : g.phase === 'decide'
+            ? `<strong>🃏 Robaste ${g.drawnCard?.label} (${g.drawnCard?.pts} pts)</strong> · Cámbiala por una de tus 4 cartas o descártala`
+            : `<strong>⚡ Poder especial (${g.pendingPower?.cardLabel})</strong> · Elige objetivo`
+        : `<span>⏳ Turno de <strong>${active?.name}</strong>...</span>`;
+
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#ec4899;gap:10px;flex-wrap:wrap;">
+    <span>🃏 Mazo: ${g.deckCount}</span>
+    ${g.topDiscard ? `<span>| Descarte: <b>${g.topDiscard.label} (${g.topDiscard.pts} pts)</b></span>` : ''}
+    ${g.tempPeek ? `<span style="color:#fde047">| ${g.tempPeek}</span>` : ''}
+  </div>`;
+
+  if (mine && g.phase === 'draw') {
+    actionBar.classList.remove('hidden');
+    actionBar.appendChild(mkBtn('📥 Robar del Mazo', 'act-btn act-roll-2', () => send({ type: 'kab_draw', fromDiscard: false })));
+    if (g.topDiscard) actionBar.appendChild(mkBtn(`♻️ Coger ${g.topDiscard.label}`, 'act-btn act-roll-1', () => send({ type: 'kab_draw', fromDiscard: true })));
+    if (g.kaboomCallerSeat === null) actionBar.appendChild(mkBtn('💥 ¡GRITAR KABOOM!', 'act-btn act-roll-1', () => send({ type: 'kab_call' }), 'background:#db2777;'));
+  } else if (mine && g.phase === 'decide' && g.drawnCard) {
+    actionBar.classList.remove('hidden');
+    actionBar.appendChild(mkBtn(`🗑️ Descartar ${g.drawnCard.label}${g.drawnCard.power ? ' (Activar Poder!)' : ''}`, 'act-btn act-roll-1', () => send({ type: 'kab_discard' })));
+  } else if (mine && g.phase === 'power' && g.pendingPower) {
+    actionBar.classList.remove('hidden');
+    const type = g.pendingPower.type;
+    const rivals = g.players.filter((p) => p.id !== me?.id);
+    if (type === 'peek_own') {
+      [0, 1, 2, 3].forEach((s) => actionBar.appendChild(mkBtn(`👁️ Mirar mi #${s + 1}`, 'act-btn act-roll-2', () => send({ type: 'kab_power', params: { mySlot: s } }))));
+    } else if (type === 'peek_rival') {
+      const r = rivals.find((x) => x.seatIndex === uiMem.kabTargetSeat) || rivals[0];
+      rivals.forEach((rv) => actionBar.appendChild(mkBtn(`${rv.seatIndex === r.seatIndex ? '☑️' : ''} ${rv.name}`, 'var-btn', () => { uiMem.kabTargetSeat = rv.seatIndex; rerender(); })));
+      [0, 1, 2, 3].forEach((s) => actionBar.appendChild(mkBtn(`🔎 Espiar #${s + 1}`, 'act-btn act-roll-2', () => send({ type: 'kab_power', params: { targetSeat: r.seatIndex, targetSlot: s } }))));
+    } else {
+      const r = rivals.find((x) => x.seatIndex === uiMem.kabTargetSeat) || rivals[0];
+      rivals.forEach((rv) => actionBar.appendChild(mkBtn(`${rv.seatIndex === r.seatIndex ? '☑️' : ''} ${rv.name}`, 'var-btn', () => { uiMem.kabTargetSeat = rv.seatIndex; rerender(); })));
+      [0, 1, 2, 3].forEach((s) => actionBar.appendChild(mkBtn(`🔀 Cambiar mi #${s + 1} ↔ #1 de ${r.name}`, 'act-btn act-roll-2', () => send({ type: 'kab_power', params: { mySlot: s, targetSeat: r.seatIndex, targetSlot: 0 } }))));
+      actionBar.appendChild(mkBtn('Pasar poder', 'act-btn act-pass', () => send({ type: 'kab_power', params: { skip: true } })));
+    }
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([{ id: 'main', label: '🃏 Tus 4 Cartas (Rey Negro=0 · 7/8 Mirar · 9/10 Espiar · J/Q Cambiar)' }]);
+  (me?.cards || []).forEach((c, idx) => {
+    const canSwap = mine && g.phase === 'decide';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `mk-card ${canSwap ? 'clickable' : ''}`;
+    btn.disabled = !canSwap;
+    btn.style.cssText = `width:128px;border:2px solid ${canSwap ? '#ec4899' : '#475569'};text-align:center;`;
+    btn.innerHTML = `<div class="mk-card-head" style="background:#3b0764;justify-content:center;">Carta #${idx + 1}</div>
+      <div style="font-size:26px;font-weight:900;padding:10px 0;color:${c.hidden ? '#94a3b8' : c.color};">${c.hidden ? '🂠' : c.label}</div>
+      <div style="font-size:11px;color:#cbd5e1;padding-bottom:8px;">${c.hidden ? 'Oculta' : `${c.pts} pts`}${canSwap ? ' · 🔄 Cambiar' : ''}</div>`;
+    if (canSwap) btn.addEventListener('click', () => send({ type: 'kab_swap', slotIndex: idx }));
+    extraDockContent.appendChild(btn);
+  });
+  return true;
+}
+
+// =========================================================================
+// 9. EL IMPOSTOR
+// =========================================================================
+function renderImpostor(g, me, mine, els, send, setTabs) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+  const votedAlready = me && (g.votedSeats || []).includes(me.seatIndex);
+
+  chipBar(playersBar, g, me, (p) =>
+    `<span style="color:#fde047">⭐ ${p.score} pts</span><span>${(g.votedSeats || []).includes(p.seatIndex) ? '🗳️' : ''}</span>`
+  );
+
+  if (g.phase === 'finished') turnBanner.innerHTML = `<strong>🏆 ${g.winReason}</strong>`;
+  else if (g.phase === 'clues') turnBanner.innerHTML = mine ? `<strong>💬 ¡Tu turno!</strong> · Escribe 1 pista breve sin delatar la palabra` : `<span>⏳ <strong>${active?.name}</strong> está pensando una pista...</span>`;
+  else if (g.phase === 'vote') turnBanner.innerHTML = votedAlready ? `<span>⏳ Esperando los demás votos...</span>` : `<strong>🗳️ ¡VOTA AL IMPOSTOR!</strong> · Toca al jugador más sospechoso`;
+  else if (g.phase === 'impostor_guess') turnBanner.innerHTML = mine ? `<strong>🚨 ¡TE ATRAPARON!</strong> · Adivina la palabra secreta para robar la victoria` : `<span>⏳ El Impostor tiene 1 última oportunidad de adivinar la palabra...</span>`;
+
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#f43f5e;gap:10px;flex-wrap:wrap;">
+    <span>📂 Categoría: <b>${g.category}</b></span>
+    <span>| ${g.yourRole === 'impostor' ? '<b style="color:#f43f5e">🤫 ERES EL IMPOSTOR (¡disimula!)</b>' : `🔑 Palabra secreta: <b style="color:#4ade80">${g.secretWord}</b>`}</span>
+  </div>`;
+
+  if (g.phase === 'clues' && mine) {
+    actionBar.classList.remove('hidden');
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.maxLength = 32;
+    inp.placeholder = 'Escribe tu pista (1 palabra)...';
+    inp.value = uiMem.impClue;
+    inp.style.cssText = 'padding:8px 12px;border-radius:10px;border:1px solid #f43f5e;background:#0f172a;color:#fff;width:210px;';
+    inp.addEventListener('input', () => { uiMem.impClue = inp.value; });
+    actionBar.appendChild(inp);
+    actionBar.appendChild(mkBtn('💬 Enviar Pista', 'act-btn act-roll-2', () => {
+      if (!uiMem.impClue.trim()) return;
+      send({ type: 'imp_clue', text: uiMem.impClue.trim() });
+      uiMem.impClue = '';
+    }));
+  } else if (g.phase === 'impostor_guess' && mine) {
+    actionBar.classList.remove('hidden');
+    (g.guessChoices || []).forEach((w) => actionBar.appendChild(mkBtn(`🎯 ${w}`, 'act-btn act-roll-1', () => send({ type: 'imp_guess', word: w }))));
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([{ id: 'main', label: g.phase === 'vote' ? '🗳️ Votar Sospechoso' : `💬 Pistas dadas (${g.clues?.length || 0}/${g.players.length})` }]);
+  if (g.phase === 'vote' && !votedAlready) {
+    g.players.forEach((p) => {
+      if (p.id === me?.id) return;
+      const clueObj = (g.clues || []).find((c) => c.seatIndex === p.seatIndex);
+      const btn = mkBtn('', 'mk-card clickable', () => send({ type: 'imp_vote', suspectSeat: p.seatIndex }), `width:165px;border:2px solid ${p.color};text-align:center;padding:10px;`);
+      btn.innerHTML = `<div style="font-weight:800;font-size:14px;color:#f8fafc;">🎭 ${p.name}</div><div style="font-size:12px;color:#fde047;margin:6px 0;">"${clueObj?.text || '...'}"</div><div style="font-size:11px;color:#f43f5e;font-weight:700;">🗳️ VOTAR IMPOSTOR</div>`;
+      extraDockContent.appendChild(btn);
+    });
+  } else {
+    (g.clues || []).forEach((c) => {
+      const box = document.createElement('div');
+      box.className = 'mk-card';
+      box.style.cssText = `width:155px;border-color:${c.color};padding:8px;text-align:center;`;
+      box.innerHTML = `<div style="font-size:11px;color:#94a3b8;">${c.name}</div><div style="font-size:15px;font-weight:800;color:#fde047;margin-top:4px;">"${c.text}"</div>`;
+      extraDockContent.appendChild(box);
+    });
+  }
+  return true;
+}
+
+// =========================================================================
+// 10. 7 WONDERS
+// =========================================================================
+function renderSevenWonders(g, me, els, send, setTabs) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const picked = me && (g.pickedSeats || []).includes(me.seatIndex);
+
+  chipBar(playersBar, g, me, (p) =>
+    `<span style="color:#fde047">⭐ ${p.score}</span><span>🪙${p.coins} ⚔️${p.shields} 🏛️${p.wonderStage}/3</span>`
+  );
+
+  turnBanner.innerHTML =
+    g.phase === 'finished'
+      ? `<strong>🏆 ${g.winReason}</strong>`
+      : picked
+        ? `<span>⏳ Esperando a las demás civilizaciones (Era ${g.age} · Turno ${g.ageTurn}/6)...</span>`
+        : `<strong>🏛️ Era ${g.age} (Turno ${g.ageTurn}/6)</strong> · Elige 1 carta: Construir, Maravilla o +3🪙`;
+
+  const myRes = Object.entries(me?.resources || {}).map(([r, q]) => `${SW_RES_ICONS[r] || r}×${q}`).join(' ');
+  const mySci = Object.entries(me?.science || {}).filter(([, q]) => q > 0).map(([s, q]) => `${SW_SCI_ICONS[s]}×${q}`).join(' ');
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#d97706;gap:10px;flex-wrap:wrap;">
+    <span>${me?.wonder?.icon || '🏛️'} <b>${me?.wonder?.name || ''}</b> (Fase ${me?.wonderStage || 0}/3)</span>
+    <span>| Recursos: ${myRes || '—'}</span>
+    ${mySci ? `<span>| Ciencia: ${mySci}</span>` : ''}
+    <span>| 🪙 ${me?.coins ?? 3}</span>
+  </div>`;
+  actionBar.classList.add('hidden');
+
+  setTabs([{ id: 'main', label: `🃏 Mano de Draft (${me?.hand?.length || 0})` }]);
+  const canWonder = !picked && g.phase === 'draft' && (me?.wonderStage || 0) < 3 && (g.nextWonderCost ?? Infinity) <= (me?.coins || 0);
+
+  (me?.hand || []).forEach((c) => {
+    const canBuild = !picked && g.phase === 'draft' && !c.alreadyBuilt && (c.tradeCoins ?? Infinity) <= (me?.coins || 0);
+    const costStr = Object.entries(c.cost || {}).map(([r, q]) => `${SW_RES_ICONS[r] || '🪙'}${q}`).join(' ') || 'Gratis';
+    const ef = c.effect || {};
+    const efStr = [
+      ef.vp ? `+${ef.vp}⭐` : '',
+      ef.shields ? `+${ef.shields}⚔️` : '',
+      ef.coins ? `+${ef.coins}🪙` : '',
+      ef.sci ? `${SW_SCI_ICONS[ef.sci]}` : '',
+      ef.res ? Object.entries(ef.res).map(([r, q]) => `+${q}${SW_RES_ICONS[r]}`).join('') : ''
+    ].filter(Boolean).join(' ');
+
+    const card = document.createElement('div');
+    card.className = 'mk-card';
+    card.style.cssText = `width:154px;border:2px solid ${c.color};padding:6px;`;
+    card.innerHTML = `<div style="font-size:12px;font-weight:800;color:#f8fafc;">${c.name}</div>
+      <div style="font-size:11px;color:#94a3b8;margin:2px 0;">Coste: ${costStr}${c.tradeCoins > 0 && c.tradeCoins < 99 ? ` (${c.tradeCoins}🪙)` : ''}</div>
+      <div style="font-size:13px;font-weight:800;color:#fde047;margin-bottom:6px;">${efStr || 'Bonus'}</div>`;
+    if (!picked && g.phase === 'draft') {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:3px;flex-wrap:wrap;';
+      if (canBuild) row.appendChild(mkBtn('🏗️', 'var-btn active', () => send({ type: 'sw_pick', cardUid: c.uid, action: 'build' }), 'padding:3px 7px;font-size:11px;flex:1;'));
+      if (canWonder) row.appendChild(mkBtn('🏛️', 'var-btn active', () => send({ type: 'sw_pick', cardUid: c.uid, action: 'wonder' }), 'padding:3px 7px;font-size:11px;flex:1;'));
+      row.appendChild(mkBtn('+3🪙', 'var-btn', () => send({ type: 'sw_pick', cardUid: c.uid, action: 'sell' }), 'padding:3px 6px;font-size:10.5px;'));
+      card.appendChild(row);
+    }
+    extraDockContent.appendChild(card);
+  });
+  return true;
+}
+
+// =========================================================================
+// 11. CIUDADELAS (CITADELS)
+// =========================================================================
+function renderCitadels(g, me, mine, els, send, setTabs, rerender) {
+  const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
+  const active = g.players[g.turnIndex];
+
+  chipBar(playersBar, g, me, (p) =>
+    `<span style="color:#fde047">🪙${p.gold} ⭐${p.score}</span><span>🏰${p.city.length}/${g.targetDistricts} ${p.role ? p.role.icon : '❓'}</span>`
+  );
+
+  if (g.phase === 'finished') turnBanner.innerHTML = `<strong>🏆 ${g.winReason}</strong>`;
+  else if (g.phase === 'draft_role') turnBanner.innerHTML = mine ? `<strong>👑 ¡Elige tu Personaje Secreto!</strong>` : `<span>⏳ <strong>${active?.name}</strong> está eligiendo personaje...</span>`;
+  else turnBanner.innerHTML = mine ? `<strong>${me?.role?.icon || '🏰'} ¡Tu turno como ${me?.role?.name}!</strong> · ${!g.hasTakenIncome ? 'Cobra 2🪙 o roba carta' : `Construye (${g.buildsLeft} rest.) o acaba turno`}` : `<span>⏳ Turno de <strong>${active?.name}</strong> (${active?.role?.name || ''})...</span>`;
+
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#8b5cf6;gap:10px;flex-wrap:wrap;">
+    <span>Tu personaje: <b>${me?.role ? `${me.role.icon} #${me.role.rank} ${me.role.name}` : 'Sin elegir'}</b></span>
+    <span>| 🪙 ${me?.gold ?? 2} · 🏰 ${me?.city?.length || 0}/${g.targetDistricts} distritos</span>
+  </div>`;
+
+  if (mine && g.phase === 'turn') {
+    actionBar.classList.remove('hidden');
+    if (!g.hasTakenIncome) {
+      actionBar.appendChild(mkBtn('🪙 Cobrar +2 Oro', 'act-btn act-roll-2', () => send({ type: 'cit_income', choice: 'gold' })));
+      actionBar.appendChild(mkBtn('🃏 Robar Distrito', 'act-btn act-roll-1', () => send({ type: 'cit_income', choice: 'cards' })));
+    } else {
+      const rk = me?.role?.rank;
+      if (!g.hasUsedPower && (rk === 1 || rk === 2)) {
+        const minR = rk === 1 ? 2 : 3;
+        CITADELS_ROLES.filter((r) => r.rank >= minR).forEach((r) => {
+          actionBar.appendChild(mkBtn(`${rk === 1 ? '🗡️' : '🧤'} ${r.name}`, 'var-btn', () => send({ type: 'cit_power', params: { targetRank: r.rank } }), 'padding:4px 7px;font-size:11px;'));
+        });
+      } else if (!g.hasUsedPower && rk === 3) {
+        const rival = g.players.find((p) => p.id !== me.id && p.handCount > 0);
+        if (rival) actionBar.appendChild(mkBtn(`🧙 Cambiar mano con ${rival.name}`, 'act-btn act-roll-1', () => send({ type: 'cit_power', params: { targetSeat: rival.seatIndex } })));
+        actionBar.appendChild(mkBtn('🧙 Renovar mano', 'act-btn act-pass', () => send({ type: 'cit_power', params: {} })));
+      } else if (!g.hasUsedPower && rk === 8) {
+        const rival = g.players.find((p) => p.id !== me.id && p.city.length > 0 && p.city.length < g.targetDistricts);
+        if (rival) actionBar.appendChild(mkBtn(`⚔️ Destruir distrito de ${rival.name}`, 'act-btn act-roll-1', () => send({ type: 'cit_power', params: { targetSeat: rival.seatIndex, districtUid: rival.city[0].uid } })));
+      }
+      actionBar.appendChild(mkBtn('⏭️ Terminar Turno', 'act-btn act-roll-2', () => send({ type: 'cit_end' })));
+    }
+  } else {
+    actionBar.classList.add('hidden');
+  }
+
+  setTabs([
+    { id: 'main', label: g.phase === 'draft_role' && mine ? '👑 Personajes Disponibles' : `🃏 Tu Mano (${me?.hand?.length || 0})` },
+    { id: 'city', label: `🏰 Tu Ciudad (${me?.city?.length || 0}/${g.targetDistricts})` }
+  ]);
+
+  if (g.phase === 'draft_role' && mine) {
+    (g.availableRoles || []).forEach((r) => {
+      const btn = mkBtn('', 'mk-card clickable', () => send({ type: 'cit_pick_role', rank: r.rank }), `width:155px;border:2px solid ${r.color};text-align:left;`);
+      btn.innerHTML = `<div class="mk-card-head" style="background:#1e1b4b;"><span>${r.icon} #${r.rank}</span><span>${r.name}</span></div>
+        <div class="mk-card-body" style="font-size:10.5px;color:#cbd5e1;">${r.desc}</div>`;
+      extraDockContent.appendChild(btn);
+    });
+    return true;
+  }
+
+  const showingCity = els.extraDockTabs.querySelector('.active')?.textContent?.includes('Ciudad');
+  const cards = showingCity ? me?.city || [] : me?.hand || [];
+  cards.forEach((d) => {
+    const colDef = CITADELS_DISTRICT_COLORS[d.color] || { hex: '#94a3b8', icon: '🏰' };
+    const canBuild = !showingCity && mine && g.phase === 'turn' && g.hasTakenIncome && g.buildsLeft > 0 && (me?.gold || 0) >= d.cost && !(me?.city || []).some((x) => x.id === d.id);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `mk-card ${canBuild ? 'clickable' : ''}`;
+    card.disabled = !canBuild;
+    card.style.cssText = `width:136px;border:2px solid ${colDef.hex};text-align:left;`;
+    card.innerHTML = `<div class="mk-card-head" style="background:#1e1b4b;"><span>${colDef.icon} ${d.name}</span><span style="color:#fde047">${d.cost}🪙</span></div>
+      <div class="mk-card-body" style="font-size:11px;color:#cbd5e1;">Valor: ${d.vp} ⭐${canBuild ? '<div style="color:#4ade80;font-weight:800;margin-top:4px;">🏗️ CONSTRUIR</div>' : ''}</div>`;
+    if (canBuild) card.addEventListener('click', () => send({ type: 'cit_build', cardUid: d.uid }));
+    extraDockContent.appendChild(card);
+  });
+  return true;
+}

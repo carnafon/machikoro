@@ -12,6 +12,7 @@ import { GUESTS_SUSPECTS, GUESTS_WEAPONS, GUESTS_MOTIVES, GUESTS_ROOMS } from '@
 import { SPLENDOR_GEMS, SPLENDOR_COLOR_IDS } from '@shared/splendorCards.js';
 import { HITSTER_PACKS, HITSTER_SONGS } from '@shared/hitsterSongs.js';
 import { hitsterAudio } from './audio/HitsterAudio.js';
+import { renderMoreGamesHUD } from './moreGamesUI.js';
 
 // Local ephemeral UI state for multi-step picks (e.g. target selection, gem selection, accusation)
 export const extraUIState = {
@@ -86,6 +87,8 @@ export function renderExtraGameHUD(ctx) {
       return renderSplendor(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
     case 'codenames':
       return renderCodenames(g, me, els, send, showToast, setTabs, rerender);
+    default:
+      return renderMoreGamesHUD(ctx, setTabs);
   }
 }
 

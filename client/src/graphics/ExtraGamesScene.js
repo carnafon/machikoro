@@ -4,6 +4,7 @@ import { ISLAND_TREASURES } from '@shared/islandCards.js';
 import { GUESTS_ROOMS, GUESTS_SUSPECTS } from '@shared/guestsCards.js';
 import { SPLENDOR_GEMS, SPLENDOR_COLOR_IDS } from '@shared/splendorCards.js';
 import { createSkyDome, AmbientParticleField, SparkleBurstSystem } from './SceneAtmosphere.js';
+import { buildMoreGames3D } from './MoreGames3D.js';
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -46,7 +47,18 @@ const THEME_CONFIGS = {
   hitster: { bg: 0x09041a, top: '#2e1065', mid: '#701a75', bot: '#0c0a24', particle: 0xe879f9, table: 0x111827, rim: 0xd946ef },
   awkwardguests: { bg: 0x120710, top: '#1e1b4b', mid: '#4c0519', bot: '#09090b', particle: 0xfda4af, table: 0x1f1419, rim: 0xf43f5e },
   splendor: { bg: 0x080e24, top: '#172554', mid: '#312e81', bot: '#0f172a', particle: 0xfacc15, table: 0x172554, rim: 0x3b82f6 },
-  codenames: { bg: 0x0a0f1c, top: '#111827', mid: '#1e293b', bot: '#020617', particle: 0x94a3b8, table: 0x111827, rim: 0xef4444 }
+  codenames: { bg: 0x0a0f1c, top: '#111827', mid: '#1e293b', bot: '#020617', particle: 0x94a3b8, table: 0x111827, rim: 0xef4444 },
+  explodingkittens: { bg: 0x1c0804, top: '#431407', mid: '#9a3412', bot: '#18181b', particle: 0xf97316, table: 0x1c1917, rim: 0xef4444 },
+  dixit: { bg: 0x130829, top: '#2e1065', mid: '#1e3a8a', bot: '#0f172a', particle: 0xc084fc, table: 0x1e1b4b, rim: 0xa855f7 },
+  mus: { bg: 0x041a0d, top: '#052e16', mid: '#14532d', bot: '#09090b', particle: 0xfacc15, table: 0x14532d, rim: 0xca8a04 },
+  parchis: { bg: 0x0c1322, top: '#1e293b', mid: '#334155', bot: '#0f172a', particle: 0xfacc15, table: 0x1e293b, rim: 0xeab308 },
+  domino: { bg: 0x0b1517, top: '#0f172a', mid: '#134e4a', bot: '#09090b', particle: 0xe2e8f0, table: 0x1e293b, rim: 0x14b8a6 },
+  oca: { bg: 0x0f1a0a, top: '#365314', mid: '#166534', bot: '#14532d', particle: 0xfde047, table: 0x1a2e05, rim: 0xfacc15 },
+  continental: { bg: 0x061326, top: '#0c4a6e', mid: '#1e1b4b', bot: '#0f172a', particle: 0x38bdf8, table: 0x0f2942, rim: 0x0ea5e9 },
+  kaboom: { bg: 0x1d0618, top: '#500724', mid: '#701a75', bot: '#0f172a', particle: 0xf472b6, table: 0x1f1024, rim: 0xec4899 },
+  impostor: { bg: 0x190612, top: '#4c0519', mid: '#1e1b4b', bot: '#09090b', particle: 0xfb7185, table: 0x18181b, rim: 0xf43f5e },
+  sevenwonders: { bg: 0x1a1207, top: '#451a03', mid: '#78350f', bot: '#0f172a', particle: 0xfbbf24, table: 0x291d12, rim: 0xd97706 },
+  citadels: { bg: 0x100a24, top: '#2e1065', mid: '#4c1d95', bot: '#1c1917', particle: 0xfacc15, table: 0x1e1b4b, rim: 0x8b5cf6 }
 };
 
 export const EXTRA_GAME_TYPES = Object.keys(THEME_CONFIGS);
@@ -199,6 +211,8 @@ export class ExtraGamesScene {
         capturedTreasures: { earth: false, wind: false, fire: false, ocean: false },
         players: []
       });
+    } else if (THEME_CONFIGS[type]) {
+      this.syncState({ gameType: type, players: [{ seatIndex: 0, color: '#eab308', alive: true, square: 9, pawns: [5, -1, -1, -1], wonderStage: 2, city: [{ cost: 3, color: 'noble' }, { cost: 4, color: 'religious' }] }] });
     }
   }
 
@@ -219,10 +233,18 @@ export class ExtraGamesScene {
       t: gameState.turnIndex,
       b: gameState.board?.map((c) => [c.revealed, c.team]),
       tl: gameState.tiles?.map((t) => t.state),
-      pl: (gameState.players || []).map((p) => [p.seatIndex, p.level, p.hp, p.alive, p.tileId, p.body?.length, p.timeline?.length, p.played?.length, p.vp]),
+      pl: (gameState.players || []).map((p) => [
+        p.seatIndex, p.level, p.hp, p.alive, p.tileId, p.body?.length, p.timeline?.length, p.played?.length,
+        p.vp, p.score, p.square, p.pawns, p.wonderStage, p.city?.length, p.cards?.length
+      ]),
       bk: gameState.bank,
       cb: gameState.combat?.monster?.id,
-      dc: gameState.dice?.map((d) => [d.face, d.kept])
+      dc: gameState.dice?.map((d) => [d.face, d.kept]),
+      ch: gameState.chain?.length,
+      ml: gameState.tableMelds?.length,
+      tc: gameState.tableCards?.length,
+      cl: gameState.clues?.length,
+      ps: gameState.pairScores
     });
     if (sig === this.lastSig) return;
     this.lastSig = sig;
@@ -256,6 +278,9 @@ export class ExtraGamesScene {
         break;
       case 'awkwardguests':
         this.buildGuests3D(gameState);
+        break;
+      default:
+        buildMoreGames3D(this, gameState, makeLabelMaterial);
         break;
     }
   }

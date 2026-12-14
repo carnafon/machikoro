@@ -460,6 +460,58 @@ wss.on('connection', (ws) => {
       else if (msg.type === 'codenames_end') res = game.endGuessing(playerId);
       else if (msg.type === 'codenames_toggle_role') res = game.toggleRole(playerId);
       else return;
+    } else if (currentRoom.gameType === 'explodingkittens') {
+      if (msg.type === 'ek_play') res = game.playCard(playerId, msg.cardUid, msg.targetSeat);
+      else if (msg.type === 'ek_draw') res = game.drawCard(playerId);
+      else if (msg.type === 'ek_insert') res = game.insertKitten(playerId, msg.depth);
+      else return;
+    } else if (currentRoom.gameType === 'dixit') {
+      if (msg.type === 'dixit_clue') res = game.giveClue(playerId, msg.cardId, msg.clue);
+      else if (msg.type === 'dixit_submit') res = game.submitDecoy(playerId, msg.cardId);
+      else if (msg.type === 'dixit_vote') res = game.voteCard(playerId, msg.cardId);
+      else return;
+    } else if (currentRoom.gameType === 'mus') {
+      if (msg.type === 'mus_action') res = game.musAction(playerId, msg.action, msg.payload || {});
+      else return;
+    } else if (currentRoom.gameType === 'parchis') {
+      if (msg.type === 'parchis_roll') res = game.rollDie(playerId);
+      else if (msg.type === 'parchis_move') res = game.movePawn(playerId, msg.pawnIdx);
+      else return;
+    } else if (currentRoom.gameType === 'domino') {
+      if (msg.type === 'domino_play') res = game.playTile(playerId, msg.tileUid, msg.side);
+      else if (msg.type === 'domino_draw') res = game.drawOrPass(playerId);
+      else return;
+    } else if (currentRoom.gameType === 'oca') {
+      if (msg.type === 'oca_roll') res = game.roll(playerId);
+      else return;
+    } else if (currentRoom.gameType === 'continental') {
+      if (msg.type === 'cont_draw') res = game.drawCard(playerId, Boolean(msg.fromDiscard));
+      else if (msg.type === 'cont_meld') res = game.tryMeld(playerId);
+      else if (msg.type === 'cont_layoff') res = game.layoffCard(playerId, msg.cardUid, msg.meldId);
+      else if (msg.type === 'cont_discard') res = game.discardCard(playerId, msg.cardUid);
+      else return;
+    } else if (currentRoom.gameType === 'kaboom') {
+      if (msg.type === 'kab_draw') res = game.draw(playerId, Boolean(msg.fromDiscard));
+      else if (msg.type === 'kab_swap') res = game.swapWithSlot(playerId, msg.slotIndex);
+      else if (msg.type === 'kab_discard') res = game.discardDrawn(playerId);
+      else if (msg.type === 'kab_power') res = game.usePower(playerId, msg.params || {});
+      else if (msg.type === 'kab_call') res = game.callKaboom(playerId);
+      else return;
+    } else if (currentRoom.gameType === 'impostor') {
+      if (msg.type === 'imp_clue') res = game.giveClue(playerId, msg.text);
+      else if (msg.type === 'imp_vote') res = game.castVote(playerId, msg.suspectSeat);
+      else if (msg.type === 'imp_guess') res = game.impostorGuess(playerId, msg.word);
+      else return;
+    } else if (currentRoom.gameType === 'sevenwonders') {
+      if (msg.type === 'sw_pick') res = game.pickCard(playerId, msg.cardUid, msg.action || 'build');
+      else return;
+    } else if (currentRoom.gameType === 'citadels') {
+      if (msg.type === 'cit_pick_role') res = game.pickRole(playerId, msg.rank);
+      else if (msg.type === 'cit_income') res = game.takeIncome(playerId, msg.choice || 'gold');
+      else if (msg.type === 'cit_power') res = game.useRolePower(playerId, msg.params || {});
+      else if (msg.type === 'cit_build') res = game.buildDistrict(playerId, msg.cardUid);
+      else if (msg.type === 'cit_end') res = game.endTurn(playerId);
+      else return;
     } else if (currentRoom.gameType === 'kingoftokyo') {
       // === KING OF TOKYO ACTIONS ===
       switch (msg.type) {
