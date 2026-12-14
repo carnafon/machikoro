@@ -249,7 +249,7 @@ export const GAMES_REGISTRY = {
   hitster: {
     id: 'hitster',
     name: 'Hitster',
-    tagline: '¡Escucha el temazo ORIGINAL (30s en streaming sin spoilers), adivina su año y arma tu línea de 8 éxitos! Online o Modo Local (pasando la tablet), hasta 10 jugadores y equipos opcionales.',
+    tagline: '¡Escucha el temazo ORIGINAL (30s en streaming sin spoilers), adivina su año y arma tu línea de 10 éxitos! Online o Modo Local (pasando la tablet), hasta 10 jugadores, equipos y 16 categorías musicales.',
     badge: '3D · HASTA 10 · LOCAL & EQUIPOS',
     playersLabel: '2–10 jugadores',
     durationLabel: '20–30 min',

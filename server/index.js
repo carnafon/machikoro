@@ -123,9 +123,9 @@ function scoreCandidate(song, trackName, artistName, collectionName, allowInst) 
     if (titleWords.length <= 1 && artistHits === 0 && movieHits === 0 && !/\b(disney|pixar|soundtrack|motion picture)\b/.test(fullNorm)) {
       return -1;
     }
-  } else if (song.pack === 'soundtracks') {
+  } else if (song.pack === 'soundtracks' || song.pack === 'anime_gaming') {
     const okTitle = exactTitle || titleRatio >= 0.5;
-    const okMovie = movieWords.length > 0 && movieHits >= Math.min(2, movieWords.length) && (artistHits > 0 || /\b(soundtrack|score|theme|motion picture|banda sonora)\b/.test(fullNorm));
+    const okMovie = movieWords.length > 0 && movieHits >= Math.min(2, movieWords.length) && (artistHits > 0 || /\b(soundtrack|score|theme|motion picture|banda sonora|ost|anime|game)\b/.test(fullNorm));
     if (!okTitle && !okMovie) return -1;
   } else {
     // Standard music packs: MUST match BOTH title AND artist!
@@ -210,7 +210,7 @@ async function resolveHitsterPreview(song) {
 
   const query = song.searchQuery || `${song.title} ${song.artist}`;
   const baseTitle = extractBaseTitle(song.title);
-  const allowInst = song.pack === 'soundtracks' || song.pack === 'disney' || song.pack === 'disney_es';
+  const allowInst = ['soundtracks', 'disney', 'disney_es', 'anime_gaming', 'symphonic_metal', 'electronic'].includes(song.pack);
   const isSpanishPack = song.pack === 'spanish' || song.pack === 'disney_es';
   const country = isSpanishPack ? 'ES' : 'US';
 

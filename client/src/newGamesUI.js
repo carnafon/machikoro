@@ -1437,10 +1437,12 @@ export function renderHitsterPacksPicker(container, selectedIds, onToggle, readO
     };
     bar.append(
       makeQuick(`✅ Todos (${HITSTER_SONGS.length})`, HITSTER_PACKS.map((p) => p.id)),
+      makeQuick(`⚔️ Metal Total`, ['rock', 'power_metal', 'symphonic_metal']),
+      makeQuick(`🏁 Ska & Reggae`, ['ska', 'reggae']),
       makeQuick(`🏰 Disney V.O. (${countByPack.disney || 0})`, ['disney']),
       makeQuick(`✨ Disney Castellano (${countByPack.disney_es || 0})`, ['disney_es']),
       makeQuick(`🇪🇸 Solo Español (${countByPack.spanish || 0})`, ['spanish']),
-      makeQuick(`🎬 Cine + Disney`, ['soundtracks', 'disney', 'disney_es'])
+      makeQuick(`🎬 Cine + Anime`, ['soundtracks', 'anime_gaming'])
     );
     const badge = document.createElement('span');
     badge.style.cssText = 'margin-left:auto;font-size:11px;color:#e879f9;font-weight:700;';
@@ -1450,7 +1452,7 @@ export function renderHitsterPacksPicker(container, selectedIds, onToggle, readO
   }
 
   const grid = document.createElement('div');
-  grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:6px;max-height:190px;overflow-y:auto;';
+  grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:6px;max-height:220px;overflow-y:auto;';
   for (const pack of HITSTER_PACKS) {
     const active = selectedSet.has(pack.id);
     const cnt = countByPack[pack.id] || 0;
