@@ -1,5 +1,6 @@
 import './styles/main.css';
 import { GAMES_REGISTRY, inferGameTypeFromRoomCode } from '@shared/gamesRegistry.js';
+import { GAME_RULES } from '@shared/gameRules.js';
 import {
   CARD_COLORS,
   ESTABLISHMENTS,
@@ -634,6 +635,83 @@ function selectGameForLobby(gameId) {
   renderPublicRooms(appState.latestStats);
 }
 
+// === GAME INSTRUCTIONS MODAL (ALL 30 GAMES) ===
+function renderRulesModalContent(gameId) {
+  const def = GAMES_REGISTRY[gameId] || GAMES_REGISTRY.machikoro2;
+  const rules = GAME_RULES[def.id];
+  const header = document.getElementById('rules-modal-header');
+  const body = document.getElementById('rules-modal-body');
+  const sel = document.getElementById('rules-game-select');
+  if (!header || !body) return;
+
+  if (sel && sel.options.length === 0) {
+    for (const g of Object.values(GAMES_REGISTRY)) {
+      const opt = document.createElement('option');
+      opt.value = g.id;
+      opt.textContent = `${g.icon} ${g.name}`;
+      sel.appendChild(opt);
+    }
+  }
+  if (sel) sel.value = def.id;
+
+  header.style.background = def.gradient;
+  header.innerHTML = `
+    <div class="rules-modal-icon">${def.icon}</div>
+    <div>
+      <div style="font-size:19px;font-weight:800;line-height:1.15;">${def.name}</div>
+      <div class="rules-modal-meta">
+        <span>👥 ${def.playersLabel}</span>
+        <span>⏱️ ${def.durationLabel}</span>
+        <span>🏷️ ${def.badge}</span>
+      </div>
+    </div>
+  `;
+
+  if (!rules) {
+    body.innerHTML = `<div class="rules-section"><h4>Resumen</h4><p>${def.tagline}</p></div>`;
+    return;
+  }
+
+  const stepsHtml = (rules.turnSteps || []).map((s) => `<li>${s}</li>`).join('');
+  const specialHtml = (rules.specialRules || []).map((s) => `<li>${s}</li>`).join('');
+  body.innerHTML = `
+    <div class="rules-section">
+      <h4>🎯 Objetivo</h4>
+      <p>${rules.objective}</p>
+    </div>
+    <div class="rules-section">
+      <h4>🃏 Preparación</h4>
+      <p>${rules.setup}</p>
+    </div>
+    <div class="rules-section">
+      <h4>🔄 Cómo se juega en tu turno</h4>
+      <ul>${stepsHtml}</ul>
+    </div>
+    <div class="rules-section">
+      <h4>✨ Reglas clave</h4>
+      <ul>${specialHtml}</ul>
+    </div>
+    <div class="rules-section">
+      <h4>🏆 Condición de victoria</h4>
+      <p>${rules.victory}</p>
+    </div>
+    <div class="rules-tip">💡 <strong>Consejo:</strong> ${rules.tip}</div>
+  `;
+  body.scrollTop = 0;
+}
+
+function openRulesModal(gameId) {
+  const modal = document.getElementById('rules-modal');
+  if (!modal) return;
+  const targetId = gameId || appState.game?.gameType || appState.selectedGame || 'machikoro2';
+  renderRulesModalContent(targetId);
+  modal.classList.remove('hidden');
+}
+
+function closeRulesModal() {
+  document.getElementById('rules-modal')?.classList.add('hidden');
+}
+
 // === RENDER HOME WELCOME PORTAL ("Tabletop Ander Games") ===
 function renderHomeGrid() {
   const stats = appState.latestStats;
@@ -647,8 +725,9 @@ function renderHomeGrid() {
 
   for (const game of Object.values(GAMES_REGISTRY)) {
     const count = stats?.byGame?.[game.id] || 0;
-    const card = document.createElement('button');
-    card.type = 'button';
+    const card = document.createElement('div');
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
     card.className = 'game-tile';
     card.style.setProperty('--tile-accent', game.accent);
     card.style.setProperty('--tile-gradient', game.gradient);
@@ -664,8 +743,16 @@ function renderHomeGrid() {
         <span>⏱️ ${game.durationLabel}</span>
         <span>🟢 ${count} jugando</span>
       </div>
-      <div class="game-tile-cta" style="background:${game.gradient}">Jugar a ${game.name} →</div>
+      <div class="game-tile-footer">
+        <button type="button" class="game-tile-rules-btn" title="Ver instrucciones de ${game.name}">📖 Reglas</button>
+        <div class="game-tile-cta" style="background:${game.gradient}">Jugar →</div>
+      </div>
     `;
+    const rulesBtn = card.querySelector('.game-tile-rules-btn');
+    rulesBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openRulesModal(game.id);
+    });
     card.addEventListener('mouseenter', () => {
       appState.previewGame = game.id;
     });
@@ -673,6 +760,12 @@ function renderHomeGrid() {
       appState.previewGame = game.id;
     });
     card.addEventListener('click', () => selectGameForLobby(game.id));
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectGameForLobby(game.id);
+      }
+    });
     gamesGrid.appendChild(card);
   }
 
@@ -4226,6 +4319,20 @@ function initUI() {
   // Log & Chat drawer
   document.getElementById('btn-toggle-log').addEventListener('click', () => logDrawer.classList.toggle('hidden'));
   document.getElementById('btn-close-log').addEventListener('click', () => logDrawer.classList.add('hidden'));
+
+  // Game Instructions modal (Lobby, Waiting Room, In-Game HUD & Selector)
+  document.getElementById('btn-lobby-rules')?.addEventListener('click', () => openRulesModal(appState.selectedGame));
+  document.getElementById('btn-wait-rules')?.addEventListener('click', () => openRulesModal(appState.game?.gameType || appState.selectedGame));
+  document.getElementById('btn-hud-rules')?.addEventListener('click', () => openRulesModal(appState.game?.gameType || appState.selectedGame));
+  document.getElementById('btn-close-rules')?.addEventListener('click', closeRulesModal);
+  document.getElementById('btn-close-rules-x')?.addEventListener('click', closeRulesModal);
+  document.getElementById('rules-game-select')?.addEventListener('change', (e) => renderRulesModalContent(e.target.value));
+  document.getElementById('rules-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'rules-modal') closeRulesModal();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeRulesModal();
+  });
 
   const tabLog = document.getElementById('tab-log');
   const tabChat = document.getElementById('tab-chat');

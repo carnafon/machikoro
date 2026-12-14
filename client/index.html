@@ -60,6 +60,9 @@
 
           <h1 id="lobby-title" class="lobby-title">Machi Koro <span>2 · 3D</span></h1>
           <p id="lobby-subtitle" class="lobby-subtitle"></p>
+          <div style="margin:-4px 0 12px;">
+            <button type="button" id="btn-lobby-rules" class="btn-rules-inline">📖 Cómo jugar a este juego</button>
+          </div>
 
           <div class="lobby-form">
             <!-- Prominent Invite Card when opening ?room=CODE -->
@@ -169,6 +172,9 @@
           </div>
           <h2 class="lobby-title" style="font-size:24px;margin-top:8px;">Esperando <span id="wait-game-name">Jugadores</span></h2>
           <p class="lobby-subtitle">Comparte el enlace con amigos o completa los asientos libres con Bots IA.</p>
+          <div style="margin:-4px 0 10px;">
+            <button type="button" id="btn-wait-rules" class="btn-rules-inline">📖 Cómo jugar a este juego</button>
+          </div>
 
           <!-- Trio Variant Toggle inside Waiting Room (Host) -->
           <div id="wait-trio-variant" class="variant-toggle hidden" style="margin-bottom:10px;">
@@ -226,6 +232,7 @@
           <div id="players-bar" class="players-bar"></div>
           <div class="hud-top-actions">
             <button id="btn-hud-home" class="icon-btn" title="Volver a Tabletop Ander Games">🏠</button>
+            <button id="btn-hud-rules" class="icon-btn" title="Instrucciones y Reglas del juego">📖</button>
             <button id="btn-room-badge" class="icon-pill" title="Compartir enlace de la mesa">
               <span>🔗</span><span id="hud-room-id">SALA</span>
             </button>
@@ -506,6 +513,21 @@
           <div class="lobby-actions">
             <button id="btn-rematch" class="btn-primary">🔄 Jugar Revancha</button>
             <button id="btn-victory-home" class="btn-secondary">🏠 Volver a Tabletop Ander Games</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- GAME INSTRUCTIONS MODAL (All 30 Games) -->
+      <div id="rules-modal" class="overlay-screen hidden">
+        <div class="lobby-card rules-modal-card">
+          <div class="rules-modal-top">
+            <select id="rules-game-select" class="rules-game-select" aria-label="Elegir juego"></select>
+            <button type="button" id="btn-close-rules-x" class="icon-btn" title="Cerrar instrucciones">✕</button>
+          </div>
+          <div id="rules-modal-header" class="rules-modal-header"></div>
+          <div id="rules-modal-body" class="rules-modal-body"></div>
+          <div class="lobby-actions" style="margin-top:12px;">
+            <button type="button" id="btn-close-rules" class="btn-primary">✅ ¡Entendido, a jugar!</button>
           </div>
         </div>
       </div>

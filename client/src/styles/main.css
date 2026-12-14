@@ -1695,5 +1695,178 @@ body,
   color: #e2e8f0;
 }
 
+/* ========================================================= */
+/* GAME INSTRUCTIONS MODAL & HOW-TO-PLAY BUTTONS             */
+/* ========================================================= */
+.game-tile-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px;
+}
+
+.game-tile-footer .game-tile-cta {
+  flex: 1;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.game-tile-rules-btn {
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.85);
+  color: #e2e8f0;
+  border-radius: 11px;
+  padding: 10px 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.16s, border-color 0.16s, background 0.16s, color 0.16s;
+}
+
+.game-tile-rules-btn:hover {
+  border-color: #38bdf8;
+  background: rgba(30, 58, 138, 0.65);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.btn-rules-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(14, 165, 233, 0.14);
+  color: #7dd3fc;
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s, border-color 0.16s, transform 0.14s;
+}
+
+.btn-rules-inline:hover {
+  background: rgba(14, 165, 233, 0.28);
+  border-color: #38bdf8;
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+#rules-modal {
+  z-index: 65;
+}
+
+.rules-modal-card {
+  max-width: 640px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 20px 22px;
+}
+
+.rules-modal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.rules-game-select {
+  flex: 1;
+  background: rgba(15, 23, 42, 0.92);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  outline: none;
+}
+
+.rules-game-select:focus {
+  border-color: #38bdf8;
+}
+
+.rules-modal-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  margin-bottom: 12px;
+  color: #fff;
+}
+
+.rules-modal-icon {
+  font-size: 36px;
+  line-height: 1;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.4));
+}
+
+.rules-modal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 11.5px;
+  opacity: 0.92;
+}
+
+.rules-modal-body {
+  overflow-y: auto;
+  padding-right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.rules-section {
+  background: rgba(30, 41, 59, 0.58);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 12px;
+  padding: 11px 13px;
+}
+
+.rules-section h4 {
+  font-size: 12.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #38bdf8;
+  margin-bottom: 6px;
+}
+
+.rules-section p {
+  font-size: 13.5px;
+  color: #e2e8f0;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.rules-section ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  color: #e2e8f0;
+  line-height: 1.48;
+}
+
+.rules-tip {
+  background: rgba(234, 179, 8, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.38);
+  border-radius: 12px;
+  padding: 10px 13px;
+  font-size: 13px;
+  color: #fef08a;
+  line-height: 1.45;
+}
+
 
 

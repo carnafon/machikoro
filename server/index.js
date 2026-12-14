@@ -5,6 +5,8 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { WebSocketServer } from 'ws';
 import { RoomManager } from './RoomManager.js';
+import { AnalyticsTracker } from './AnalyticsTracker.js';
+import { renderAnalyticsDashboardHTML } from './analyticsDashboard.js';
 import { GAMES_REGISTRY } from '../shared/gamesRegistry.js';
 import { HITSTER_SONGS } from '../shared/hitsterSongs.js';
 
@@ -21,6 +23,7 @@ app.set('trust proxy', 1);
 app.use(express.json());
 
 const roomManager = new RoomManager();
+const analytics = new AnalyticsTracker();
 
 // === HITSTER REAL AUDIO PREVIEW RESOLVER (Apple iTunes Search API + Deezer API Fallback) ===
 const hitsterPreviewCache = new Map(); // songId -> { previewUrl, source, expiresAt }
@@ -264,6 +267,19 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+app.get('/api/analytics', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.json(analytics.getSnapshot(roomManager, wss));
+});
+
+const serveTrafficDashboard = (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.type('html').send(renderAnalyticsDashboardHTML());
+};
+app.get('/trafico', serveTrafficDashboard);
+app.get('/analytics', serveTrafficDashboard);
+app.get('/stats', serveTrafficDashboard);
+
 if (fs.existsSync(DIST_DIR)) {
   app.use(
     express.static(DIST_DIR, {
@@ -277,6 +293,9 @@ if (fs.existsSync(DIST_DIR)) {
   );
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/ws')) return next();
+    if (!req.path.includes('.')) {
+      analytics.recordPageView(req);
+    }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.sendFile(path.join(DIST_DIR, 'index.html'));
   });
@@ -297,6 +316,7 @@ function broadcastLobbyStats() {
 }
 
 wss.on('connection', (ws) => {
+  analytics.recordWsConnect();
   const playerId = `tag-${nextPlayerId++}-${Math.random().toString(36).slice(2, 6)}`;
   let currentRoom = null;
 
@@ -370,6 +390,9 @@ wss.on('connection', (ws) => {
 
       currentRoom = res.room;
       ws.inRoom = true;
+      if (msg.mode === 'create' && !res.rejoined) {
+        analytics.recordRoomCreated(currentRoom.gameType);
+      }
 
       ws.send(
         JSON.stringify({
@@ -402,7 +425,12 @@ wss.on('connection', (ws) => {
       const defaultTotal = currentRoom.gameType === 'hitster'
         ? game.targetPlayers || 4
         : GAMES_REGISTRY[currentRoom.gameType]?.defaultBotsTotal || 4;
-      res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || defaultTotal);
+      const totalSeats = Number(msg.totalSeats) || defaultTotal;
+      res = game.startGame(playerId, msg.fillWithBots !== false, totalSeats);
+      if (res && res.ok) {
+        const humans = (game.players || []).filter((p) => !p.isAI).length;
+        analytics.recordGameStarted(currentRoom.gameType, humans, (game.players || []).length || totalSeats);
+      }
     } else if (currentRoom.gameType === 'virus') {
       if (msg.type === 'virus_play') res = game.playCard(playerId, msg.cardUid, msg.params || {});
       else if (msg.type === 'virus_discard') res = game.discardHand(playerId, msg.uids || []);
@@ -728,6 +756,7 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('close', () => {
+    analytics.recordWsDisconnect();
     if (currentRoom) {
       const room = currentRoom;
       roomManager.leaveRoom(room.id, playerId);
@@ -761,6 +790,7 @@ server.listen(PORT, HOST, () => {
 });
 
 process.on('SIGTERM', () => {
+  analytics.flush();
   clearInterval(pingTimer);
   clearInterval(tickTimer);
   server.close(() => process.exit(0));
