@@ -721,6 +721,18 @@ let hitsterAudioUnsub = null;
 function renderHitster(g, me, mine, els, send, _toast, setTabs, rerender) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
+  const isLocal = g.playMode === 'local';
+  const isTeams = Boolean(g.teamMode && g.teams?.length);
+  const teamById = new Map((g.teams || []).map((t) => [t.id, t]));
+  const activeTeam = isTeams && active ? teamById.get(active.teamId) : null;
+  const myTeam = isTeams && me ? teamById.get(me.teamId) : null;
+
+  // Determine whose timeline & tokens to display in the main dock
+  const viewedPlayer = isLocal ? active : me || active;
+  const viewedTeam = isTeams ? (isLocal ? activeTeam : myTeam || activeTeam) : null;
+  const viewedTimeline = (viewedTeam ? viewedTeam.timeline : viewedPlayer?.timeline) || [];
+  const viewedTokens = viewedTeam ? viewedTeam.tokens : viewedPlayer?.tokens || 0;
+  const viewedLabel = viewedTeam ? `${viewedTeam.icon} ${viewedTeam.name}` : viewedPlayer?.name || 'Tu Línea';
 
   // Keep play/pause button synced cleanly with live audio stream status
   if (hitsterAudioUnsub) hitsterAudioUnsub();
@@ -741,34 +753,87 @@ function renderHitster(g, me, mine, els, send, _toast, setTabs, rerender) {
     }
   });
 
-  playersBar.innerHTML = g.players
-    .map(
-      (p) => `<div class="player-chip ${p.seatIndex === g.turnIndex && g.phase !== 'finished' ? 'active-turn' : ''}" style="border-top-color:${p.color}">
-        <div class="chip-top"><span>${p.isAI ? '🤖' : '👤'} ${p.name}${p.id === me?.id ? ' (Tú)' : ''}</span></div>
-        <div class="chip-stats"><span style="color:#e879f9">💿 ${p.timeline.length}/${g.targetCards}</span><span style="color:#fde047">🪙 ${p.tokens}</span></div>
-      </div>`
-    )
-    .join('');
+  if (g.phase === 'handoff') {
+    hitsterAudio.stop();
+  }
 
-  turnBanner.innerHTML =
-    g.phase === 'finished'
-      ? `<strong>🏆 ${g.winReason}</strong>`
-      : mine
-        ? `<strong>🎵 ¡Tu turno en Hitster!</strong> · Pulsa Escuchar y coloca el temazo en el hueco correcto de tu línea temporal`
-        : `<span>💿 Turno musical de <strong>${active?.name}</strong>...</span>`;
+  // Top Scoreboard: Team Chips in Team Mode, or Player Chips (compact for 7-10 players)
+  if (isTeams) {
+    playersBar.innerHTML = g.teams
+      .map((t) => {
+        const isTurnTeam = activeTeam?.id === t.id && g.phase !== 'finished';
+        const memberNames = (t.members || []).map((m) => m.name).join(', ');
+        return `<div class="player-chip ${isTurnTeam ? 'active-turn' : ''}" style="border-top-color:${t.color};min-width:132px;">
+          <div class="chip-top"><span>${t.icon} ${t.name}</span>${isTurnTeam && active ? `<small style="color:#fde047;margin-left:4px;">🎤 ${active.name}</small>` : ''}</div>
+          <div class="chip-stats"><span style="color:#e879f9">💿 ${t.timeline.length}/${g.targetCards}</span><span style="color:#fde047">🪙 ${t.tokens}</span></div>
+          <div style="font-size:10px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:155px;" title="${memberNames}">${memberNames}</div>
+        </div>`;
+      })
+      .join('');
+  } else {
+    const compact = g.players.length > 6;
+    playersBar.innerHTML = g.players
+      .map(
+        (p) => `<div class="player-chip ${p.seatIndex === g.turnIndex && g.phase !== 'finished' ? 'active-turn' : ''}" style="border-top-color:${p.color};${compact ? 'padding:4px 7px;min-width:96px;font-size:11px;' : ''}">
+          <div class="chip-top"><span>${p.isAI ? '🤖' : isLocal ? '📱' : '👤'} ${p.name}${!isLocal && p.id === me?.id ? ' (Tú)' : ''}</span></div>
+          <div class="chip-stats"><span style="color:#e879f9">💿 ${p.timeline.length}/${g.targetCards}</span><span style="color:#fde047">🪙 ${p.tokens}</span></div>
+        </div>`
+      )
+      .join('');
+  }
+
+  // Turn Banner
+  if (g.phase === 'finished') {
+    turnBanner.innerHTML = `<strong>🏆 ${g.winReason}</strong>`;
+  } else if (g.phase === 'handoff') {
+    const teamTxt = activeTeam ? ` · <span style="color:${activeTeam.color}">${activeTeam.icon} ${activeTeam.name}</span>` : '';
+    turnBanner.innerHTML = `<strong>📱 ¡Pasa la tablet a ${active?.name}!</strong>${teamTxt} · Pulsa cuando estés listo`;
+  } else if (mine) {
+    const who = isLocal
+      ? `${active?.name}${activeTeam ? ` (${activeTeam.icon} ${activeTeam.name})` : ''}`
+      : isTeams && activeTeam
+        ? `${activeTeam.icon} ${activeTeam.name} (turno de ${active?.name})`
+        : '¡Tu turno';
+    turnBanner.innerHTML = `<strong>🎵 ${isLocal ? `Turno de ${who}` : `${who} en Hitster!`}</strong> · Pulsa Escuchar y coloca el temazo en el hueco correcto`;
+  } else {
+    const teamTxt = activeTeam ? ` (${activeTeam.icon} ${activeTeam.name})` : '';
+    turnBanner.innerHTML = `<span>💿 Turno musical de <strong>${active?.name}</strong>${teamTxt}...</span>`;
+  }
 
   const song = g.currentSong;
   const lastRev = g.lastReveal?.song;
   const ytUrl = lastRev ? `https://www.youtube.com/results?search_query=${encodeURIComponent(`${lastRev.title} ${lastRev.artist}`)}` : '';
-  fujiStatusStrip.innerHTML = song
-    ? `<div class="trio-reveal-pill" style="border-color:#d946ef;gap:10px;flex-wrap:wrap;">
-        <span>🎶 Género: <b>${song.genre}</b></span>
-        ${extraUIState.hitsterShowAnswerHint ? `<span>| 🎤 <b>${song.title}</b> (${song.artist})</span>` : '<span>| 🔒 Título y año ocultos</span>'}
-        ${lastRev ? `<span>| Anterior: ${g.lastReveal.correct ? '✅' : '❌'} <b>${lastRev.year}</b> ${lastRev.title} <a href="${ytUrl}" target="_blank" rel="noopener" style="color:#f87171;text-decoration:underline;margin-left:4px;">📺 YouTube</a></span>` : ''}
-      </div>`
-    : '';
+  const modePill = isLocal ? '<span>📱 Local (Tablet)</span>' : '';
+  if (g.phase === 'handoff') {
+    fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:${activeTeam?.color || active?.color || '#d946ef'};gap:10px;flex-wrap:wrap;">
+      ${modePill}
+      <span>⏭️ Siguiente turno: <b>${active?.name}</b>${activeTeam ? ` (${activeTeam.icon} ${activeTeam.name})` : ''}</span>
+      ${lastRev ? `<span>| Anterior (${g.lastReveal.playerName}): ${g.lastReveal.correct ? '✅' : '❌'} <b>${lastRev.year}</b> ${lastRev.title} <a href="${ytUrl}" target="_blank" rel="noopener" style="color:#f87171;text-decoration:underline;margin-left:4px;">📺 YouTube</a></span>` : ''}
+    </div>`;
+  } else {
+    fujiStatusStrip.innerHTML = song
+      ? `<div class="trio-reveal-pill" style="border-color:#d946ef;gap:10px;flex-wrap:wrap;">
+          ${modePill}
+          <span>🎶 Género: <b>${song.genre}</b></span>
+          ${extraUIState.hitsterShowAnswerHint ? `<span>| 🎤 <b>${song.title}</b> (${song.artist})</span>` : '<span>| 🔒 Título y año ocultos</span>'}
+          ${lastRev ? `<span>| Anterior: ${g.lastReveal.correct ? '✅' : '❌'} <b>${lastRev.year}</b> ${lastRev.title} <a href="${ytUrl}" target="_blank" rel="noopener" style="color:#f87171;text-decoration:underline;margin-left:4px;">📺 YouTube</a></span>` : ''}
+        </div>`
+      : '';
+  }
 
-  if (g.phase === 'listening' && song) {
+  // Action Bar
+  if (g.phase === 'handoff') {
+    actionBar.classList.remove('hidden');
+    const bReady = document.createElement('button');
+    bReady.className = 'act-btn act-roll-2';
+    bReady.style.cssText = `background:linear-gradient(135deg,${activeTeam?.color || active?.color || '#c026d3'},#2563eb);padding:12px 22px;font-size:15px;font-weight:800;`;
+    bReady.textContent = `✋ ¡Ya tengo la tablet! Empezar turno de ${active?.name}`;
+    bReady.addEventListener('click', () => {
+      extraUIState.hitsterShowAnswerHint = false;
+      send({ type: 'hitster_ready_turn' });
+    });
+    actionBar.appendChild(bReady);
+  } else if (g.phase === 'listening' && song) {
     actionBar.classList.remove('hidden');
     const st = hitsterAudio.getStatus();
     const isThis = st.songId === song.id;
@@ -795,7 +860,7 @@ function renderHitster(g, me, mine, els, send, _toast, setTabs, rerender) {
     });
     actionBar.appendChild(bHint);
 
-    if (mine && (me?.tokens || 0) >= 1) {
+    if (mine && viewedTokens >= 1) {
       const bSkip = document.createElement('button');
       bSkip.className = 'act-btn act-roll-1';
       bSkip.textContent = '🪙 Cambiar Canción (-1 ficha)';
@@ -806,7 +871,7 @@ function renderHitster(g, me, mine, els, send, _toast, setTabs, rerender) {
       });
       actionBar.appendChild(bSkip);
     }
-    if (mine && (me?.tokens || 0) >= 3) {
+    if (mine && viewedTokens >= 3) {
       const bBuy = document.createElement('button');
       bBuy.className = 'act-btn act-roll-2';
       bBuy.textContent = '💿 Comprar Disco Directo (-3 fichas)';
@@ -818,20 +883,40 @@ function renderHitster(g, me, mine, els, send, _toast, setTabs, rerender) {
   }
 
   setTabs([
-    { id: 'main', label: `💿 Tu Línea Temporal (${me?.timeline?.length || 0}/${g.targetCards})` },
-    { id: 'rivals', label: '👥 Líneas de Rivales' }
+    { id: 'main', label: `💿 ${viewedLabel} (${viewedTimeline.length}/${g.targetCards})` },
+    { id: 'rivals', label: isTeams ? '🤝 Todos los Equipos' : `👥 Todos los Jugadores (${g.players.length})` }
   ]);
   if (extraUIState.dockCollapsed) return;
 
+  if (g.phase === 'handoff' && extraUIState.tab === 'main') {
+    const handoffCard = document.createElement('div');
+    handoffCard.className = 'mk-card';
+    handoffCard.style.cssText = `width:min(520px,95%);border-color:${activeTeam?.color || active?.color || '#d946ef'};padding:14px 18px;text-align:center;`;
+    const prevHtml = lastRev
+      ? `<div style="margin-bottom:10px;padding:8px 10px;border-radius:10px;background:${g.lastReveal.correct ? 'rgba(34,197,94,0.16)' : 'rgba(239,68,68,0.16)'};border:1px solid ${g.lastReveal.correct ? '#4ade80' : '#f87171'};font-size:12.5px;">
+          ${g.lastReveal.correct ? '✅ ¡ACIERTO!' : '❌ ¡FALLÓ!'} <b>${g.lastReveal.playerName}</b>${g.lastReveal.teamName ? ` (${g.lastReveal.teamName})` : ''}:
+          <b style="color:#fde047;">${lastRev.year}</b> · ${lastRev.title} — <i>${lastRev.artist}</i>
+        </div>`
+      : '';
+    handoffCard.innerHTML = `
+      ${prevHtml}
+      <div style="font-size:20px;font-weight:900;color:#f8fafc;margin-bottom:4px;">📱 Pasa la tablet a <span style="color:${activeTeam?.color || active?.color || '#e879f9'}">${active?.name}</span></div>
+      ${activeTeam ? `<div style="font-size:13px;color:#e2e8f0;margin-bottom:8px;">${activeTeam.icon} <b>${activeTeam.name}</b> · 💿 ${viewedTimeline.length}/${g.targetCards} discos · 🪙 ${viewedTokens} fichas</div>` : `<div style="font-size:13px;color:#cbd5e1;margin-bottom:8px;">💿 ${viewedTimeline.length}/${g.targetCards} discos · 🪙 ${viewedTokens} fichas</div>`}
+      <div style="font-size:12px;color:#94a3b8;">Pulsa el botón verde de arriba cuando ${active?.name} tenga la tablet para desbloquear la siguiente canción.</div>
+    `;
+    extraDockContent.appendChild(handoffCard);
+    return;
+  }
+
   if (extraUIState.tab === 'main') {
-    const tl = me?.timeline || [];
+    const tl = viewedTimeline;
     for (let slot = 0; slot <= tl.length; slot++) {
       if (mine && g.phase === 'listening') {
         const bSlot = document.createElement('button');
         bSlot.type = 'button';
         bSlot.className = 'kot-die-card clickable kept';
         bSlot.style.width = '92px';
-        bSlot.style.borderColor = '#e879f9';
+        bSlot.style.borderColor = viewedTeam?.color || '#e879f9';
         const leftY = slot > 0 ? tl[slot - 1].year : '←';
         const rightY = slot < tl.length ? tl[slot].year : '→';
         bSlot.innerHTML = `<div class="kot-die-lock">AQUÍ</div><div class="kot-die-face">➕</div><div class="kot-die-label">${leftY}..${rightY}</div>`;
@@ -847,17 +932,31 @@ function renderHitster(g, me, mine, els, send, _toast, setTabs, rerender) {
         const card = document.createElement('div');
         card.className = 'mk-card';
         card.style.width = '148px';
-        card.style.borderColor = '#d946ef';
+        card.style.borderColor = viewedTeam?.color || '#d946ef';
         card.innerHTML = `<div class="mk-card-head" style="background:#581c87;justify-content:center;font-size:18px;font-weight:900;color:#fde047;">${s.year}</div>
           <div class="mk-card-body"><div class="mk-card-title">${s.title}</div><div style="font-size:11px;color:#cbd5e1;">${s.artist}</div></div>`;
         extraDockContent.appendChild(card);
       }
     }
+  } else if (isTeams) {
+    for (const t of g.teams) {
+      const box = document.createElement('div');
+      box.className = 'mk-card';
+      box.style.width = '235px';
+      box.style.borderColor = t.color;
+      const membersStr = (t.members || []).map((m) => m.name).join(', ');
+      box.innerHTML = `<div class="mk-card-head" style="background:#1e1b4b;"><span>${t.icon} ${t.name}</span><span>💿 ${t.timeline.length}/${g.targetCards} · 🪙${t.tokens}</span></div>
+        <div class="mk-card-body" style="font-size:11.5px;color:#cbd5e1;">
+          <div style="margin-bottom:4px;color:#94a3b8;">👥 ${membersStr}</div>
+          <div style="color:#e9d5ff;">${t.timeline.map((s) => `<b>${s.year}</b>`).join(' → ')}</div>
+        </div>`;
+      extraDockContent.appendChild(box);
+    }
   } else {
     for (const p of g.players) {
       const box = document.createElement('div');
       box.className = 'mk-card';
-      box.style.width = '220px';
+      box.style.width = '210px';
       box.style.borderColor = p.color;
       box.innerHTML = `<div class="mk-card-head" style="background:#1e1b4b;"><span>${p.name}</span><span>💿 ${p.timeline.length}/${g.targetCards}</span></div>
         <div class="mk-card-body" style="font-size:12px;color:#e9d5ff;">${p.timeline.map((s) => `<b>${s.year}</b>`).join(' → ')}</div>`;
@@ -1378,3 +1477,258 @@ export function renderHitsterPacksPicker(container, selectedIds, onToggle, readO
   }
   container.appendChild(grid);
 }
+
+export const HITSTER_DEFAULT_TEAMS = [
+  { id: 'team-0', name: 'Equipo Rojo', icon: '🔴', color: '#ef4444' },
+  { id: 'team-1', name: 'Equipo Azul', icon: '🔵', color: '#38bdf8' },
+  { id: 'team-2', name: 'Equipo Verde', icon: '🟢', color: '#22c55e' },
+  { id: 'team-3', name: 'Equipo Oro', icon: '🟡', color: '#eab308' },
+  { id: 'team-4', name: 'Equipo Morado', icon: '🟣', color: '#a855f7' }
+];
+
+export function createDefaultHitsterConfig(firstPlayerName = 'Jugador 1') {
+  return {
+    playMode: 'online', // 'online' | 'local'
+    targetPlayers: 4, // 2..10
+    teamMode: false,
+    teamCount: 2, // 2..5
+    teams: HITSTER_DEFAULT_TEAMS.map((t) => ({ ...t })),
+    localPlayers: Array.from({ length: 10 }, (_, i) => ({
+      name: i === 0 ? firstPlayerName : `Jugador ${i + 1}`,
+      teamId: HITSTER_DEFAULT_TEAMS[i % 2].id
+    }))
+  };
+}
+
+/**
+ * Renders Hitster Setup Panel:
+ * - Play Mode (Online vs Local Pass-and-Play Tablet)
+ * - Player Count selector (2..10)
+ * - Optional Teams toggle + Team Count (2..5) + editable team names
+ * - Local Players roster (editable names + 1-tap team assignment)
+ */
+export function renderHitsterSetupPanel(container, cfg, onChange, opts = {}) {
+  const { mode = 'lobby', readOnly = false, minPlayers = 2 } = opts;
+  container.innerHTML = '';
+
+  const teams = (cfg.teams && cfg.teams.length >= 5 ? cfg.teams : HITSTER_DEFAULT_TEAMS).map((t, i) => ({
+    ...HITSTER_DEFAULT_TEAMS[i],
+    ...t
+  }));
+  const targetPlayers = Math.max(2, Math.min(10, Number(cfg.targetPlayers) || 4));
+  const teamCount = Math.max(2, Math.min(5, Math.min(targetPlayers, Number(cfg.teamCount) || 2)));
+  const activeTeams = teams.slice(0, teamCount);
+
+  // Ensure localPlayers array always has 10 valid entries
+  const localPlayers = Array.from({ length: 10 }, (_, i) => {
+    const existing = cfg.localPlayers?.[i];
+    const validTeam = existing?.teamId && activeTeams.some((t) => t.id === existing.teamId)
+      ? existing.teamId
+      : activeTeams[i % activeTeams.length].id;
+    return {
+      name: existing?.name || `Jugador ${i + 1}`,
+      teamId: validTeam
+    };
+  });
+
+  const emit = (patch, shouldRerender = true) => {
+    const next = {
+      playMode: cfg.playMode || 'online',
+      targetPlayers,
+      teamMode: Boolean(cfg.teamMode),
+      teamCount,
+      teams,
+      localPlayers,
+      ...patch
+    };
+    if (next.teamCount > next.targetPlayers) {
+      next.teamCount = Math.max(2, Math.min(5, next.targetPlayers));
+    }
+    const nextActiveTeams = next.teams.slice(0, next.teamCount);
+    next.localPlayers = next.localPlayers.map((lp, idx) => ({
+      ...lp,
+      teamId: nextActiveTeams.some((t) => t.id === lp.teamId) ? lp.teamId : nextActiveTeams[idx % nextActiveTeams.length].id
+    }));
+    onChange(next, shouldRerender);
+  };
+
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid rgba(217,70,239,0.28);';
+
+  // 1. Play Mode (Online vs Local Tablet Pass-and-Play) — Lobby only
+  if (mode === 'lobby') {
+    const row = document.createElement('div');
+    row.className = 'variant-toggle';
+    const bOnline = document.createElement('button');
+    bOnline.type = 'button';
+    bOnline.className = `var-btn ${cfg.playMode !== 'local' ? 'active' : ''}`;
+    bOnline.textContent = '🌐 Multijugador Online / Bots';
+    bOnline.addEventListener('click', () => emit({ playMode: 'online' }));
+
+    const bLocal = document.createElement('button');
+    bLocal.type = 'button';
+    bLocal.className = `var-btn ${cfg.playMode === 'local' ? 'active' : ''}`;
+    bLocal.textContent = '📱 Modo Local (Pasar Tablet)';
+    bLocal.addEventListener('click', () => emit({ playMode: 'local' }));
+    row.append(bOnline, bLocal);
+    wrap.appendChild(row);
+  }
+
+  // 2. Player Count (2..10)
+  const countBlock = document.createElement('div');
+  countBlock.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+  const countLabel = document.createElement('div');
+  countLabel.style.cssText = 'font-size:11.5px;color:#cbd5e1;font-weight:700;display:flex;justify-content:space-between;';
+  countLabel.innerHTML = `<span>👥 Número de jugadores (2–10)</span><span style="color:#e879f9">${targetPlayers} jugadores</span>`;
+  const pills = document.createElement('div');
+  pills.style.cssText = 'display:grid;grid-template-columns:repeat(9,1fr);gap:4px;';
+  for (let n = 2; n <= 10; n++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `var-btn ${targetPlayers === n ? 'active' : ''}`;
+    b.style.cssText = 'padding:5px 0;font-size:12px;font-weight:800;text-align:center;';
+    b.textContent = String(n);
+    b.disabled = readOnly || n < minPlayers;
+    if (!b.disabled) {
+      b.addEventListener('click', () => emit({ targetPlayers: n }));
+    }
+    pills.appendChild(b);
+  }
+  countBlock.append(countLabel, pills);
+  wrap.appendChild(countBlock);
+
+  // 3. Individual vs Teams Toggle
+  const teamToggleRow = document.createElement('div');
+  teamToggleRow.className = 'variant-toggle';
+  const bIndiv = document.createElement('button');
+  bIndiv.type = 'button';
+  bIndiv.className = `var-btn ${!cfg.teamMode ? 'active' : ''}`;
+  bIndiv.textContent = '👤 Individual (Todos contra todos)';
+  bIndiv.disabled = readOnly;
+  bIndiv.addEventListener('click', () => emit({ teamMode: false }));
+
+  const bTeam = document.createElement('button');
+  bTeam.type = 'button';
+  bTeam.className = `var-btn ${cfg.teamMode ? 'active' : ''}`;
+  bTeam.textContent = '🤝 Por Equipos';
+  bTeam.disabled = readOnly;
+  bTeam.addEventListener('click', () => emit({ teamMode: true }));
+  teamToggleRow.append(bIndiv, bTeam);
+  wrap.appendChild(teamToggleRow);
+
+  // 4. Teams Config (Number of Teams 2..5 + Editable Team Names)
+  if (cfg.teamMode) {
+    const tWrap = document.createElement('div');
+    tWrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:8px;background:rgba(30,41,59,0.55);';
+
+    const tRow = document.createElement('div');
+    tRow.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+    const tLbl = document.createElement('span');
+    tLbl.style.cssText = 'font-size:11.5px;color:#cbd5e1;font-weight:700;';
+    tLbl.textContent = '🤝 Nº de Equipos:';
+    tRow.appendChild(tLbl);
+    for (let tc = 2; tc <= 5; tc++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `var-btn ${teamCount === tc ? 'active' : ''}`;
+      b.style.cssText = 'padding:4px 10px;font-size:11.5px;font-weight:800;';
+      b.textContent = String(tc);
+      b.disabled = readOnly || tc > targetPlayers;
+      if (!b.disabled) {
+        b.addEventListener('click', () => {
+          const nextActive = teams.slice(0, tc);
+          const rebalanced = localPlayers.map((lp, idx) => ({
+            ...lp,
+            teamId: nextActive[idx % nextActive.length].id
+          }));
+          emit({ teamCount: tc, localPlayers: rebalanced });
+        });
+      }
+      tRow.appendChild(b);
+    }
+    tWrap.appendChild(tRow);
+
+    const namesGrid = document.createElement('div');
+    namesGrid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:5px;';
+    activeTeams.forEach((t, idx) => {
+      const cell = document.createElement('div');
+      cell.style.cssText = `display:flex;align-items:center;gap:4px;padding:3px 6px;border-radius:7px;background:rgba(15,23,42,0.75);border:1px solid ${t.color};`;
+      const ico = document.createElement('span');
+      ico.textContent = t.icon;
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.maxLength = 20;
+      inp.value = t.name;
+      inp.disabled = readOnly;
+      inp.style.cssText = 'width:100%;background:transparent;border:none;color:#f8fafc;font-size:11.5px;font-weight:700;outline:none;';
+      inp.addEventListener('change', () => {
+        const nextTeams = teams.map((x, j) => (j === idx ? { ...x, name: inp.value.trim() || HITSTER_DEFAULT_TEAMS[j].name } : x));
+        emit({ teams: nextTeams }, mode === 'waiting');
+      });
+      cell.append(ico, inp);
+      namesGrid.appendChild(cell);
+    });
+    tWrap.appendChild(namesGrid);
+    wrap.appendChild(tWrap);
+  }
+
+  // 5. Local Pass-and-Play Players Roster (Lobby + Local Mode)
+  if (mode === 'lobby' && cfg.playMode === 'local') {
+    const rosterBox = document.createElement('div');
+    rosterBox.style.cssText = 'display:flex;flex-direction:column;gap:5px;';
+    const rTitle = document.createElement('div');
+    rTitle.style.cssText = 'font-size:11.5px;color:#38bdf8;font-weight:700;';
+    rTitle.textContent = cfg.teamMode
+      ? `📱 Jugadores en la tablet (${targetPlayers}) — edita nombres y toca el equipo para cambiar:`
+      : `📱 Jugadores en la tablet (${targetPlayers}) — personaliza sus nombres:`;
+    rosterBox.appendChild(rTitle);
+
+    const list = document.createElement('div');
+    list.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:5px;max-height:175px;overflow-y:auto;';
+    for (let i = 0; i < targetPlayers; i++) {
+      const lp = localPlayers[i];
+      const assignedTeam = activeTeams.find((t) => t.id === lp.teamId) || activeTeams[i % activeTeams.length];
+      const item = document.createElement('div');
+      item.style.cssText = `display:flex;align-items:center;gap:5px;padding:4px 6px;border-radius:8px;background:rgba(15,23,42,0.8);border:1px solid ${cfg.teamMode ? assignedTeam.color : 'rgba(148,163,184,0.3)'};`;
+
+      const num = document.createElement('span');
+      num.style.cssText = 'font-size:11px;color:#94a3b8;font-weight:800;min-width:18px;';
+      num.textContent = `#${i + 1}`;
+
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.maxLength = 18;
+      inp.value = lp.name;
+      inp.placeholder = `Jugador ${i + 1}`;
+      inp.style.cssText = 'flex:1;min-width:70px;background:transparent;border:none;color:#f8fafc;font-size:12px;font-weight:600;outline:none;';
+      inp.addEventListener('input', () => {
+        localPlayers[i].name = inp.value;
+        emit({ localPlayers }, false);
+      });
+
+      item.append(num, inp);
+
+      if (cfg.teamMode) {
+        const tBtn = document.createElement('button');
+        tBtn.type = 'button';
+        tBtn.style.cssText = `padding:3px 7px;border-radius:6px;border:1px solid ${assignedTeam.color};background:rgba(30,41,59,0.9);color:#f8fafc;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;`;
+        tBtn.textContent = `${assignedTeam.icon} ${assignedTeam.name.slice(0, 11)}`;
+        tBtn.title = 'Toca para cambiar de equipo';
+        tBtn.addEventListener('click', () => {
+          const curIdx = activeTeams.findIndex((t) => t.id === lp.teamId);
+          const nextTeam = activeTeams[(curIdx + 1) % activeTeams.length];
+          localPlayers[i].teamId = nextTeam.id;
+          emit({ localPlayers }, true);
+        });
+        item.appendChild(tBtn);
+      }
+
+      list.appendChild(item);
+    }
+    rosterBox.appendChild(list);
+    wrap.appendChild(rosterBox);
+  }
+
+  container.appendChild(wrap);
+}
+

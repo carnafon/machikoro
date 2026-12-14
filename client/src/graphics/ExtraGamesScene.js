@@ -460,16 +460,21 @@ export class ExtraGamesScene {
     this.dynamicGroup.add(vinylGroup);
     this.spinners.push(vinylGroup);
 
-    // Players' timelines orbiting around the turntable
-    const players = g.players || [];
-    players.forEach((p, idx) => {
-      const angle = (idx / Math.max(1, players.length)) * Math.PI * 2;
-      const radius = 14.2;
-      const tl = p.timeline || [];
+    // Players' or Teams' timelines orbiting around the turntable (scales cleanly up to 10!)
+    const entities = g.teamMode && g.teams?.length ? g.teams : g.players || [];
+    const totalEntities = Math.max(1, entities.length);
+    const isCrowded = totalEntities > 6;
+    const radius = isCrowded ? 16.4 : 14.2;
+    const cardSize = isCrowded ? 1.65 : 2.1;
+    const angleStep = isCrowded ? 0.095 : 0.155;
+
+    entities.forEach((ent, idx) => {
+      const angle = (idx / totalEntities) * Math.PI * 2;
+      const tl = ent.timeline || [];
       tl.forEach((song, sIdx) => {
-        const subAngle = angle + (sIdx - (tl.length - 1) / 2) * 0.16;
-        const mat = makeLabelMaterial(String(song.year), '🎵', '#1e1b4b', p.color || '#d946ef');
-        const card = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.18, 2.1), mat);
+        const subAngle = angle + (sIdx - (tl.length - 1) / 2) * angleStep;
+        const mat = makeLabelMaterial(String(song.year), g.teamMode ? ent.icon || '🤝' : '🎵', '#1e1b4b', ent.color || '#d946ef');
+        const card = new THREE.Mesh(new THREE.BoxGeometry(cardSize, 0.18, cardSize), mat);
         card.position.set(Math.sin(subAngle) * radius, 0.55, Math.cos(subAngle) * radius);
         card.rotation.y = subAngle;
         this.dynamicGroup.add(card);

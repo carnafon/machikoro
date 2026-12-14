@@ -4,7 +4,7 @@
  */
 
 export const DEFAULT_SEAT_COLORS = [
-  '#38bdf8', '#f59e0b', '#10b981', '#ec4899', '#a855f7', '#ef4444', '#22c55e', '#eab308'
+  '#38bdf8', '#f59e0b', '#10b981', '#ec4899', '#a855f7', '#ef4444', '#22c55e', '#eab308', '#06b6d4', '#f97316'
 ];
 
 export function shuffle(arr) {

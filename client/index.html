@@ -105,6 +105,12 @@
               </div>
             </div>
 
+            <!-- Hitster Party Setup: Local Tablet vs Online, 2-10 Players, Optional Teams (Lobby) -->
+            <div id="hitster-config-row" class="form-row hidden">
+              <label>🎛️ Configuración de Hitster (Jugadores · Modo Local · Equipos)</label>
+              <div id="hitster-setup-panel"></div>
+            </div>
+
             <!-- Hitster Selectable Thematic Song Packs Picker (Lobby) -->
             <div id="hitster-packs-row" class="form-row hidden">
               <label>🎵 Paquetes Musicales de Hitster (elige antes de arrancar)</label>
@@ -118,6 +124,11 @@
             </div>
 
             <div class="lobby-actions">
+              <button id="btn-hitster-local-start" class="btn-primary hidden" style="background:linear-gradient(135deg,#c026d3,#2563eb);">
+                <span>📱 Empezar Partida Local en esta Tablet</span>
+                <small id="hitster-local-summary">Pasa la tablet turno a turno · Sin Bots</small>
+              </button>
+
               <button id="btn-play-solo" class="btn-primary">
                 <span>🎲 Partida Rápida (Tú vs 3 Bots IA)</span>
                 <small id="lobby-online-info">Conectando con el servidor...</small>
@@ -175,6 +186,12 @@
           <div id="wait-bang-mode" class="variant-toggle hidden" style="margin-bottom:10px;">
             <button type="button" id="btn-wait-bang-cards" class="var-btn active">🃏 Modo Cartas</button>
             <button type="button" id="btn-wait-bang-dice" class="var-btn">🎲 Modo Dados</button>
+          </div>
+
+          <!-- Hitster Players (2-10) & Teams Config inside Waiting Room (Host) -->
+          <div id="wait-hitster-config" class="hidden" style="margin-bottom:10px;">
+            <div style="font-size:12px;font-weight:700;color:#38bdf8;margin-bottom:5px;">🎛️ Jugadores (2–10) y Equipos en esta sala:</div>
+            <div id="wait-hitster-setup"></div>
           </div>
 
           <!-- Hitster Thematic Packs Selector inside Waiting Room (Host) -->

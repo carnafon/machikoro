@@ -355,7 +355,8 @@ wss.on('connection', (ws) => {
         variant: msg.variant,
         munchkinExpansions: msg.munchkinExpansions,
         bangMode: msg.bangMode,
-        hitsterPacks: msg.hitsterPacks
+        hitsterPacks: msg.hitsterPacks,
+        hitsterConfig: msg.hitsterConfig
       });
 
       if (!res.ok) {
@@ -398,7 +399,9 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'start_game') {
-      const defaultTotal = GAMES_REGISTRY[currentRoom.gameType]?.defaultBotsTotal || 4;
+      const defaultTotal = currentRoom.gameType === 'hitster'
+        ? game.targetPlayers || 4
+        : GAMES_REGISTRY[currentRoom.gameType]?.defaultBotsTotal || 4;
       res = game.startGame(playerId, msg.fillWithBots !== false, Number(msg.totalSeats) || defaultTotal);
     } else if (currentRoom.gameType === 'virus') {
       if (msg.type === 'virus_play') res = game.playCard(playerId, msg.cardUid, msg.params || {});
@@ -435,6 +438,9 @@ wss.on('connection', (ws) => {
       else return;
     } else if (currentRoom.gameType === 'hitster') {
       if (msg.type === 'hitster_set_packs') res = game.setPacks(playerId, msg.packs || []);
+      else if (msg.type === 'hitster_set_config') res = game.setConfig(playerId, msg.config || {});
+      else if (msg.type === 'hitster_join_team') res = game.setPlayerTeam(playerId, msg.targetPlayerId || playerId, msg.teamId);
+      else if (msg.type === 'hitster_ready_turn') res = game.readyTurn(playerId);
       else if (msg.type === 'hitster_place') res = game.placeSong(playerId, msg.slotIndex);
       else if (msg.type === 'hitster_skip') res = game.spendTokenSkip(playerId);
       else if (msg.type === 'hitster_buy_card') res = game.spendTokenBuyCard(playerId);
