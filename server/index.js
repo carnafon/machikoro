@@ -215,7 +215,7 @@ async function resolveHitsterPreview(song) {
   const baseTitle = extractBaseTitle(song.title);
   const allowInst = ['soundtracks', 'disney', 'disney_es', 'anime_gaming', 'symphonic_metal', 'electronic'].includes(song.pack);
   const isSpanishPack = song.pack === 'spanish' || song.pack === 'disney_es';
-  const country = isSpanishPack ? 'ES' : 'US';
+  const country = song.pack === 'romanian' ? 'RO' : isSpanishPack ? 'ES' : 'US';
 
   // For Disney Castellano, Deezer hosts almost all official Spain Disney albums without strict rate limits;
   // check iTunes ES first (fast & great audio), and cleanly fall through to Deezer (primary + clean fallback query).

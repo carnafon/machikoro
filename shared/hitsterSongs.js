@@ -20,12 +20,14 @@ import { HIPHOP_SONGS } from './hitsterPacks/hiphop.js';
 import { ELECTRONIC_SONGS } from './hitsterPacks/electronic.js';
 import { PUNK_INDIE_SONGS } from './hitsterPacks/punkIndie.js';
 import { ANIME_GAMING_SONGS } from './hitsterPacks/animeGaming.js';
+import { ROMANIAN_SONGS } from './hitsterPacks/romanian.js';
 
 export const HITSTER_TARGET_CARDS = 10;
 
 export const HITSTER_PACKS = [
   { id: 'international', name: 'Éxitos Internacionales', icon: '🌍', desc: 'Grandes himnos pop, soul y rock&roll de todas las décadas (1955–2024).' },
   { id: 'spanish', name: 'Música en Español', icon: '🇪🇸', desc: 'Clásicos de España, la Movida, pop-rock y temazos latinos inolvidables.' },
+  { id: 'romanian', name: 'Música Rumana', icon: '🇷🇴', desc: 'O-Zone, Inna, Alexandra Stan, Edward Maya, Carla’s Dreams, Smiley, Phoenix, Cargo, Delia...' },
   { id: 'rock', name: 'Rock & Metal', icon: '🎸', desc: 'Riffs legendarios del rock clásico, grunge, hard rock y heavy metal.' },
   { id: 'power_metal', name: 'Power Metal', icon: '⚔️', desc: 'Helloween, Blind Guardian, Sabaton, DragonForce, Powerwolf, Tierra Santa, WarCry...' },
   { id: 'symphonic_metal', name: 'Metal Sinfónico', icon: '🎻', desc: 'Nightwish, Epica, Within Temptation, Therion, Apocalyptica, Tarja, Amaranthe...' },
@@ -46,6 +48,7 @@ export const HITSTER_PACKS = [
 const FALLBACK_RIFFS = {
   international: { tempo: 120, wave: 'triangle', notes: [60, 64, 67, 72, 71, 67, 64, 67, 69, 67, 64, 60] },
   spanish: { tempo: 112, wave: 'triangle', notes: [64, 67, 69, 67, 64, 62, 60, 62, 64, 67, 64, 60] },
+  romanian: { tempo: 128, wave: 'triangle', notes: [64, 67, 69, 71, 69, 67, 64, 67, 66, 64, 62, 64] },
   rock: { tempo: 132, wave: 'sawtooth', notes: [52, 55, 57, 52, 55, 58, 57, 52, 55, 57, 55, 52] },
   power_metal: { tempo: 164, wave: 'sawtooth', notes: [57, 60, 64, 69, 67, 64, 60, 64, 65, 64, 60, 57] },
   symphonic_metal: { tempo: 128, wave: 'sawtooth', notes: [57, 60, 64, 65, 64, 60, 59, 64, 69, 67, 64, 57] },
@@ -67,6 +70,7 @@ const PACK_BY_ID = new Map(HITSTER_PACKS.map((p) => [p.id, p]));
 const RAW_SONGS = [
   ...INTERNATIONAL_SONGS,
   ...SPANISH_SONGS,
+  ...ROMANIAN_SONGS,
   ...ROCK_SONGS,
   ...POWER_METAL_SONGS,
   ...SYMPHONIC_METAL_SONGS,

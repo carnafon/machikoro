@@ -247,7 +247,7 @@ export const GAME_RULES = {
 
   hitster: {
     objective: 'Escucha temazos reales de 30 segundos (sin spoilers), adivina en qué año salieron y sé el primero (o el primer equipo) en colocar 10 canciones en orden cronológico.',
-    setup: 'En la sala podéis elegir 16 paquetes musicales, de 2 a 10 jugadores, modo Online o Modo Local (pasando la tablet) y Equipos opcionales.',
+    setup: 'En la sala podéis elegir 17 paquetes musicales, de 2 a 10 jugadores, modo Online o Modo Local (pasando la tablet) y Equipos opcionales.',
     turnSteps: [
       'Cada jugador/equipo empieza con 1 canción inicial con año visible y 2 fichas Hitster.',
       'En tu turno pulsa Reproducir para escuchar el fragmento de la canción secreta.',
