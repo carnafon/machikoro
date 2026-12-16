@@ -554,7 +554,18 @@ function selectGameForLobby(gameId) {
   lobbyError.classList.add('hidden');
 
   lobbyGameBadge.textContent = def.badge;
-  lobbyTitle.innerHTML = `${def.name} <span>· 3D</span>`;
+  if (def.id === 'machikoro2') {
+    lobbyTitle.innerHTML = `
+      <span class="mb-logo-lockup">
+        <span class="mb-logo-machi">MACHI</span>
+        <span class="mb-logo-bilba">BILBA<svg class="mb-logo-baldosa" viewBox="0 0 36 36" aria-label="O" role="img"><circle cx="18" cy="18" r="15.5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="11.5" cy="11.5" r="5.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="24.5" cy="11.5" r="5.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="11.5" cy="24.5" r="5.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="24.5" cy="24.5" r="5.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="18" cy="18" r="3.4" fill="currentColor"/></svg></span>
+        <span class="mb-logo-3d">· 3D</span>
+      </span>
+      <span class="mb-logo-motto">CONSTRUYE · CONECTA · HAZ CRECER BILBAO</span>
+    `;
+  } else {
+    lobbyTitle.innerHTML = `${def.name} <span>· 3D</span>`;
+  }
   lobbySubtitle.textContent = def.tagline;
   inputRoomCode.placeholder = `${def.codePrefix}XXXX`;
 
@@ -3551,18 +3562,19 @@ function openCardPreviewModal(cardId) {
           ? '★ Efecto Personal (Solo tú)'
           : '⚡ Efecto Instantáneo';
     cardPreviewBox.innerHTML = `
-      <div class="mk-preview-card is-landmark">
+      <div class="mk-preview-card mk-theme-landmark is-landmark">
         <div class="mk-preview-head" style="background:linear-gradient(90deg,#b45309,#d97706);">
           <span>🏛️ MONUMENTO DE BILBAO</span>
           <span>${scopeTxt}</span>
         </div>
+        <div class="mk-preview-title-band">${lm.name.toUpperCase()}</div>
         ${artUrl ? `<div class="mk-preview-art"><img src="${artUrl}" alt="${lm.name}" /></div>` : `<div class="mk-preview-art art-placeholder art-landmark"><span class="mk-art-emblem" style="font-size:64px;">${lm.emoji}</span></div>`}
+        <div class="mk-preview-seal" style="background:#d97706;">${lm.emoji}</div>
         <div class="mk-preview-body">
-          <div class="mk-preview-title">${lm.emoji} ${lm.name}</div>
           <p class="mk-preview-desc">${lm.desc}</p>
           <div class="mk-preview-foot">
-            <span>Costes (1.º / 2.º / 3.º): <b style="color:#fde047;">${lm.costs.join(' / ')} 🪙</b></span>
-            <button type="button" id="btn-close-card-preview" class="btn-secondary" style="padding:7px 14px;font-size:12.5px;">Cerrar</button>
+            <span class="mk-preview-cost-pill">${lm.costs.join(' / ')} 🪙</span>
+            <button type="button" id="btn-close-card-preview" class="mk-preview-close-btn">Cerrar</button>
           </div>
         </div>
       </div>
@@ -3571,18 +3583,19 @@ function openCardPreviewModal(cardId) {
     const col = CARD_COLORS[est.color];
     const iconDef = ICONS[est.icon];
     cardPreviewBox.innerHTML = `
-      <div class="mk-preview-card">
+      <div class="mk-preview-card mk-theme-${est.color}">
         <div class="mk-preview-head" style="background:${col.hex};">
-          <span>🎲 Dado: ${formatRolls(est.rolls)}</span>
-          <span>${iconDef.emoji} ${col.label}</span>
+          <span class="mk-preview-roll-pill">${formatRolls(est.rolls)}</span>
+          <span>${col.label} · ${col.triggerText}</span>
         </div>
+        <div class="mk-preview-title-band">${est.name.toUpperCase()}</div>
         ${artUrl ? `<div class="mk-preview-art"><img src="${artUrl}" alt="${est.name}" /></div>` : `<div class="mk-preview-art art-placeholder art-${est.color}"><span class="mk-art-emblem" style="font-size:64px;">${est.emoji}</span></div>`}
+        <div class="mk-preview-seal" style="background:${col.hex};">${iconDef.emoji}</div>
         <div class="mk-preview-body">
-          <div class="mk-preview-title">${est.emoji} ${est.name}</div>
           <p class="mk-preview-desc">${est.desc}</p>
           <div class="mk-preview-foot">
-            <span>Coste: <b style="color:#fde047;">🪙 ${est.cost}</b> · ${col.triggerText}</span>
-            <button type="button" id="btn-close-card-preview" class="btn-secondary" style="padding:7px 14px;font-size:12.5px;">Cerrar</button>
+            <span class="mk-coin-medallion lg">${est.cost}</span>
+            <button type="button" id="btn-close-card-preview" class="mk-preview-close-btn">Cerrar</button>
           </div>
         </div>
       </div>
@@ -3628,11 +3641,19 @@ function renderMachiKoroMarket() {
     for (const lmId of me.landmarks) {
       const lm = LANDMARKS[lmId];
       const el = document.createElement('div');
-      el.className = 'mk-card mk-card-landmark';
+      el.className = 'mk-card mk-card-landmark mk-theme-landmark';
       el.innerHTML = `
-        <div class="mk-card-head" style="background:linear-gradient(90deg,#b45309,#d97706);"><span>🏛️ MONUMENTO</span><span>${lm.scope === 'global' ? 'TODOS' : 'TUYO'}</span></div>
+        <div class="mk-card-head" style="background:linear-gradient(90deg,#b45309,#d97706);">
+          <span class="mk-lm-badge">🏛️ MONUMENTO</span>
+          <span class="mk-stock-pill">${lm.scope === 'global' ? '🌍' : '★'}</span>
+        </div>
+        <div class="mk-card-namebar">${lm.name}</div>
         ${renderCardArtHTML(lmId, lm.name, lm.emoji, 'landmark')}
-        <div class="mk-card-body"><div class="mk-card-title">${lm.emoji} ${lm.name}</div><div class="mk-card-desc">${lm.desc}</div></div>
+        <div class="mk-card-seal" style="background:#d97706;">${lm.emoji}</div>
+        <div class="mk-card-body">
+          <div class="mk-card-desc">${lm.desc}</div>
+          <div class="mk-card-foot"><span class="mk-owned-tag">CONSTRUIDO</span></div>
+        </div>
       `;
       attachCardZoomHandler(el, lmId);
       marketCards.appendChild(el);
@@ -3641,14 +3662,18 @@ function renderMachiKoroMarket() {
       const c = ESTABLISHMENTS[cardId];
       const col = CARD_COLORS[c.color];
       const el = document.createElement('div');
-      el.className = 'mk-card';
+      el.className = `mk-card mk-theme-${c.color}`;
       el.innerHTML = `
-        <div class="mk-card-head" style="background:${col.hex};"><span>🎲 ${formatRolls(c.rolls)}</span><span>×${qty}</span></div>
+        <div class="mk-card-head" style="background:${col.hex};">
+          <span class="mk-roll-pill">${formatRolls(c.rolls)}</span>
+          <span class="mk-stock-pill">×${qty}</span>
+        </div>
+        <div class="mk-card-namebar">${c.name}</div>
         ${renderCardArtHTML(cardId, c.name, c.emoji, c.color)}
+        <div class="mk-card-seal" style="background:${col.hex};">${ICONS[c.icon].emoji}</div>
         <div class="mk-card-body">
-          <div class="mk-card-title">${c.emoji} ${c.name}</div>
           <div class="mk-card-desc">${c.desc}</div>
-          <div class="mk-card-foot"><span>${ICONS[c.icon].emoji} ${ICONS[c.icon].label}</span><span>${col.triggerText}</span></div>
+          <div class="mk-card-foot"><span class="mk-owned-tag">${col.triggerText}</span></div>
         </div>
       `;
       attachCardZoomHandler(el, cardId);
@@ -3665,19 +3690,20 @@ function renderMachiKoroMarket() {
       const allowed = canBuyNow && g.phase === 'buy' && (me?.coins || 0) >= price;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `mk-card mk-card-landmark ${allowed ? 'can-buy' : 'disabled'}`;
+      btn.className = `mk-card mk-card-landmark mk-theme-landmark ${allowed ? 'can-buy' : 'disabled'}`;
       btn.innerHTML = `
         <div class="mk-card-head" style="background:linear-gradient(90deg,#b45309,#d97706);">
-          <span>🏛️ MONUMENTO</span>
-          <span>${lm.scope === 'global' ? '🌍 TODOS' : lm.scope === 'owner' ? '★ TUYO' : '⚡ INST.'}</span>
+          <span class="mk-lm-badge">🏛️ MONUMENTO</span>
+          <span class="mk-stock-pill">${lm.scope === 'global' ? '🌍' : lm.scope === 'owner' ? '★' : '⚡'}</span>
         </div>
+        <div class="mk-card-namebar">${lm.name}</div>
         ${renderCardArtHTML(slot.cardId, lm.name, lm.emoji, 'landmark')}
+        <div class="mk-card-seal" style="background:#d97706;">${lm.emoji}</div>
         <div class="mk-card-body">
-          <div class="mk-card-title">${lm.emoji} ${lm.name}</div>
           <div class="mk-card-desc">${lm.desc}</div>
           <div class="mk-card-foot">
-            <span class="tier-prices">${lm.costs.map((c, idx) => (idx === ownedCount ? `<b>${c}🪙</b>` : c)).join(' / ')}</span>
-            <span class="price-tag">${allowed ? 'Construir' : `${price}🪙`}</span>
+            <span class="tier-prices">${lm.costs.map((c, idx) => (idx === ownedCount ? `<b>${c}</b>` : c)).join(' / ')}</span>
+            ${allowed ? '<span class="mk-buy-pill gold">Construir</span>' : ''}
           </div>
         </div>
       `;
@@ -3695,18 +3721,20 @@ function renderMachiKoroMarket() {
     const allowed = canBuyNow && (me?.coins || 0) >= c.cost;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `mk-card ${allowed ? 'can-buy' : 'disabled'}`;
+    btn.className = `mk-card mk-theme-${c.color} ${allowed ? 'can-buy' : 'disabled'}`;
     btn.innerHTML = `
       <div class="mk-card-head" style="background:${col.hex};">
-        <span>🎲 ${formatRolls(c.rolls)}</span><span>${ICONS[c.icon].emoji} ×${slot.count}</span>
+        <span class="mk-roll-pill">${formatRolls(c.rolls)}</span>
+        <span class="mk-stock-pill">×${slot.count}</span>
       </div>
+      <div class="mk-card-namebar">${c.name}</div>
       ${renderCardArtHTML(slot.cardId, c.name, c.emoji, c.color)}
+      <div class="mk-card-seal" style="background:${col.hex};">${ICONS[c.icon].emoji}</div>
       <div class="mk-card-body">
-        <div class="mk-card-title">${c.emoji} ${c.name}</div>
         <div class="mk-card-desc">${c.desc}</div>
         <div class="mk-card-foot">
-          <span class="price-tag">🪙 ${c.cost}</span>
-          <span style="color:${allowed ? '#4ade80' : '#94a3b8'}">${allowed ? 'Comprar' : col.label.split(' ')[0]}</span>
+          <span class="mk-coin-medallion">${c.cost}</span>
+          ${allowed ? '<span class="mk-buy-pill">Comprar</span>' : ''}
         </div>
       </div>
     `;
@@ -3730,6 +3758,7 @@ function renderSwapModal() {
   myCol.innerHTML = '<h4>Entregas una tuya:</h4>';
   for (const [id, qty] of Object.entries(me.establishments)) {
     const c = ESTABLISHMENTS[id];
+    if (!c || c.color === 'purple') continue;
     const b = document.createElement('button');
     b.type = 'button';
     b.className = `swap-item ${appState.swapMyCard === id ? 'selected' : ''}`;
@@ -3748,6 +3777,7 @@ function renderSwapModal() {
     if (r.id === me.id) continue;
     for (const [id, qty] of Object.entries(r.establishments)) {
       const c = ESTABLISHMENTS[id];
+      if (!c || c.color === 'purple') continue;
       const selected = appState.swapTargetSeat === r.seatIndex && appState.swapTheirCard === id;
       const b = document.createElement('button');
       b.type = 'button';

@@ -6,8 +6,8 @@ Plataforma web multijugador en **3D ultrarealista (Three.js PBR)** para jugar a 
 
 ## Juegos Incluidos
 
-### 1. 🌉 Machi Bilbao (3D · 2–4 jugadores)
-- Ambientación completa de Bilbao y Bizkaia con las reglas oficiales de Machi Koro 2: 3 mazos dinámicos (`1–6`, `7–12` y 20 Monumentos bilbaínos con costes progresivos), 4 barrios a orillas de la Ría (`Casco Viejo`, `Abandoibarra`, `Deusto` e `Indautxu`), tapete con Baldosa de Bilbao, 3 rondas iniciales de construcción con 5 monedas, elección libre de 1 o 2 dados 3D físicos, orden de activación Rojo → Azul → Verde → Morado, intercambio con Torre Iberdrola, relanzamiento con Antena de Artxanda y victoria con 3 Monumentos o el Museo Guggenheim.
+### 1. 🌉 Machi Bilbao (3D · 2–5 jugadores)
+- Ambientación completa de Bilbao y Bizkaia con las reglas y valores oficiales de Machi Koro 2: 3 mazos dinámicos (`1–6`, `7–12` y 20 Monumentos bilbaínos con costes progresivos), 5 barrios en mesa pentagonal a orillas de la Ría (`Casco Viejo`, `Abandoibarra`, `Deusto`, `Indautxu` y `Begoña`), tapete con Baldosa de Bilbao, 3 rondas iniciales de construcción con 5 monedas, elección libre de 1 o 2 dados 3D físicos, orden de activación Rojo → Azul → Verde → Morado, intercambio con Torre Iberdrola, relanzamiento con Antena de Artxanda y victoria con 3 Monumentos o el Museo Guggenheim.
 
 ### 2. 🃏 Trío (3D · 3–6 jugadores)
 - Reglas oficiales de *Trío* (*Nana*, Kaya Miyano): baraja de 36 cartas (`1` al `12`, 3 copias de cada número), manos secretas ordenadas estrictamente de menor a mayor, cartas del centro en 3D interactivas con volteo a 180° al tocar/hacer clic, petición de **Menor ↓** o **Mayor ↑** a cualquier jugador (incluida tu propia mano), pausa de memorización al fallar y bots IA con memoria.

@@ -1,8 +1,8 @@
 /**
- * Machi Bilbao — Card & Monument Definitions (Machi Koro 2 ruleset rethemed to Bilbao & Bizkaia):
+ * Machi Bilbao — Official Machi Koro 2 Card & Monument Definitions rethemed to Bilbao & Bizkaia:
  * - Low Deck (1–6 Establishments)
  * - High Deck (7–12 Establishments)
- * - Landmarks Deck (20 Iconic Bilbao Monuments with 1st / 2nd / 3rd tiered costs)
+ * - Landmarks Deck (20 Unique Bilbao Monuments with 1st / 2nd / 3rd tiered costs)
  */
 
 export const CARD_COLORS = {
@@ -24,7 +24,7 @@ export const ICONS = {
 };
 
 export const ESTABLISHMENTS = {
-  // === MAZO 1–6 ===
+  // === MAZO 1–6 (Valores oficiales de Machi Koro 2) ===
   wheat_field: {
     id: 'wheat_field',
     deck: 'low',
@@ -33,7 +33,7 @@ export const ESTABLISHMENTS = {
     icon: 'wheat',
     emoji: '🌾',
     cost: 1,
-    rolls: [1],
+    rolls: [1, 2],
     copies: 5,
     effect: { type: 'bank_gain', amount: 1 },
     desc: 'Recibe 1 moneda de la banca en el turno de cualquier jugador.'
@@ -47,9 +47,22 @@ export const ESTABLISHMENTS = {
     emoji: '🍢',
     cost: 2,
     rolls: [1],
-    copies: 4,
+    copies: 5,
     effect: { type: 'steal_active', amount: 3 },
     desc: 'Roba 3 monedas al jugador que sacó el 1.'
+  },
+  vineyard: {
+    id: 'vineyard',
+    deck: 'low',
+    name: 'Viñedo de Txakoli',
+    color: 'blue',
+    icon: 'wheat',
+    emoji: '🍇',
+    cost: 1,
+    rolls: [2],
+    copies: 5,
+    effect: { type: 'bank_gain', amount: 2 },
+    desc: 'Recibe 2 monedas de la banca en el turno de cualquiera.'
   },
   bakery: {
     id: 'bakery',
@@ -71,7 +84,7 @@ export const ESTABLISHMENTS = {
     color: 'red',
     icon: 'cup',
     emoji: '☕',
-    cost: 2,
+    cost: 1,
     rolls: [3],
     copies: 5,
     effect: { type: 'steal_active', amount: 2 },
@@ -87,8 +100,8 @@ export const ESTABLISHMENTS = {
     cost: 2,
     rolls: [4],
     copies: 5,
-    effect: { type: 'bank_gain', amount: 1 },
-    desc: 'Recibe 1 moneda de la banca en el turno de cualquiera.'
+    effect: { type: 'bank_gain', amount: 2 },
+    desc: 'Recibe 2 monedas de la banca en el turno de cualquiera.'
   },
   convenience_store: {
     id: 'convenience_store',
@@ -97,9 +110,9 @@ export const ESTABLISHMENTS = {
     color: 'green',
     icon: 'bread',
     emoji: '🏪',
-    cost: 2,
+    cost: 1,
     rolls: [4],
-    copies: 4,
+    copies: 5,
     effect: { type: 'bank_gain', amount: 3 },
     desc: 'Recibe 3 monedas de la banca en tu turno.'
   },
@@ -113,21 +126,8 @@ export const ESTABLISHMENTS = {
     cost: 3,
     rolls: [5],
     copies: 5,
-    effect: { type: 'bank_gain', amount: 1 },
-    desc: 'Recibe 1 moneda de la banca en el turno de cualquiera.'
-  },
-  corn_field: {
-    id: 'corn_field',
-    deck: 'low',
-    name: 'Huerta de Gernika',
-    color: 'blue',
-    icon: 'wheat',
-    emoji: '🌿',
-    cost: 2,
-    rolls: [5, 6],
-    copies: 4,
-    effect: { type: 'bank_gain', amount: 1 },
-    desc: 'Recibe 1 moneda de la banca en el turno de cualquiera.'
+    effect: { type: 'bank_gain', amount: 2 },
+    desc: 'Recibe 2 monedas de la banca en el turno de cualquiera.'
   },
   flower_shop: {
     id: 'flower_shop',
@@ -136,24 +136,11 @@ export const ESTABLISHMENTS = {
     color: 'green',
     icon: 'bread',
     emoji: '💐',
-    cost: 3,
-    rolls: [6],
-    copies: 4,
-    effect: { type: 'per_card_id', targetCardId: 'flower_garden', amount: 3 },
-    desc: 'Recibe 3 monedas por cada Jardines de Albia tuyo (en tu turno).'
-  },
-  stadium: {
-    id: 'stadium',
-    deck: 'low',
-    name: 'San Mamés',
-    color: 'purple',
-    icon: 'tower',
-    emoji: '🏟️',
-    cost: 6,
+    cost: 1,
     rolls: [6],
     copies: 3,
-    effect: { type: 'steal_all', amount: 2 },
-    desc: 'Cobra 2 monedas a CADA jugador rival (en tu turno).'
+    effect: { type: 'per_card_id', targetCardId: 'flower_garden', amount: 3 },
+    desc: 'Recibe 3 monedas por cada Jardines de Albia tuyo (en tu turno).'
   },
   business_center: {
     id: 'business_center',
@@ -162,26 +149,39 @@ export const ESTABLISHMENTS = {
     color: 'purple',
     icon: 'tower',
     emoji: '🏢',
-    cost: 6,
+    cost: 3,
     rolls: [6],
     copies: 3,
     effect: { type: 'swap_establishment' },
-    desc: 'Intercambia 1 establecimiento tuyo por 1 de un rival (en tu turno).'
+    desc: 'Intercambia 1 establecimiento (no morado) tuyo por 1 de un rival.'
   },
 
-  // === MAZO 7–12 ===
-  vineyard: {
-    id: 'vineyard',
+  // === MAZO 7–12 (Valores oficiales de Machi Koro 2) ===
+  corn_field: {
+    id: 'corn_field',
     deck: 'high',
-    name: 'Viñedo de Txakoli',
+    name: 'Huerta de Gernika',
     color: 'blue',
     icon: 'wheat',
-    emoji: '🍇',
-    cost: 3,
+    emoji: '🌿',
+    cost: 2,
     rolls: [7],
     copies: 5,
     effect: { type: 'bank_gain', amount: 3 },
     desc: 'Recibe 3 monedas de la banca en el turno de cualquiera.'
+  },
+  stadium: {
+    id: 'stadium',
+    deck: 'high',
+    name: 'San Mamés',
+    color: 'purple',
+    icon: 'tower',
+    emoji: '🏟️',
+    cost: 3,
+    rolls: [7],
+    copies: 3,
+    effect: { type: 'steal_all', amount: 2 },
+    desc: 'Cobra 2 monedas a CADA jugador rival (en tu turno).'
   },
   hamburger_stand: {
     id: 'hamburger_stand',
@@ -203,11 +203,24 @@ export const ESTABLISHMENTS = {
     color: 'green',
     icon: 'factory',
     emoji: '🚢',
-    cost: 3,
+    cost: 4,
     rolls: [8],
-    copies: 4,
-    effect: { type: 'per_icon', targetIcon: 'gear', amount: 3 },
-    desc: 'Recibe 3 monedas por cada carta ⚙️ (Pagasarri/Minas) tuya.'
+    copies: 3,
+    effect: { type: 'per_icon', targetIcon: 'gear', amount: 4 },
+    desc: 'Recibe 4 monedas por cada carta ⚙️ (Pagasarri/Minas) tuya.'
+  },
+  shopping_district: {
+    id: 'shopping_district',
+    deck: 'high',
+    name: 'Gran Vía Don Diego',
+    color: 'purple',
+    icon: 'tower',
+    emoji: '🏬',
+    cost: 3,
+    rolls: [8, 9],
+    copies: 3,
+    effect: { type: 'steal_half_over_10' },
+    desc: 'Cobra la mitad de monedas (redondeado abajo) a cada rival con 10+🪙.'
   },
   winery: {
     id: 'winery',
@@ -218,9 +231,9 @@ export const ESTABLISHMENTS = {
     emoji: '🥂',
     cost: 3,
     rolls: [9],
-    copies: 4,
-    effect: { type: 'per_card_id', targetCardId: 'vineyard', amount: 6 },
-    desc: 'Recibe 6 monedas por cada Viñedo de Txakoli tuyo (en tu turno).'
+    copies: 3,
+    effect: { type: 'per_card_ids', targetCardIds: ['vineyard', 'apple_orchard'], amount: 3 },
+    desc: 'Recibe 3 monedas por cada Viñedo de Txakoli o Manzanal tuyo.'
   },
   family_restaurant: {
     id: 'family_restaurant',
@@ -229,24 +242,11 @@ export const ESTABLISHMENTS = {
     color: 'red',
     icon: 'cup',
     emoji: '🍽️',
-    cost: 3,
+    cost: 2,
     rolls: [9, 10],
     copies: 5,
     effect: { type: 'steal_active', amount: 2 },
     desc: 'Roba 2 monedas al jugador que sacó 9 o 10.'
-  },
-  mine: {
-    id: 'mine',
-    deck: 'high',
-    name: 'Minas de Miribilla',
-    color: 'blue',
-    icon: 'gear',
-    emoji: '⛏️',
-    cost: 5,
-    rolls: [9, 10],
-    copies: 4,
-    effect: { type: 'bank_gain', amount: 5 },
-    desc: 'Recibe 5 monedas de la banca en el turno de cualquiera.'
   },
   apple_orchard: {
     id: 'apple_orchard',
@@ -255,24 +255,11 @@ export const ESTABLISHMENTS = {
     color: 'blue',
     icon: 'wheat',
     emoji: '🍎',
-    cost: 3,
+    cost: 1,
     rolls: [10],
     copies: 5,
     effect: { type: 'bank_gain', amount: 3 },
     desc: 'Recibe 3 monedas de la banca en el turno de cualquiera.'
-  },
-  fruit_market: {
-    id: 'fruit_market',
-    deck: 'high',
-    name: 'Mercado de la Ribera',
-    color: 'green',
-    icon: 'factory',
-    emoji: '🧺',
-    cost: 3,
-    rolls: [11, 12],
-    copies: 4,
-    effect: { type: 'per_icon', targetIcon: 'wheat', amount: 2 },
-    desc: 'Recibe 2 monedas por cada carta 🌾 tuya (en tu turno).'
   },
   food_warehouse: {
     id: 'food_warehouse',
@@ -281,24 +268,37 @@ export const ESTABLISHMENTS = {
     color: 'green',
     icon: 'factory',
     emoji: '🐟',
-    cost: 4,
-    rolls: [11, 12],
-    copies: 4,
+    cost: 2,
+    rolls: [10, 11],
+    copies: 3,
     effect: { type: 'per_icon', targetIcon: 'cup', amount: 2 },
     desc: 'Recibe 2 monedas por cada Hostelería 🍻 tuya (en tu turno).'
   },
-  shopping_district: {
-    id: 'shopping_district',
+  mine: {
+    id: 'mine',
     deck: 'high',
-    name: 'Gran Vía Don Diego',
-    color: 'purple',
-    icon: 'tower',
-    emoji: '🏬',
-    cost: 6,
-    rolls: [12],
+    name: 'Minas de Miribilla',
+    color: 'blue',
+    icon: 'gear',
+    emoji: '⛏️',
+    cost: 4,
+    rolls: [11, 12],
+    copies: 5,
+    effect: { type: 'bank_gain', amount: 6 },
+    desc: 'Recibe 6 monedas de la banca en el turno de cualquiera.'
+  },
+  fruit_market: {
+    id: 'fruit_market',
+    deck: 'high',
+    name: 'Mercado de la Ribera',
+    color: 'green',
+    icon: 'factory',
+    emoji: '🧺',
+    cost: 2,
+    rolls: [11, 12],
     copies: 3,
-    effect: { type: 'bank_gain_doubles_bonus', amount: 5, doublesBonus: 5 },
-    desc: 'Recibe 5 monedas en tu turno (+5 extra si sacaste dobles).'
+    effect: { type: 'per_icon', targetIcon: 'wheat', amount: 2 },
+    desc: 'Recibe 2 monedas por cada carta 🌾 tuya (en tu turno).'
   }
 };
 

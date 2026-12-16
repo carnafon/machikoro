@@ -83,7 +83,7 @@ export class TabletopScene {
     this.sparkles = new SparkleBurstSystem(this.scene);
 
     // Scene collections
-    this.seatVisuals = []; // 4 player boards
+    this.seatVisuals = []; // Up to 5 Bilbao district player boards
     this.diceMeshes = [];
     this.diceAnim = null;
     this.flyingCoins = [];
@@ -141,8 +141,8 @@ export class TabletopScene {
   }
 
   buildDeluxeTabletop() {
-    // Huge lacquered walnut tabletop surface
-    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(92, 2.2, 92), this.mats.walnut);
+    // Huge lacquered walnut tabletop surface (spacious for 5-player Bilbao pentagon!)
+    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(104, 2.2, 104), this.mats.walnut);
     tableTop.position.y = -1.1;
     tableTop.receiveShadow = true;
     this.scene.add(tableTop);

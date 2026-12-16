@@ -167,7 +167,7 @@ export class CameraController {
     const seat = SEAT_LAYOUTS[seatIndex] || SEAT_LAYOUTS[0];
     this.desiredTarget.set(0, 0, 0);
     this.desiredTheta = seat.rotY;
-    this.desiredDistance = 58;
+    this.desiredDistance = 64;
     this.desiredPhi = 0.84;
   }
 

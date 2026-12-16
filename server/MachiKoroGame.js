@@ -5,7 +5,8 @@ import {
 } from '../shared/cards.js';
 import { SEAT_LAYOUTS } from '../shared/boardLayout.js';
 
-const AI_NAMES = ['Iker (IA)', 'Amaia (IA)', 'Mikel (IA)', 'Maite (IA)'];
+const AI_NAMES = ['Iker (IA)', 'Amaia (IA)', 'Mikel (IA)', 'Maite (IA)', 'Unai (IA)'];
+const MAX_PLAYERS = 5;
 const MARKET_SLOTS = 5;
 const INITIAL_COINS = 5;
 const SETUP_ROUNDS = 3;
@@ -40,7 +41,7 @@ export class MachiKoroGame {
 
     // 'lobby' | 'setup_buy' | 'roll' | 'reroll_decision' | 'swap_decision' | 'buy' | 'finished'
     this.phase = 'lobby';
-    this.players = []; // Array of up to 4 players
+    this.players = []; // Array of up to 5 players
     this.hostPlayerId = null;
 
     // 3 Official Machi Bilbao Decks & Market Rows (5 unique stacks each)
@@ -94,7 +95,7 @@ export class MachiKoroGame {
       // Allow joining an ongoing game by taking over an AI seat!
       const aiSeat = this.players.find((p) => p.isAI);
       if (!aiSeat) {
-        return { ok: false, error: 'La partida ya está en curso y los 4 asientos tienen jugadores humanos.' };
+        return { ok: false, error: `La partida ya está en curso y los ${MAX_PLAYERS} asientos tienen jugadores humanos.` };
       }
       aiSeat.id = playerId;
       aiSeat.sessionToken = sessionToken || playerId;
@@ -108,8 +109,8 @@ export class MachiKoroGame {
       return { ok: true, seatIndex: aiSeat.seatIndex, rejoined: false };
     }
 
-    if (this.players.length >= 4) {
-      return { ok: false, error: 'La mesa ya tiene el máximo de 4 jugadores.' };
+    if (this.players.length >= MAX_PLAYERS) {
+      return { ok: false, error: `La mesa ya tiene el máximo de ${MAX_PLAYERS} jugadores.` };
     }
 
     const seatIndex = this.players.length;
@@ -193,7 +194,7 @@ export class MachiKoroGame {
 
   // === START / REMATCH ===
 
-  startGame(requesterId, fillWithBots = true, totalSeats = 4) {
+  startGame(requesterId, fillWithBots = true, totalSeats = 5) {
     if (this.phase !== 'lobby' && this.phase !== 'finished') {
       return { ok: false, error: 'La partida ya está en marcha.' };
     }
@@ -201,11 +202,11 @@ export class MachiKoroGame {
       return { ok: false, error: 'Solo el anfitrión puede iniciar la partida.' };
     }
 
-    // Keep human players and fill up to desired seat count (min 2, max 4)
+    // Keep human players and fill up to desired seat count (min 2, max 5)
     const humans = this.players.filter((p) => !p.isAI);
     if (humans.length === 0) return { ok: false, error: 'No hay jugadores en la mesa.' };
 
-    const targetCount = Math.max(2, Math.min(4, fillWithBots ? Math.max(humans.length, totalSeats) : humans.length));
+    const targetCount = Math.max(2, Math.min(MAX_PLAYERS, fillWithBots ? Math.max(humans.length, totalSeats) : humans.length));
     if (targetCount < 2) {
       return { ok: false, error: 'Se necesitan al menos 2 jugadores (activa bots IA o invita a un amigo).' };
     }
@@ -485,6 +486,9 @@ export class MachiKoroGame {
       } else if (eff.type === 'per_card_id') {
         const matchQty = active.establishments[eff.targetCardId] || 0;
         greenGain += (eff.amount * matchQty + bonus) * qty;
+      } else if (eff.type === 'per_card_ids') {
+        const matchQty = (eff.targetCardIds || []).reduce((acc, tid) => acc + (active.establishments[tid] || 0), 0);
+        greenGain += (eff.amount * matchQty + bonus) * qty;
       } else if (eff.type === 'per_icon') {
         const iconQty = this.countIcon(active, eff.targetIcon);
         greenGain += (eff.amount * iconQty + bonus) * qty;
@@ -525,6 +529,31 @@ export class MachiKoroGame {
           }
         }
         this.pushLog(`${card.emoji} ${active.name} activa ${card.name} y cobra a todos los rivales.`, '#a855f7');
+      } else if (card.effect.type === 'steal_half_over_10') {
+        let totalStolen = 0;
+        for (let copy = 0; copy < qty; copy++) {
+          for (const rival of this.players) {
+            if (rival.seatIndex === active.seatIndex) continue;
+            if (rival.coins >= 10) {
+              const paid = Math.floor(rival.coins / 2);
+              if (paid > 0) {
+                rival.coins -= paid;
+                active.coins += paid;
+                totalStolen += paid;
+                activeReceivedAnyCoins = true;
+                this.emitEvent('coin_transfer', {
+                  fromSeat: rival.seatIndex,
+                  toSeat: active.seatIndex,
+                  amount: paid,
+                  reason: card.name
+                });
+              }
+            }
+          }
+        }
+        if (totalStolen > 0) {
+          this.pushLog(`${card.emoji} ${active.name} activa ${card.name} y cobra ${totalStolen}🪙 a los rivales con 10+🪙.`, '#a855f7');
+        }
       } else if (card.effect.type === 'bank_gain_doubles_bonus') {
         const gain = (card.effect.amount + (isDouble ? card.effect.doublesBonus : 0)) * qty;
         active.coins += gain;
@@ -537,11 +566,13 @@ export class MachiKoroGame {
         });
         this.pushLog(`${card.emoji} ${active.name} cobra +${gain}🪙 de ${card.name}.`, '#a855f7');
       } else if (card.effect.type === 'swap_establishment') {
-        const myCount = Object.values(active.establishments).reduce((a, b) => a + b, 0);
-        const anyRivalHas = this.players.some(
-          (p) => p.seatIndex !== active.seatIndex && Object.values(p.establishments).some((v) => v > 0)
+        const mySwappable = Object.keys(active.establishments).some((id) => ESTABLISHMENTS[id]?.color !== 'purple');
+        const anyRivalSwappable = this.players.some(
+          (p) =>
+            p.seatIndex !== active.seatIndex &&
+            Object.keys(p.establishments).some((id) => p.establishments[id] > 0 && ESTABLISHMENTS[id]?.color !== 'purple')
         );
-        if (myCount > 0 && anyRivalHas) {
+        if (mySwappable && anyRivalSwappable) {
           needsSwap = true;
         }
       }
@@ -601,6 +632,9 @@ export class MachiKoroGame {
       }
       if (!active.establishments[myCardId] || !target.establishments[theirCardId]) {
         return { ok: false, error: 'Carta no disponible para intercambiar.' };
+      }
+      if (ESTABLISHMENTS[myCardId]?.color === 'purple' || ESTABLISHMENTS[theirCardId]?.color === 'purple') {
+        return { ok: false, error: 'No puedes intercambiar Grandes Emblemas morados.' };
       }
 
       active.establishments[myCardId] -= 1;
@@ -871,12 +905,15 @@ export class MachiKoroGame {
     }
 
     if (this.phase === 'swap_decision') {
-      // Swap cheapest card for rival's most expensive card
-      const myIds = Object.keys(active.establishments).sort((a, b) => ESTABLISHMENTS[a].cost - ESTABLISHMENTS[b].cost);
+      // Swap cheapest non-purple card for rival's most expensive non-purple card
+      const myIds = Object.keys(active.establishments)
+        .filter((id) => ESTABLISHMENTS[id]?.color !== 'purple')
+        .sort((a, b) => ESTABLISHMENTS[a].cost - ESTABLISHMENTS[b].cost);
       let bestTarget = null;
       for (const r of this.players) {
         if (r.seatIndex === active.seatIndex) continue;
         for (const id of Object.keys(r.establishments)) {
+          if (ESTABLISHMENTS[id]?.color === 'purple') continue;
           if (!bestTarget || ESTABLISHMENTS[id].cost > ESTABLISHMENTS[bestTarget.cardId].cost) {
             bestTarget = { seat: r.seatIndex, cardId: id };
           }
@@ -960,8 +997,8 @@ export class MachiKoroGame {
   scoreCardForAI(player, card) {
     let s = (card.effect.amount || 3) * card.rolls.length - card.cost * 0.45;
     if (card.color === 'blue') s += 2.2;
-    if (card.id === 'winery') s += (player.establishments.vineyard || 0) * 6;
-    if (card.id === 'furniture_factory') s += this.countIcon(player, 'gear') * 4;
+    if (card.id === 'winery') s += ((player.establishments.vineyard || 0) + (player.establishments.apple_orchard || 0)) * 4;
+    if (card.id === 'furniture_factory') s += this.countIcon(player, 'gear') * 4.5;
     if (card.id === 'flower_shop') s += (player.establishments.flower_garden || 0) * 4;
     if (card.id === 'fruit_market') s += this.countIcon(player, 'wheat') * 2.5;
     if (card.id === 'food_warehouse') s += this.countIcon(player, 'cup') * 2.5;

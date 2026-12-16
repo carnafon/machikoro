@@ -11,15 +11,15 @@ export const GAMES_REGISTRY = {
     name: 'Machi Bilbao',
     tagline: 'Construye tu Bilbao a orillas de la Ría en 3D, tira 1 o 2 dados y alza 3 Monumentos bilbaínos antes que nadie.',
     badge: '3D · BILBAO & ESTRATEGIA',
-    playersLabel: '2–4 jugadores',
+    playersLabel: '2–5 jugadores',
     durationLabel: '20–30 min',
     icon: '🌉',
     accent: '#e11d48',
     gradient: 'linear-gradient(135deg, #be123c, #d97706)',
     codePrefix: 'BIL-',
     minPlayers: 2,
-    maxPlayers: 4,
-    defaultBotsTotal: 4,
+    maxPlayers: 5,
+    defaultBotsTotal: 5,
     available: true
   },
   trio: {

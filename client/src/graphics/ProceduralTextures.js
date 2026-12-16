@@ -241,16 +241,25 @@ export function createTabletopMaterials() {
     ctx.arc(256, 256, 144, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Central title positioned in the unobstructed lower foreground arc below the 3D dice: MACHI BILBAO
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.62)';
+    // Central title positioned in the unobstructed lower foreground arc below the 3D dice:
+    // Signature "MACHI BILBAO" with a Baldosa de Bilbao flower rosette acting as the final "O"!
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.72)';
     ctx.font = '700 28px "Space Grotesk", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('MACHI BILBAO', 256, 330);
+    const prefix = 'MACHI BILBA';
+    const prefixW = ctx.measureText(prefix).width;
+    const rosetteR = 11.5;
+    const totalW = prefixW + rosetteR * 2 + 4;
+    const startX = 256 - totalW / 2;
+    ctx.textAlign = 'left';
+    ctx.fillText(prefix, startX, 326);
+    drawBaldosaRosette(ctx, startX + prefixW + rosetteR + 3, 325, rosetteR, 'rgba(244, 63, 94, 0.92)', 2.1);
 
-    ctx.fillStyle = 'rgba(248, 250, 252, 0.38)';
-    ctx.font = '600 12px "Space Grotesk", sans-serif';
-    ctx.fillText('RÍA DEL NERVIÓN · BOTXO', 256, 358);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.44)';
+    ctx.font = '600 10.5px "Space Grotesk", sans-serif';
+    ctx.fillText('CONSTRUYE · CONECTA · HAZ CRECER BILBAO', 256, 355);
   }
 
   // 3. Player Bilbao District Board Mat (Ría de Bilbao Waterfront + Baldosa Promenade + Green Hills)
