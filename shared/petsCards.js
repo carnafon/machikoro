@@ -136,6 +136,12 @@ export const PETS_SEAT_COLORS = [
   '#ef4444'  // Carmesí
 ];
 
+export const ILLUSTRATED_PETS_CARD_VALUES = new Set([]);
+
+export function getPetsCardArtUrl(value) {
+  return ILLUSTRATED_PETS_CARD_VALUES.has(Number(value)) ? `/cards/pets/pet_${value}.jpg` : null;
+}
+
 export function getPetsTokensToWin(playerCount) {
   return playerCount <= 3 ? 3 : 2;
 }

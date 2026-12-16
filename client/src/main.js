@@ -19,7 +19,7 @@ import {
   TAVERN_TARGET_COINS,
   calculateTableTips
 } from '@shared/tavernCards.js';
-import { PETS_CARDS } from '@shared/petsCards.js';
+import { PETS_CARDS, getPetsCardArtUrl } from '@shared/petsCards.js';
 import { RACING_CAMELS, ALL_CAMELS_BY_ID } from '@shared/camelCards.js';
 import { DOW_LOCATIONS, DOW_LOCATION_LIST, DOW_ITEM_TYPES } from '@shared/dowCards.js';
 import { CATAN_RESOURCES, CATAN_RESOURCE_IDS, CATAN_COSTS, CATAN_DEV_CARDS } from '@shared/catanBoard.js';
@@ -2535,16 +2535,34 @@ function renderPetsHUD() {
             footBadge = `<span style="color:#4ade80;font-weight:700;">▶ Jugar carta</span>`;
           }
 
+          const artUrl = getPetsCardArtUrl(card.value);
+          const artHtml = artUrl
+            ? `<div class="pets-card-art-wrap" style="border-bottom-color:${def.color};">
+                <img class="pets-card-art-img" src="${artUrl}" alt="${def.name}" loading="lazy" />
+                <span class="pets-zoom-btn" data-pet-preview="${card.value}" title="Ver ilustración en grande">🔍</span>
+              </div>`
+            : '';
+
           btn.innerHTML = `
             <div class="mk-card-head" style="background:${def.bg};border-bottom:2px solid ${def.color};">
-              <span style="font-size:15px;font-weight:900;">${card.value} · ${def.emoji} ${def.name}</span>
+              <span style="font-size:14px;font-weight:900;">${card.value} · ${def.emoji} ${def.name}</span>
               <span>×${def.copies}</span>
             </div>
+            ${artHtml}
             <div class="mk-card-body">
               <div class="mk-card-desc">${def.desc}</div>
               <div class="mk-card-foot">${footBadge}</div>
             </div>
           `;
+
+          const zoomEl = btn.querySelector('[data-pet-preview]');
+          if (zoomEl) {
+            zoomEl.addEventListener('click', (e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              openPetsCardPreviewModal(card.value);
+            });
+          }
 
           if (canPlayCard) {
             btn.addEventListener('click', () => {
@@ -2587,19 +2605,35 @@ function renderPetsHUD() {
         const def = PETS_CARDS[v];
         const seen = seenCounts[v] || 0;
         const exhausted = seen >= def.copies;
+        const artUrl = getPetsCardArtUrl(v);
+        const artHtml = artUrl
+          ? `<div class="pets-card-art-wrap is-compact" style="border-bottom-color:${def.color};">
+              <img class="pets-card-art-img" src="${artUrl}" alt="${def.name}" loading="lazy" />
+              <span class="pets-zoom-btn" data-pet-preview="${v}" title="Ver ilustración en grande">🔍</span>
+            </div>`
+          : '';
         const el = document.createElement('div');
         el.className = 'mk-card';
-        el.style.width = '158px';
+        el.style.width = '164px';
         el.style.opacity = exhausted ? '0.52' : '1';
         el.innerHTML = `
           <div class="mk-card-head" style="background:${def.bg};border-bottom:2px solid ${def.color};">
             <span>${v} · ${def.emoji} ${def.name}</span>
             <span style="color:${exhausted ? '#f87171' : '#fde047'}">${seen}/${def.copies}</span>
           </div>
+          ${artHtml}
           <div class="mk-card-body">
             <div class="mk-card-desc">${def.desc}</div>
           </div>
         `;
+        const zEl = el.querySelector('[data-pet-preview]');
+        if (zEl) {
+          zEl.addEventListener('click', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            openPetsCardPreviewModal(v);
+          });
+        }
         petsDockContent.appendChild(el);
       }
     }
@@ -2618,14 +2652,52 @@ function renderPetsHUD() {
   }
 }
 
+function openPetsCardPreviewModal(value) {
+  if (!cardPreviewModal || !cardPreviewBox) return;
+  const def = PETS_CARDS[value];
+  if (!def) return;
+  const artUrl = getPetsCardArtUrl(value);
+  cardPreviewBox.innerHTML = `
+    <div class="mk-preview-card" style="background:${def.bg};border-color:${def.color};color:#f8fafc;">
+      <div class="mk-preview-head" style="background:rgba(9,13,22,0.72);border-bottom:2px solid ${def.color};">
+        <span class="mk-preview-roll-pill" style="background:${def.color};color:#090d16;">${value}</span>
+        <span>POWER HUNGRY PETS · ×${def.copies}</span>
+      </div>
+      <div class="mk-preview-title-band" style="color:#ffffff;">${def.emoji} ${def.name.toUpperCase()}</div>
+      <div class="mk-preview-art" style="background:#090d16;">
+        ${
+          artUrl
+            ? `<img src="${artUrl}" alt="${def.name}" />`
+            : `<span style="font-size:88px;">${def.emoji}</span>`
+        }
+      </div>
+      <div class="mk-preview-body" style="padding-top:14px;">
+        <p class="mk-preview-desc" style="color:#e2e8f0;">${def.desc}</p>
+        <div class="mk-preview-foot" style="border-top-color:rgba(255,255,255,0.16);">
+          <span class="mk-preview-cost-pill" style="background:rgba(255,255,255,0.12);border-color:${def.color};color:#fde047;">🐾 Valor ${value}</span>
+          <button type="button" class="mk-preview-close-btn" id="btn-close-card-preview">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  `;
+  cardPreviewModal.classList.remove('hidden');
+  document.getElementById('btn-close-card-preview')?.addEventListener('click', closeCardPreviewModal);
+}
+
 function renderPetsCardPreviewBox(label, value, accentOverride = null) {
   const def = PETS_CARDS[value];
   const accent = accentOverride || def.color;
+  const artUrl = getPetsCardArtUrl(value);
+  const visualHtml = artUrl
+    ? `<div style="width:100%;aspect-ratio:3/2;border-radius:10px;overflow:hidden;border:2px solid ${accent};margin:4px 0 8px;">
+        <img src="${artUrl}" alt="${def.name}" style="width:100%;height:100%;object-fit:cover;display:block;" />
+      </div>`
+    : `<div style="font-size:40px;line-height:1.1;">${def.emoji}</div>`;
   return `
     <div style="background:${def.bg};border:2px solid ${accent};border-radius:14px;padding:12px 14px;text-align:center;">
       <div style="font-size:11px;font-weight:800;letter-spacing:0.8px;color:#cbd5e1;text-transform:uppercase;margin-bottom:6px;">${label}</div>
-      <div style="font-size:40px;line-height:1.1;">${def.emoji}</div>
-      <div style="font-size:18px;font-weight:900;color:#ffffff;margin-top:4px;">${value} · ${def.name}</div>
+      ${visualHtml}
+      <div style="font-size:17px;font-weight:900;color:#ffffff;margin-top:4px;">${value} · ${def.emoji} ${def.name}</div>
       <div style="font-size:12px;color:#e2e8f0;margin-top:4px;line-height:1.35;">${def.desc}</div>
     </div>
   `;

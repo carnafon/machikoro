@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   PETS_CARDS,
+  getPetsCardArtUrl,
   getPetsSeatTransforms
 } from '@shared/petsCards.js';
 import {
@@ -135,6 +136,48 @@ function createPetsFrontMaterial(value) {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+
+  const artUrl = getPetsCardArtUrl(value);
+  if (artUrl && typeof Image !== 'undefined') {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      // Draw framed 3:2 animal illustration cleanly in the portrait window
+      const fx = 22;
+      const fy = 66;
+      const fw = 212;
+      const fh = 142;
+
+      ctx.save();
+      drawRoundedRect(ctx, fx, fy, fw, fh, 12);
+      ctx.clip();
+
+      const srcAspect = img.width / Math.max(1, img.height);
+      const dstAspect = fw / fh;
+      let sx = 0;
+      let sy = 0;
+      let sw = img.width;
+      let sh = img.height;
+      if (srcAspect > dstAspect) {
+        sw = img.height * dstAspect;
+        sx = (img.width - sw) / 2;
+      } else {
+        sh = img.width / dstAspect;
+        sy = (img.height - sh) / 2;
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, fx, fy, fw, fh);
+      ctx.restore();
+
+      drawRoundedRect(ctx, fx, fy, fw, fh, 12);
+      ctx.strokeStyle = def.color;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      tex.needsUpdate = true;
+    };
+    img.src = artUrl;
+  }
+
   return new THREE.MeshStandardMaterial({
     map: tex,
     roughness: value === 10 ? 0.16 : 0.26,
