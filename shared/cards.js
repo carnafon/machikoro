@@ -465,6 +465,27 @@ export const LANDMARKS = {
   }
 };
 
+export const ILLUSTRATED_CARD_IDS = new Set([
+  'wheat_field',
+  'sushi_bar',
+  'bakery',
+  'cafe',
+  'flower_garden',
+  'convenience_store',
+  'forest',
+  'corn_field',
+  'flower_shop',
+  'stadium',
+  'business_center',
+  'hamburger_stand',
+  'winery',
+  'launch_pad'
+]);
+
+export function getCardArtUrl(cardId) {
+  return ILLUSTRATED_CARD_IDS.has(cardId) ? `/cards/${cardId}.jpg` : null;
+}
+
 export function getLandmarkCost(landmarkId, ownedLandmarkCount) {
   const lm = LANDMARKS[landmarkId];
   if (!lm) return 999;

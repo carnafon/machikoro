@@ -6,6 +6,7 @@ import {
   ESTABLISHMENTS,
   LANDMARKS,
   ICONS,
+  getCardArtUrl,
   getLandmarkCost,
   formatRolls
 } from '@shared/cards.js';
@@ -262,6 +263,8 @@ const chatInput = document.getElementById('chat-input');
 
 const swapModal = document.getElementById('swap-modal');
 const swapContent = document.getElementById('swap-content');
+const cardPreviewModal = document.getElementById('card-preview-modal');
+const cardPreviewBox = document.getElementById('card-preview-box');
 const victoryModal = document.getElementById('victory-modal');
 const victoryTitle = document.getElementById('victory-title');
 const victoryReason = document.getElementById('victory-reason');
@@ -3514,6 +3517,94 @@ function renderMachiKoroHUD() {
   renderSwapModal();
 }
 
+function renderCardArtHTML(cardId, name, emoji, colorKey) {
+  const artUrl = getCardArtUrl(cardId);
+  if (artUrl) {
+    return `
+      <div class="mk-card-art">
+        <img class="mk-card-img" src="${artUrl}" alt="${name}" loading="lazy" decoding="async" />
+        <span class="mk-card-zoom" role="button" tabindex="0" data-zoom-card="${cardId}" title="Ampliar ilustración">🔍</span>
+      </div>
+    `;
+  }
+  return `
+    <div class="mk-card-art art-placeholder art-${colorKey}">
+      <div class="mk-art-skyline"></div>
+      <span class="mk-art-emblem">${emoji}</span>
+      <span class="mk-art-tag">BILBAO</span>
+    </div>
+  `;
+}
+
+function openCardPreviewModal(cardId) {
+  if (!cardPreviewModal || !cardPreviewBox) return;
+  const lm = LANDMARKS[cardId];
+  const est = ESTABLISHMENTS[cardId];
+  const artUrl = getCardArtUrl(cardId);
+  if (!lm && !est) return;
+
+  if (lm) {
+    const scopeTxt =
+      lm.scope === 'global'
+        ? '🌍 Efecto Global (Todos)'
+        : lm.scope === 'owner'
+          ? '★ Efecto Personal (Solo tú)'
+          : '⚡ Efecto Instantáneo';
+    cardPreviewBox.innerHTML = `
+      <div class="mk-preview-card is-landmark">
+        <div class="mk-preview-head" style="background:linear-gradient(90deg,#b45309,#d97706);">
+          <span>🏛️ MONUMENTO DE BILBAO</span>
+          <span>${scopeTxt}</span>
+        </div>
+        ${artUrl ? `<div class="mk-preview-art"><img src="${artUrl}" alt="${lm.name}" /></div>` : `<div class="mk-preview-art art-placeholder art-landmark"><span class="mk-art-emblem" style="font-size:64px;">${lm.emoji}</span></div>`}
+        <div class="mk-preview-body">
+          <div class="mk-preview-title">${lm.emoji} ${lm.name}</div>
+          <p class="mk-preview-desc">${lm.desc}</p>
+          <div class="mk-preview-foot">
+            <span>Costes (1.º / 2.º / 3.º): <b style="color:#fde047;">${lm.costs.join(' / ')} 🪙</b></span>
+            <button type="button" id="btn-close-card-preview" class="btn-secondary" style="padding:7px 14px;font-size:12.5px;">Cerrar</button>
+          </div>
+        </div>
+      </div>
+    `;
+  } else {
+    const col = CARD_COLORS[est.color];
+    const iconDef = ICONS[est.icon];
+    cardPreviewBox.innerHTML = `
+      <div class="mk-preview-card">
+        <div class="mk-preview-head" style="background:${col.hex};">
+          <span>🎲 Dado: ${formatRolls(est.rolls)}</span>
+          <span>${iconDef.emoji} ${col.label}</span>
+        </div>
+        ${artUrl ? `<div class="mk-preview-art"><img src="${artUrl}" alt="${est.name}" /></div>` : `<div class="mk-preview-art art-placeholder art-${est.color}"><span class="mk-art-emblem" style="font-size:64px;">${est.emoji}</span></div>`}
+        <div class="mk-preview-body">
+          <div class="mk-preview-title">${est.emoji} ${est.name}</div>
+          <p class="mk-preview-desc">${est.desc}</p>
+          <div class="mk-preview-foot">
+            <span>Coste: <b style="color:#fde047;">🪙 ${est.cost}</b> · ${col.triggerText}</span>
+            <button type="button" id="btn-close-card-preview" class="btn-secondary" style="padding:7px 14px;font-size:12.5px;">Cerrar</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  cardPreviewModal.classList.remove('hidden');
+  document.getElementById('btn-close-card-preview')?.addEventListener('click', () => {
+    cardPreviewModal.classList.add('hidden');
+  });
+}
+
+function attachCardZoomHandler(cardEl, cardId) {
+  const zBtn = cardEl.querySelector('.mk-card-zoom');
+  if (!zBtn) return;
+  zBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    openCardPreviewModal(cardId);
+  });
+}
+
 function renderMachiKoroMarket() {
   const g = appState.game;
   const me = getMe();
@@ -3537,11 +3628,13 @@ function renderMachiKoroMarket() {
     for (const lmId of me.landmarks) {
       const lm = LANDMARKS[lmId];
       const el = document.createElement('div');
-      el.className = 'mk-card';
+      el.className = 'mk-card mk-card-landmark';
       el.innerHTML = `
-        <div class="mk-card-head" style="background:#b45309;"><span>🏛️ MONUMENTO</span><span>${lm.scope === 'global' ? 'TODOS' : 'TUYO'}</span></div>
+        <div class="mk-card-head" style="background:linear-gradient(90deg,#b45309,#d97706);"><span>🏛️ MONUMENTO</span><span>${lm.scope === 'global' ? 'TODOS' : 'TUYO'}</span></div>
+        ${renderCardArtHTML(lmId, lm.name, lm.emoji, 'landmark')}
         <div class="mk-card-body"><div class="mk-card-title">${lm.emoji} ${lm.name}</div><div class="mk-card-desc">${lm.desc}</div></div>
       `;
+      attachCardZoomHandler(el, lmId);
       marketCards.appendChild(el);
     }
     for (const [cardId, qty] of ests) {
@@ -3551,12 +3644,14 @@ function renderMachiKoroMarket() {
       el.className = 'mk-card';
       el.innerHTML = `
         <div class="mk-card-head" style="background:${col.hex};"><span>🎲 ${formatRolls(c.rolls)}</span><span>×${qty}</span></div>
+        ${renderCardArtHTML(cardId, c.name, c.emoji, c.color)}
         <div class="mk-card-body">
           <div class="mk-card-title">${c.emoji} ${c.name}</div>
           <div class="mk-card-desc">${c.desc}</div>
           <div class="mk-card-foot"><span>${ICONS[c.icon].emoji} ${ICONS[c.icon].label}</span><span>${col.triggerText}</span></div>
         </div>
       `;
+      attachCardZoomHandler(el, cardId);
       marketCards.appendChild(el);
     }
     return;
@@ -3570,12 +3665,13 @@ function renderMachiKoroMarket() {
       const allowed = canBuyNow && g.phase === 'buy' && (me?.coins || 0) >= price;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `mk-card ${allowed ? 'can-buy' : 'disabled'}`;
+      btn.className = `mk-card mk-card-landmark ${allowed ? 'can-buy' : 'disabled'}`;
       btn.innerHTML = `
         <div class="mk-card-head" style="background:linear-gradient(90deg,#b45309,#d97706);">
           <span>🏛️ MONUMENTO</span>
           <span>${lm.scope === 'global' ? '🌍 TODOS' : lm.scope === 'owner' ? '★ TUYO' : '⚡ INST.'}</span>
         </div>
+        ${renderCardArtHTML(slot.cardId, lm.name, lm.emoji, 'landmark')}
         <div class="mk-card-body">
           <div class="mk-card-title">${lm.emoji} ${lm.name}</div>
           <div class="mk-card-desc">${lm.desc}</div>
@@ -3585,6 +3681,7 @@ function renderMachiKoroMarket() {
           </div>
         </div>
       `;
+      attachCardZoomHandler(btn, slot.cardId);
       if (allowed) btn.addEventListener('click', () => client.send({ type: 'buy', rowKey: 'landmarks', cardId: slot.cardId }));
       marketCards.appendChild(btn);
     }
@@ -3603,6 +3700,7 @@ function renderMachiKoroMarket() {
       <div class="mk-card-head" style="background:${col.hex};">
         <span>🎲 ${formatRolls(c.rolls)}</span><span>${ICONS[c.icon].emoji} ×${slot.count}</span>
       </div>
+      ${renderCardArtHTML(slot.cardId, c.name, c.emoji, c.color)}
       <div class="mk-card-body">
         <div class="mk-card-title">${c.emoji} ${c.name}</div>
         <div class="mk-card-desc">${c.desc}</div>
@@ -3612,6 +3710,7 @@ function renderMachiKoroMarket() {
         </div>
       </div>
     `;
+    attachCardZoomHandler(btn, slot.cardId);
     if (allowed) btn.addEventListener('click', () => client.send({ type: 'buy', rowKey, cardId: slot.cardId }));
     marketCards.appendChild(btn);
   }
@@ -4363,7 +4462,12 @@ function initUI() {
     chatInput.value = '';
   });
 
-  // Machi Koro 2 Swap modal
+  // Machi Bilbao Card Artwork Lightbox backdrop close
+  cardPreviewModal?.addEventListener('click', (e) => {
+    if (e.target === cardPreviewModal) cardPreviewModal.classList.add('hidden');
+  });
+
+  // Machi Bilbao Swap modal
   document.getElementById('btn-confirm-swap').addEventListener('click', () => {
     if (!appState.swapMyCard || appState.swapTargetSeat === null || !appState.swapTheirCard) {
       showToast('Selecciona 1 carta tuya y 1 carta rival.', 'error');
