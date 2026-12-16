@@ -1,0 +1,53 @@
+/**
+ * Unified Card & Character Artwork Registry for Illustrated Tabletop Games:
+ * Virus!, Sushi Go!, Splendor, Forbidden Island, Bang!, King of Tokyo, and Munchkin.
+ *
+ * Each artwork lives at `/cards/<gameKey>/<artId>.jpg` (480x320 JPEG, quality 86).
+ * As each batch of illustrations is generated and saved, its artId is added here
+ * so 2D HUD cards, modals, zoom lightboxes, and 3D renderers activate automatically.
+ */
+
+export const GAME_ART_SETS = {
+  // 20 unique artworks covering all 68 Virus! cards (5 organs, 5 viruses, 5 medicines, 5 treatments)
+  virus: new Set([]),
+
+  // 12 unique artworks covering all 108 Sushi Go! cards
+  sushi: new Set([]),
+
+  // 23 unique artworks covering all 75 Splendor dev cards (t1..t3 x 5 gems) + 8 Nobles (n1..n8)
+  splendor: new Set([]),
+
+  // 31 unique artworks covering 7 Treasure/Action cards + 24 Forbidden Island tiles
+  island: new Set([]),
+
+  // 25 unique artworks covering 18 Bang! cards + 7 Gunslinger character portraits (char_<id>)
+  bang: new Set([]),
+
+  // 36 unique artworks covering 6 Kaiju portraits (monster_<id>) + 30 Power Cards
+  tokyo: new Set([]),
+
+  // Munchkin Door & Treasure cards keyed by card.id (45 base cards + expansions)
+  munchkin: new Set([])
+};
+
+export function getGameArtUrl(gameKey, artId) {
+  const set = GAME_ART_SETS[gameKey];
+  if (!set || !artId || !set.has(artId)) return null;
+  return `/cards/${gameKey}/${artId}.jpg`;
+}
+
+export function getVirusCardArtKey(card) {
+  if (!card) return null;
+  if (card.kind === 'treatment') return card.treatmentId || null;
+  return `${card.kind}_${card.color || 'wild'}`;
+}
+
+export function getSplendorCardArtKey(card) {
+  if (!card) return null;
+  return `t${card.tier || 1}_${card.bonus || 'white'}`;
+}
+
+export function getIslandCardArtKey(card) {
+  if (!card) return null;
+  return card.kind === 'treasure' ? card.treasure : card.kind;
+}

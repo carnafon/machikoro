@@ -20,6 +20,7 @@ import {
   calculateTableTips
 } from '@shared/tavernCards.js';
 import { PETS_CARDS, getPetsCardArtUrl } from '@shared/petsCards.js';
+import { getGameArtUrl } from '@shared/gameArtRegistry.js';
 import { RACING_CAMELS, ALL_CAMELS_BY_ID } from '@shared/camelCards.js';
 import { DOW_LOCATIONS, DOW_LOCATION_LIST, DOW_ITEM_TYPES } from '@shared/dowCards.js';
 import { CATAN_RESOURCES, CATAN_RESOURCE_IDS, CATAN_COSTS, CATAN_DEV_CARDS } from '@shared/catanBoard.js';
@@ -1077,7 +1078,8 @@ function renderAll() {
       els: { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockTabs, extraDockContent },
       send: (payload) => client.send(payload),
       showToast,
-      rerender: () => renderAll()
+      rerender: () => renderAll(),
+      openCardPreview: openGenericCardPreviewModal
     });
   } else {
     renderMachiKoroHUD();
@@ -1274,16 +1276,25 @@ function renderTokyoHUD() {
     (g.market || []).forEach((card, idx) => {
       const canBuy = mine && g.phase === 'buy' && (me?.energy || 0) >= card.cost;
       const isKeep = card.type === 'keep';
+      const artUrl = getGameArtUrl('tokyo', card.id);
+      const accent = canBuy ? '#4ade80' : isKeep ? '#a855f7' : '#f59e0b';
+      const artHtml = artUrl
+        ? `<div class="pets-card-art-wrap" style="border-bottom-color:${accent};">
+            <img class="pets-card-art-img" src="${artUrl}" alt="${card.name}" loading="lazy" />
+            <span class="pets-zoom-btn" data-kot-zoom="1" title="Ver ilustración en grande">🔍</span>
+          </div>`
+        : '';
       const el = document.createElement('button');
       el.type = 'button';
       el.className = `mk-card ${canBuy ? 'can-buy' : ''}`;
       el.style.width = '210px';
-      el.style.borderColor = canBuy ? '#4ade80' : isKeep ? '#a855f7' : '#f59e0b';
+      el.style.borderColor = accent;
       el.innerHTML = `
         <div class="mk-card-head" style="background:${isKeep ? '#4c1d95' : '#78350f'};">
           <span>${card.icon} ${isKeep ? 'PERMANENTE' : 'DESCARTAR'}</span>
           <span style="color:#4ade80;font-weight:800;">⚡ ${card.cost}</span>
         </div>
+        ${artHtml}
         <div class="mk-card-body">
           <div class="mk-card-title">${card.name}</div>
           <div style="font-size:11px;color:#cbd5e1;line-height:1.35;margin-top:4px;text-align:left;">${card.desc}</div>
@@ -1294,6 +1305,24 @@ function renderTokyoHUD() {
           </div>
         </div>
       `;
+      const zBtn = el.querySelector('[data-kot-zoom]');
+      if (zBtn) {
+        zBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          openGenericCardPreviewModal({
+            badge: `KING OF TOKYO · ${isKeep ? 'PERMANENTE' : 'DESCARTAR'}`,
+            pill: `⚡ ${card.cost}`,
+            title: `${card.icon} ${card.name}`,
+            desc: card.desc,
+            footerLeft: isKeep ? '⚡ Poder Permanente' : '💥 Efecto Inmediato',
+            artUrl,
+            accent,
+            bg: isKeep ? '#2e1065' : '#451a03',
+            emoji: card.icon
+          });
+        });
+      }
       if (canBuy) {
         el.addEventListener('click', () => client.send({ type: 'kot_buy', marketIndex: idx }));
       }
@@ -1302,6 +1331,13 @@ function renderTokyoHUD() {
   } else {
     // Kaiju Roster & Purchased Keep Cards
     g.players.forEach((p) => {
+      const mArtUrl = p.monster?.id ? getGameArtUrl('tokyo', `monster_${p.monster.id}`) : null;
+      const mArtHtml = mArtUrl
+        ? `<div class="pets-card-art-wrap is-compact" style="border-bottom-color:${p.color};">
+            <img class="pets-card-art-img" src="${mArtUrl}" alt="${p.monster.name}" loading="lazy" />
+            <span class="pets-zoom-btn" data-kot-mzoom="1" title="Ver Kaiju en grande">🔍</span>
+          </div>`
+        : '';
       const el = document.createElement('div');
       el.className = 'mk-card';
       el.style.width = '225px';
@@ -1318,6 +1354,7 @@ function renderTokyoHUD() {
           <span>${p.monster?.emoji || '🦖'} ${p.name}</span>
           <span>${p.inTokyo === 'city' ? '🗼' : p.inTokyo === 'bay' ? '🌊' : p.alive ? '🌍' : '💀'}</span>
         </div>
+        ${mArtHtml}
         <div class="mk-card-body" style="text-align:left;">
           <div style="display:flex;gap:10px;font-size:12px;font-weight:700;margin-bottom:4px;">
             <span style="color:#fde047">⭐ ${p.vp}/20</span>
@@ -1327,6 +1364,24 @@ function renderTokyoHUD() {
           ${cardsHtml}
         </div>
       `;
+      const mzBtn = el.querySelector('[data-kot-mzoom]');
+      if (mzBtn && p.monster) {
+        mzBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          openGenericCardPreviewModal({
+            badge: 'KING OF TOKYO · KAIJU',
+            pill: `⭐ ${p.vp}/20`,
+            title: `${p.monster.emoji} ${p.monster.name}`,
+            desc: p.monster.tagline || `${p.name} controla a ${p.monster.name}.`,
+            footerLeft: `❤️ ${p.hp}/${p.maxHp} · ⚡ ${p.energy}`,
+            artUrl: mArtUrl,
+            accent: p.color,
+            bg: '#0f172a',
+            emoji: p.monster.emoji
+          });
+        });
+      }
       kotDockContent.appendChild(el);
     });
   }
@@ -2650,6 +2705,31 @@ function renderPetsHUD() {
   } else {
     petsTargetModal.classList.add('hidden');
   }
+}
+
+function openGenericCardPreviewModal({ badge = 'CARTA', pill = '', title = '', desc = '', footerLeft = '', artUrl = null, accent = '#38bdf8', bg = '#0f172a', emoji = '🃏' }) {
+  if (!cardPreviewModal || !cardPreviewBox) return;
+  cardPreviewBox.innerHTML = `
+    <div class="mk-preview-card" style="background:${bg};border-color:${accent};color:#f8fafc;">
+      <div class="mk-preview-head" style="background:rgba(9,13,22,0.74);border-bottom:2px solid ${accent};">
+        ${pill ? `<span class="mk-preview-roll-pill" style="background:${accent};color:#090d16;">${pill}</span>` : ''}
+        <span>${badge}</span>
+      </div>
+      <div class="mk-preview-title-band" style="color:#ffffff;">${title}</div>
+      <div class="mk-preview-art" style="background:#090d16;">
+        ${artUrl ? `<img src="${artUrl}" alt="${title}" />` : `<span style="font-size:84px;">${emoji}</span>`}
+      </div>
+      <div class="mk-preview-body" style="padding-top:14px;">
+        <p class="mk-preview-desc" style="color:#e2e8f0;">${desc}</p>
+        <div class="mk-preview-foot" style="border-top-color:rgba(255,255,255,0.16);">
+          <span class="mk-preview-cost-pill" style="background:rgba(255,255,255,0.12);border-color:${accent};color:#fde047;">${footerLeft || badge}</span>
+          <button type="button" class="mk-preview-close-btn" id="btn-close-card-preview">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  `;
+  cardPreviewModal.classList.remove('hidden');
+  document.getElementById('btn-close-card-preview')?.addEventListener('click', closeCardPreviewModal);
 }
 
 function openPetsCardPreviewModal(value) {

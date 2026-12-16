@@ -5,6 +5,12 @@
  */
 
 import { VIRUS_COLORS, VIRUS_TREATMENTS } from '@shared/virusCards.js';
+import {
+  getGameArtUrl,
+  getVirusCardArtKey,
+  getSplendorCardArtKey,
+  getIslandCardArtKey
+} from '@shared/gameArtRegistry.js';
 import { MUNCHKIN_EXPANSIONS } from '@shared/munchkinCards.js';
 import { BANG_DICE_INFO } from '@shared/bangCards.js';
 import { ISLAND_TREASURES } from '@shared/islandCards.js';
@@ -49,8 +55,27 @@ export function resetExtraUI() {
   hitsterAudio.stop();
 }
 
+function cardArtHtml(artUrl, alt, accent = '#38bdf8', compact = false) {
+  if (!artUrl) return '';
+  return `<div class="pets-card-art-wrap${compact ? ' is-compact' : ''}" style="border-bottom-color:${accent};">
+    <img class="pets-card-art-img" src="${artUrl}" alt="${alt}" loading="lazy" />
+    <span class="pets-zoom-btn" data-art-zoom="1" title="Ver ilustración en grande">🔍</span>
+  </div>`;
+}
+
+function attachArtZoom(containerEl, openCardPreview, previewPayload) {
+  if (!containerEl || !openCardPreview || !previewPayload?.artUrl) return;
+  const z = containerEl.querySelector('[data-art-zoom]');
+  if (!z) return;
+  z.addEventListener('click', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    openCardPreview(previewPayload);
+  });
+}
+
 export function renderExtraGameHUD(ctx) {
-  const { game: g, me, isMyTurn, els, send, showToast, rerender } = ctx;
+  const { game: g, me, isMyTurn, els, send, showToast, rerender, openCardPreview } = ctx;
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockTabs, extraDockContent } = els;
 
   actionBar.innerHTML = '';
@@ -78,21 +103,21 @@ export function renderExtraGameHUD(ctx) {
 
   switch (g.gameType) {
     case 'virus':
-      return renderVirus(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
+      return renderVirus(g, me, isMyTurn, els, send, showToast, setTabs, rerender, openCardPreview);
     case 'munchkin':
-      return renderMunchkin(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
+      return renderMunchkin(g, me, isMyTurn, els, send, showToast, setTabs, openCardPreview);
     case 'bang':
-      return renderBang(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
+      return renderBang(g, me, isMyTurn, els, send, showToast, setTabs, rerender, openCardPreview);
     case 'sushigo':
-      return renderSushiGo(g, me, els, send, showToast, setTabs, rerender);
+      return renderSushiGo(g, me, els, send, showToast, setTabs, openCardPreview);
     case 'forbiddenisland':
-      return renderForbiddenIsland(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
+      return renderForbiddenIsland(g, me, isMyTurn, els, send, showToast, setTabs, rerender, openCardPreview);
     case 'hitster':
       return renderHitster(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
     case 'awkwardguests':
       return renderAwkwardGuests(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
     case 'splendor':
-      return renderSplendor(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
+      return renderSplendor(g, me, isMyTurn, els, send, showToast, setTabs, rerender, openCardPreview);
     case 'codenames':
       return renderCodenames(g, me, els, send, showToast, setTabs, rerender);
     default:
@@ -230,7 +255,7 @@ function getVirusValidTargetsForCard(g, me, card) {
   return { mode: 'instant', ok: true, reason: '' };
 }
 
-function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender) {
+function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
   const myHand = g.myHand || [];
@@ -566,25 +591,37 @@ function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender) {
         }
       }
 
+      const vArtUrl = getGameArtUrl('virus', getVirusCardArtKey(card));
+      const vDesc = tr
+        ? tr.desc
+        : card.kind === 'organ'
+          ? 'Coloca este órgano en tu cuerpo (sin repetir color).'
+          : card.kind === 'medicine'
+            ? 'Cura 1 virus, vacuna un órgano sano o inmuniza uno vacunado.'
+            : 'Destruye 1 vacuna, infecta un órgano sano o extirpa uno infectado.';
       el.innerHTML = `
         <div class="mk-card-head" style="background:${col.bg};">
           <span>${card.emoji} ${kindLabels[card.kind] || card.kind.toUpperCase()}</span>
           <span>${col.name}</span>
         </div>
+        ${cardArtHtml(vArtUrl, card.name, col.hex, true)}
         <div class="mk-card-body">
           <div class="mk-card-title">${card.name}</div>
-          <div style="font-size:11px;color:#cbd5e1;margin-top:4px;line-height:1.3;">${
-            tr
-              ? tr.desc
-              : card.kind === 'organ'
-                ? 'Coloca este órgano en tu cuerpo (sin repetir color).'
-                : card.kind === 'medicine'
-                  ? 'Cura 1 virus, vacuna un órgano sano o inmuniza uno vacunado.'
-                  : 'Destruye 1 vacuna, infecta un órgano sano o extirpa uno infectado.'
-          }</div>
+          <div style="font-size:11px;color:#cbd5e1;margin-top:4px;line-height:1.3;">${vDesc}</div>
           <div class="mk-card-foot">${footHtml}</div>
         </div>
       `;
+      attachArtZoom(el, openCardPreview, {
+        badge: `VIRUS! · ${kindLabels[card.kind] || card.kind.toUpperCase()}`,
+        pill: card.emoji,
+        title: card.name,
+        desc: vDesc,
+        footerLeft: `Color: ${col.name}`,
+        artUrl: vArtUrl,
+        accent: col.hex,
+        bg: col.bg,
+        emoji: card.emoji
+      });
 
       if (mine) {
         el.addEventListener('click', () => {
@@ -638,7 +675,7 @@ function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender) {
 // =========================================================================
 // 2. MUNCHKIN (+8 EXPANSIONS)
 // =========================================================================
-function renderMunchkin(g, me, mine, els, send, _toast, setTabs) {
+function renderMunchkin(g, me, mine, els, send, _toast, setTabs, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
 
@@ -728,17 +765,31 @@ function renderMunchkin(g, me, mine, els, send, _toast, setTabs) {
           ? `+${card.bonus} Fuerza (${card.slot}) · ${card.gold} oro`
           : card.desc || card.kind;
 
+      const mArtUrl = getGameArtUrl('munchkin', card.id);
+      const mAccent = card.kind === 'monster' ? '#ef4444' : card.kind === 'item' ? '#facc15' : '#a855f7';
       el.innerHTML = `
         <div class="mk-card-head" style="background:#1e1b4b;">
           <span>${card.icon || '🃏'} ${card.kind.toUpperCase()}</span>
           <span>${card.bonus ? `+${card.bonus}` : card.level ? `Nv.${card.level}` : ''}</span>
         </div>
+        ${cardArtHtml(mArtUrl, card.name, mAccent, true)}
         <div class="mk-card-body">
           <div class="mk-card-title">${card.name}</div>
           <div style="font-size:11px;color:#cbd5e1;margin-top:4px;text-align:left;">${sub}</div>
           <div style="display:flex;gap:4px;margin-top:6px;"></div>
         </div>
       `;
+      attachArtZoom(el, openCardPreview, {
+        badge: `MUNCHKIN · ${card.kind.toUpperCase()}`,
+        pill: card.bonus ? `+${card.bonus}` : card.level ? `Nv.${card.level}` : card.icon || '🃏',
+        title: `${card.icon || ''} ${card.name}`,
+        desc: card.badStuff ? `${sub} · Mal Rollo: ${card.badStuff}` : sub,
+        footerLeft: card.gold ? `💰 ${card.gold} oro` : `🪓 Munchkin`,
+        artUrl: mArtUrl,
+        accent: mAccent,
+        bg: '#1e1b4b',
+        emoji: card.icon || '🃏'
+      });
       const btnRow = el.querySelector('.mk-card-body > div:last-child');
       if (canUse) {
         const bPlay = document.createElement('button');
@@ -789,7 +840,7 @@ function renderMunchkin(g, me, mine, els, send, _toast, setTabs) {
 // =========================================================================
 // 3. BANG! (CARDS MODE OR DICE MODE)
 // =========================================================================
-function renderBang(g, me, mine, els, send, _toast, setTabs, rerender) {
+function renderBang(g, me, mine, els, send, _toast, setTabs, rerender, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
 
@@ -912,20 +963,35 @@ function renderBang(g, me, mine, els, send, _toast, setTabs, rerender) {
       }
     } else {
       for (const card of g.myHand || []) {
+        const bArtUrl = getGameArtUrl('bang', card.id);
+        const bAccent = card.kind === 'weapon' || card.kind === 'equip' ? '#38bdf8' : '#eab308';
+        const bBg = card.kind === 'weapon' || card.kind === 'equip' ? '#1e3a8a' : '#78350f';
         const el = document.createElement('button');
         el.type = 'button';
         el.className = `mk-card ${mine ? 'can-buy' : ''}`;
         el.style.width = '182px';
-        el.style.borderColor = card.kind === 'weapon' || card.kind === 'equip' ? '#38bdf8' : '#eab308';
+        el.style.borderColor = bAccent;
         el.innerHTML = `
-          <div class="mk-card-head" style="background:${card.kind === 'weapon' || card.kind === 'equip' ? '#1e3a8a' : '#78350f'};">
+          <div class="mk-card-head" style="background:${bBg};">
             <span>${card.emoji} ${card.kind.toUpperCase()}</span>
           </div>
+          ${cardArtHtml(bArtUrl, card.name, bAccent, true)}
           <div class="mk-card-body">
             <div class="mk-card-title">${card.name}</div>
             <div style="font-size:11px;color:#cbd5e1;margin-top:4px;">${card.desc}</div>
           </div>
         `;
+        attachArtZoom(el, openCardPreview, {
+          badge: `BANG! · ${card.kind.toUpperCase()}`,
+          pill: card.emoji,
+          title: card.name,
+          desc: card.desc,
+          footerLeft: card.range ? `🎯 Alcance ${card.range}` : '🤠 Salvaje Oeste',
+          artUrl: bArtUrl,
+          accent: bAccent,
+          bg: bBg,
+          emoji: card.emoji
+        });
         if (mine) {
           el.addEventListener('click', () =>
             send({ type: 'bang_play_card', cardUid: card.uid, targetSeat: extraUIState.bangTargetSeat })
@@ -936,15 +1002,28 @@ function renderBang(g, me, mine, els, send, _toast, setTabs, rerender) {
     }
   } else {
     for (const p of g.players) {
+      const cArtUrl = p.character?.id ? getGameArtUrl('bang', `char_${p.character.id}`) : null;
       const box = document.createElement('div');
       box.className = 'mk-card';
       box.style.width = '215px';
       box.style.borderColor = p.color;
       box.innerHTML = `<div class="mk-card-head" style="background:#1c1917;"><span>${p.character?.emoji} ${p.name}</span><span>❤️ ${p.hp}/${p.maxHp}</span></div>
+        ${cardArtHtml(cArtUrl, p.character?.name || p.name, p.color, true)}
         <div class="mk-card-body" style="text-align:left;">
           <div class="mk-card-title">${p.character?.name}</div>
           <div style="font-size:11px;color:#cbd5e1;margin-top:3px;">${p.character?.power}</div>
         </div>`;
+      attachArtZoom(box, openCardPreview, {
+        badge: 'BANG! · PISTOLERO',
+        pill: `❤️ ${p.maxHp}`,
+        title: `${p.character?.emoji || '🤠'} ${p.character?.name || p.name}`,
+        desc: p.character?.power || '',
+        footerLeft: p.name,
+        artUrl: cArtUrl,
+        accent: p.color,
+        bg: '#1c1917',
+        emoji: p.character?.emoji || '🤠'
+      });
       extraDockContent.appendChild(box);
     }
   }
@@ -953,7 +1032,7 @@ function renderBang(g, me, mine, els, send, _toast, setTabs, rerender) {
 // =========================================================================
 // 4. SUSHI GO!
 // =========================================================================
-function renderSushiGo(g, me, els, send, _toast, setTabs) {
+function renderSushiGo(g, me, els, send, _toast, setTabs, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   actionBar.classList.add('hidden');
 
@@ -988,17 +1067,35 @@ function renderSushiGo(g, me, els, send, _toast, setTabs) {
   if (extraUIState.tab === 'main') {
     for (const card of g.myHand || []) {
       const canPick = g.phase === 'drafting' && !g.iPicked;
+      const sArtUrl = getGameArtUrl('sushi', card.id);
       const el = document.createElement('button');
       el.type = 'button';
       el.className = `trio-hand-card ${canPick ? 'actionable' : ''}`;
-      el.style.width = '122px';
+      el.style.width = sArtUrl ? '148px' : '122px';
+      el.style.padding = sArtUrl ? '0' : '';
+      el.style.overflow = 'hidden';
       el.style.background = `linear-gradient(155deg, ${card.bg}, #0b1120)`;
       el.style.borderColor = card.color;
-      el.innerHTML = `
-        <div style="font-size:11px;font-weight:800;color:#fff;">${card.name}</div>
-        <div class="trio-card-emoji">${card.emoji}</div>
-        <div style="font-size:10px;color:#e2e8f0;line-height:1.2;">${card.desc}</div>
-      `;
+      el.innerHTML = sArtUrl
+        ? `${cardArtHtml(sArtUrl, card.name, card.color, false)}
+           <div style="padding:6px 7px 8px;">
+             <div style="font-size:12px;font-weight:800;color:#fff;">${card.emoji} ${card.name}</div>
+             <div style="font-size:10px;color:#e2e8f0;line-height:1.25;margin-top:2px;">${card.desc}</div>
+           </div>`
+        : `<div style="font-size:11px;font-weight:800;color:#fff;">${card.name}</div>
+           <div class="trio-card-emoji">${card.emoji}</div>
+           <div style="font-size:10px;color:#e2e8f0;line-height:1.2;">${card.desc}</div>`;
+      attachArtZoom(el, openCardPreview, {
+        badge: 'SUSHI GO!',
+        pill: card.emoji,
+        title: card.name,
+        desc: card.desc,
+        footerLeft: '🍣 Menú Japonés',
+        artUrl: sArtUrl,
+        accent: card.color,
+        bg: card.bg,
+        emoji: card.emoji
+      });
       if (canPick) {
         el.addEventListener('click', () => send({ type: 'sushi_pick', cardUid: card.uid }));
       }
@@ -1020,7 +1117,7 @@ function renderSushiGo(g, me, els, send, _toast, setTabs) {
 // =========================================================================
 // 5. LA ISLA PROHIBIDA (FORBIDDEN ISLAND — COOPERATIVE)
 // =========================================================================
-function renderForbiddenIsland(g, me, mine, els, send, _toast, setTabs, rerender) {
+function renderForbiddenIsland(g, me, mine, els, send, _toast, setTabs, rerender, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
 
@@ -1088,12 +1185,31 @@ function renderForbiddenIsland(g, me, mine, els, send, _toast, setTabs, rerender
 
   if (extraUIState.tab === 'main') {
     for (const c of g.myHand || []) {
+      const iArtUrl = getGameArtUrl('island', getIslandCardArtKey(c));
+      const iAccent = c.treasure ? ISLAND_TREASURES[c.treasure].color : '#38bdf8';
       const el = document.createElement('div');
       el.className = 'mk-card can-buy';
-      el.style.width = '175px';
-      el.style.borderColor = c.treasure ? ISLAND_TREASURES[c.treasure].color : '#38bdf8';
+      el.style.width = '178px';
+      el.style.borderColor = iAccent;
       el.innerHTML = `<div class="mk-card-head" style="background:#0c4a6e;"><span>${c.emoji} ${c.kind}</span></div>
+        ${cardArtHtml(iArtUrl, c.name, iAccent, true)}
         <div class="mk-card-body"><div class="mk-card-title">${c.name}</div><div style="margin-top:6px;"></div></div>`;
+      attachArtZoom(el, openCardPreview, {
+        badge: 'LA ISLA PROHIBIDA',
+        pill: c.emoji,
+        title: c.name,
+        desc:
+          c.kind === 'helicopter'
+            ? 'Mueve aventureros a cualquier loseta o despega del Helipuerto con los 4 Tesoros.'
+            : c.kind === 'sandbags'
+              ? 'Drena inmediatamente cualquier loseta inundada sin gastar acción.'
+              : 'Reúne 4 cartas iguales de este Tesoro en su templo para capturarlo.',
+        footerLeft: '🏝️ Carta de Tesoro',
+        artUrl: iArtUrl,
+        accent: iAccent,
+        bg: '#0c4a6e',
+        emoji: c.emoji
+      });
       const slot = el.querySelector('.mk-card-body > div:last-child');
       if (c.kind === 'sandbags' || c.kind === 'helicopter') {
         const b = document.createElement('button');
@@ -1127,11 +1243,32 @@ function renderForbiddenIsland(g, me, mine, els, send, _toast, setTabs, rerender
     const nearby = g.tiles.filter((t) => t.state !== 'sunk' && cur && Math.abs(t.row - cur.row) + Math.abs(t.col - cur.col) <= (me?.role?.id === 'explorer' ? 2 : 1));
     const list = extraUIState.islandMode === 'shore' ? flooded : nearby;
     for (const t of list) {
+      const tArtUrl = getGameArtUrl('island', t.id);
+      const tAccent = t.state === 'flooded' ? '#38bdf8' : '#22c55e';
       const b = document.createElement('button');
       b.className = 'trio-hand-card actionable';
-      b.style.width = '126px';
-      b.style.borderColor = t.state === 'flooded' ? '#38bdf8' : '#22c55e';
-      b.innerHTML = `<div style="font-size:11px;font-weight:700;">${t.name}</div><div class="trio-card-emoji">${t.emoji}</div><div style="font-size:10px;">${t.state === 'flooded' ? '🌊 Drenar/Ir' : '🏝️ Seca'}</div>`;
+      b.style.width = tArtUrl ? '148px' : '126px';
+      b.style.padding = tArtUrl ? '0' : '';
+      b.style.overflow = 'hidden';
+      b.style.borderColor = tAccent;
+      b.innerHTML = tArtUrl
+        ? `${cardArtHtml(tArtUrl, t.name, tAccent, true)}
+           <div style="padding:6px;">
+             <div style="font-size:11px;font-weight:700;">${t.emoji} ${t.name}</div>
+             <div style="font-size:10px;margin-top:2px;">${t.state === 'flooded' ? '🌊 Drenar/Ir' : '🏝️ Seca'}</div>
+           </div>`
+        : `<div style="font-size:11px;font-weight:700;">${t.name}</div><div class="trio-card-emoji">${t.emoji}</div><div style="font-size:10px;">${t.state === 'flooded' ? '🌊 Drenar/Ir' : '🏝️ Seca'}</div>`;
+      attachArtZoom(b, openCardPreview, {
+        badge: 'ISLA PROHIBIDA · LOSETA',
+        pill: t.emoji,
+        title: t.name,
+        desc: t.state === 'flooded' ? 'Estado actual: Inundada (puedes drenarla antes de que se hunda).' : 'Estado actual: Seca y segura.',
+        footerLeft: t.treasure ? `Tesoro: ${ISLAND_TREASURES[t.treasure]?.name}` : '🗺️ Loseta de la Isla',
+        artUrl: tArtUrl,
+        accent: tAccent,
+        bg: '#0c4a6e',
+        emoji: t.emoji
+      });
       b.addEventListener('click', () => {
         if (extraUIState.islandMode === 'shore' && t.state === 'flooded') send({ type: 'island_shore', tileId: t.id });
         else send({ type: 'island_move', tileId: t.id });
@@ -1529,7 +1666,7 @@ function renderAwkwardGuests(g, me, mine, els, send, _toast, setTabs, rerender) 
 // =========================================================================
 // 8. SPLENDOR
 // =========================================================================
-function renderSplendor(g, me, mine, els, send, _toast, setTabs, rerender) {
+function renderSplendor(g, me, mine, els, send, _toast, setTabs, rerender, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
 
@@ -1616,24 +1753,50 @@ function renderSplendor(g, me, mine, els, send, _toast, setTabs, rerender) {
   if (extraUIState.tab === 'nobles') {
     for (const n of g.nobles || []) {
       const reqStr = Object.entries(n.req).map(([c, v]) => `${SPLENDOR_GEMS[c].emoji}${v}`).join(' ');
+      const nArtUrl = getGameArtUrl('splendor', n.id);
       const el = document.createElement('div');
       el.className = 'mk-card';
-      el.style.width = '185px';
+      el.style.width = '188px';
       el.style.borderColor = '#facc15';
       el.innerHTML = `<div class="mk-card-head" style="background:#713f12;"><span>${n.icon} Noble</span><span style="color:#fde047">+${n.vp}⭐</span></div>
+        ${cardArtHtml(nArtUrl, n.name, '#facc15', true)}
         <div class="mk-card-body"><div class="mk-card-title">${n.name}</div><div style="font-size:12px;margin-top:4px;">Req. Minas: ${reqStr}</div></div>`;
+      attachArtZoom(el, openCardPreview, {
+        badge: 'SPLENDOR · NOBLE DEL RENACIMIENTO',
+        pill: `+${n.vp}⭐`,
+        title: `${n.icon} ${n.name}`,
+        desc: `Te visita automáticamente al final de tu turno si posees estas minas: ${reqStr}.`,
+        footerLeft: '⚜️ Mecenas Real',
+        artUrl: nArtUrl,
+        accent: '#facc15',
+        bg: '#422006',
+        emoji: n.icon
+      });
       extraDockContent.appendChild(el);
     }
     for (const c of me?.reserved || []) {
       const aff = mine && canAfford(c);
       const costStr = Object.entries(c.cost).map(([k, v]) => `${SPLENDOR_GEMS[k].emoji}${v}`).join(' ');
+      const rArtUrl = getGameArtUrl('splendor', getSplendorCardArtKey(c));
       const el = document.createElement('button');
       el.type = 'button';
       el.className = `mk-card ${aff ? 'can-buy' : ''}`;
-      el.style.width = '175px';
+      el.style.width = '178px';
       el.style.borderColor = '#38bdf8';
       el.innerHTML = `<div class="mk-card-head" style="background:#1e3a8a;"><span>🔖 Reservada</span><span>${SPLENDOR_GEMS[c.bonus].emoji} +${c.vp}⭐</span></div>
+        ${cardArtHtml(rArtUrl, `Nivel ${c.tier}`, '#38bdf8', true)}
         <div class="mk-card-body"><div style="font-size:12px;">Coste: ${costStr}</div><div class="mk-card-foot" style="color:${aff ? '#4ade80' : '#94a3b8'}">${aff ? '💎 Comprar ahora' : 'Reservada'}</div></div>`;
+      attachArtZoom(el, openCardPreview, {
+        badge: `SPLENDOR · RESERVADA NIVEL ${c.tier}`,
+        pill: c.vp ? `+${c.vp}⭐` : 'Mina',
+        title: `${SPLENDOR_GEMS[c.bonus].emoji} ${SPLENDOR_GEMS[c.bonus].name}`,
+        desc: `Coste: ${costStr}. Otorga descuento permanente de ${SPLENDOR_GEMS[c.bonus].name}.`,
+        footerLeft: '🔖 Carta Reservada',
+        artUrl: rArtUrl,
+        accent: '#38bdf8',
+        bg: SPLENDOR_GEMS[c.bonus].bg,
+        emoji: SPLENDOR_GEMS[c.bonus].emoji
+      });
       if (aff) el.addEventListener('click', () => send({ type: 'splendor_buy', tier: c.tier, indexOrUid: c.uid, fromReserved: true }));
       extraDockContent.appendChild(el);
     }
@@ -1642,21 +1805,34 @@ function renderSplendor(g, me, mine, els, send, _toast, setTabs, rerender) {
     (g.rows?.[tier] || []).forEach((c, idx) => {
       const aff = mine && canAfford(c);
       const gDef = SPLENDOR_GEMS[c.bonus];
+      const spArtUrl = getGameArtUrl('splendor', getSplendorCardArtKey(c));
       const costStr = Object.entries(c.cost).map(([k, v]) => `${SPLENDOR_GEMS[k].emoji}${v}`).join(' ');
       const el = document.createElement('div');
       el.className = `mk-card ${aff ? 'can-buy' : ''}`;
-      el.style.width = '182px';
+      el.style.width = '186px';
       el.style.borderColor = aff ? '#4ade80' : gDef.hex;
       el.innerHTML = `
         <div class="mk-card-head" style="background:${gDef.bg};">
           <span>${gDef.emoji} ${gDef.name}</span>
           <span style="color:#fde047;font-weight:800;">${c.vp ? `+${c.vp}⭐` : 'Mina'}</span>
         </div>
+        ${cardArtHtml(spArtUrl, `${gDef.name} Nivel ${tier}`, gDef.hex, true)}
         <div class="mk-card-body">
           <div style="font-size:12.5px;font-weight:700;">Coste: ${costStr}</div>
           <div style="display:flex;gap:5px;margin-top:8px;"></div>
         </div>
       `;
+      attachArtZoom(el, openCardPreview, {
+        badge: `SPLENDOR · NIVEL ${tier}`,
+        pill: c.vp ? `+${c.vp}⭐` : 'Mina',
+        title: `${gDef.emoji} ${gDef.name}`,
+        desc: `Coste: ${costStr}. Añade una gema permanente de ${gDef.name} a tu taller.`,
+        footerLeft: `Nivel ${tier}`,
+        artUrl: spArtUrl,
+        accent: gDef.hex,
+        bg: gDef.bg,
+        emoji: gDef.emoji
+      });
       const row = el.querySelector('.mk-card-body > div:last-child');
       if (mine) {
         if (aff) {
