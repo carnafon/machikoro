@@ -476,6 +476,21 @@ export class FujiScene {
     }
   }
 
+  triggerSurvive(seats = [], value) {
+    const transforms = getFujiSeatTransforms(this.lastPlayerCount);
+    const discardPos = new THREE.Vector3(2.1, 0.9, 0);
+    for (const s of seats) {
+      const tr = transforms[s];
+      if (!tr) continue;
+      const mesh = this.createCardMesh(value);
+      const start = new THREE.Vector3(tr.x * 0.57, 0.4, tr.z * 0.57);
+      this.sparkles?.burst(start.clone().add(new THREE.Vector3(0, 1.2, 0)), [0x4ade80, 0xfacc15, 0x38bdf8], 14);
+      mesh.position.copy(start);
+      this.scene.add(mesh);
+      this.flyingCards.push({ mesh, start, end: discardPos, t: 0, duration: 0.62, spin: 8 });
+    }
+  }
+
   triggerFlush(flushedSeat, value) {
     const transforms = getFujiSeatTransforms(this.lastPlayerCount);
     const tr = transforms[flushedSeat];

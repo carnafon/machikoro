@@ -436,8 +436,19 @@ function processEvents(events = []) {
     } else if (ev.type === 'fuji_flushed') {
       fujiScene?.triggerFlush(ev.flushedSeat, ev.flushedValue);
     } else if (ev.type === 'fuji_survived') {
-      if (ev.seat === appState.mySeatIndex) {
-        showToast(`✅ ¡Tu ${ev.value} sobrevivió toda la ronda! Descartas sin robar.`);
+      const seats = Array.isArray(ev.seats) ? ev.seats : [ev.seat];
+      fujiScene?.triggerSurvive(seats, ev.value);
+      if (seats.includes(appState.mySeatIndex)) {
+        if (ev.seat === appState.mySeatIndex) {
+          showToast(
+            seats.length > 1
+              ? `✅ ¡Tu ${ev.value} sobrevivió con aliados! Todos descartáis sin robar.`
+              : `✅ ¡Tu ${ev.value} sobrevivió toda la ronda! Descartas sin robar.`
+          );
+        } else {
+          const leader = appState.game?.players?.[ev.seat]?.name || 'tu aliado';
+          showToast(`🤝 ¡Alianza exitosa! Descartas tu ${ev.value} sin robar junto a ${leader}.`);
+        }
       }
     } else if (ev.type === 'tavern_round_scored') {
       tavernScene?.triggerRoundPayouts(ev.payouts || []);
@@ -3155,7 +3166,7 @@ function renderFujiHUD() {
   fujiHandCards.innerHTML = '';
 
   if (myHand.length === 0) {
-    fujiHandCards.innerHTML = `<div style="padding:14px;color:#fde047;font-weight:700;font-size:13px;">🚨 ¡0 cartas en mano! Si tu carta en mesa sobrevive hasta tu próximo turno, ¡GANAS!</div>`;
+    fujiHandCards.innerHTML = `<div style="padding:14px;color:#fde047;font-weight:700;font-size:13px;">🚨 ¡0 cartas en mano! Si tu carta (o tu alianza) sobrevive hasta descartarse sin ser barrida, ¡GANAS!</div>`;
     return;
   }
 

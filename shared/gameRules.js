@@ -37,19 +37,20 @@ export const GAME_RULES = {
   },
 
   fujiflush: {
-    objective: 'Sé el primero en quedarte sin cartas en la mano logrando que tus cartas sobrevivan una vuelta entera en la mesa.',
-    setup: 'Cada jugador recibe una mano inicial de cartas numeradas del 2 al 20.',
+    objective: 'Sé el primero en quedarte sin cartas en la mano logrando que tus cartas sobrevivan sin ser barridas hasta descartarse.',
+    setup: 'Mazo oficial de 90 cartas (números del 2 al 20). De 3 a 6 jugadores se reparten 6 cartas iniciales; con 7 u 8 jugadores, 5 cartas.',
     turnSteps: [
-      'Si al llegar tu turno tu carta jugada sigue sobre la mesa, ¡la ganas y se descarta definitivamente!',
-      'Juega 1 carta de tu mano frente a ti.',
-      'Si tu carta tiene un valor mayor que otras cartas en mesa, esas cartas menores son barridas y sus dueños roban una carta nueva de reemplazo.'
+      'Al empezar tu turno, si tu carta jugada sigue sobre la mesa, la descartas definitivamente sin robar... ¡y TODOS los aliados que tengan ese mismo número en la mesa también descartan la suya a la vez sin robar!',
+      'Después juegas 1 carta cualquiera de tu mano boca arriba frente a ti (puede ser menor, igual o mayor que las que haya en mesa).',
+      'Si tu carta (o la suma de tu alianza con otras cartas del mismo número) supera estrictamente a otras cartas/grupos en mesa, esos grupos menores son barridos al descarte y sus dueños roban 1 carta nueva en sentido horario.'
     ],
     specialRules: [
-      '¡Alianzas automáticas! Si varios jugadores tienen el MISMO número en la mesa a la vez, sus valores se SUMAN (por ejemplo, dos 5 valen 10) y pueden barrer cartas más altas.',
-      'Si juegas tu última carta pero alguien te la barre antes de que vuelva tu turno, tendrás que robar y seguir jugando.'
+      '¡Alianzas automáticas! Solo se suman cartas con el MISMO número impreso (p. ej., dos 5 valen 10, pero un 10 suelto no se suma a ellos ni los barre por empate).',
+      'Al dar la vuelta y descartarse el primer aliado, TODOS los aliados del mismo número descartan su carta sin robar, aunque todavía no fuera su turno.',
+      '¡Victoria compartida o en turno ajeno! Si al descartarse un grupo uno o varios jugadores se quedan con 0 cartas en mano, ganan inmediatamente (o comparten la victoria).'
     ],
-    victory: 'Gana el primero que consiga quedarse sin cartas en la mano y sin carta pendiente en mesa.',
-    tip: 'Aprovecha los números repetidos de otros jugadores para unirte a su suma y derribar cartas altísimas (16–20).'
+    victory: 'Gana al instante el primer jugador (o aliados simultáneos) que descarte su última carta sin ser barrida.',
+    tip: 'Únete al número de alguien cuyo turno esté a punto de llegar: así te descartas de tu carta en menos de una vuelta... ¡pero cuidado con regalarle la victoria a un rival sin cartas!'
   },
 
   littletavern: {

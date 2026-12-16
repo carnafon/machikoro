@@ -167,10 +167,10 @@ export class FujiFlushGame {
 
     const targetCount = fillWithBots
       ? Math.max(3, Math.min(8, Math.max(humans.length, totalSeats || 5)))
-      : Math.max(2, Math.min(8, humans.length));
+      : Math.min(8, humans.length);
 
-    if (targetCount < 2) {
-      return { ok: false, error: 'Se necesitan al menos 2 jugadores (activa Bots IA o invita amigos).' };
+    if (targetCount < 3) {
+      return { ok: false, error: 'Fuji Flush requiere al menos 3 jugadores (activa Bots IA o invita amigos).' };
     }
 
     // Build official 90-card Fuji Flush deck (2..20)
@@ -268,54 +268,78 @@ export class FujiFlushGame {
     return groups;
   }
 
-  // === START-OF-TURN SURVIVAL CHECK ===
+  // === START-OF-TURN SURVIVAL CHECK (Official Fuji Flush Alliance Discard Rule) ===
 
   resolveTurnStart() {
     const active = this.currentPlayer();
     if (!active || !active.playedCard) return;
 
-    const survivingCard = active.playedCard;
+    const survivingValue = active.playedCard.value;
 
-    // Check Official Fuji Flush Victory (including Shared Alliance Victory!)
-    if (active.hand.length === 0) {
-      const teammates = this.players.filter(
-        (p) =>
-          p.seatIndex !== active.seatIndex &&
-          p.playedCard &&
-          p.playedCard.value === survivingCard.value &&
-          p.hand.length === 0
-      );
-
-      this.discardPile.push(survivingCard);
-      active.playedCard = null;
-      for (const tm of teammates) {
-        this.discardPile.push(tm.playedCard);
-        tm.playedCard = null;
+    // Official rule: when a player's turn comes back around with their card still on the table,
+    // BOTH that player AND ALL allies who currently have the SAME face-up number on the table
+    // discard their matching cards simultaneously WITHOUT drawing replacements!
+    const n = this.players.length;
+    const survivors = [];
+    for (let offset = 0; offset < n; offset++) {
+      const p = this.players[(this.turnIndex + offset) % n];
+      if (p.playedCard && p.playedCard.value === survivingValue) {
+        survivors.push(p);
       }
+    }
 
-      const winners = [active, ...teammates];
-      this.winnerSeat = active.seatIndex;
+    const survivorSeats = survivors.map((p) => p.seatIndex);
+    for (const p of survivors) {
+      this.discardPile.push(p.playedCard);
+      p.playedCard = null;
+    }
+
+    this.emitEvent('fuji_survived', {
+      seat: active.seatIndex,
+      seats: survivorSeats,
+      value: survivingValue
+    });
+
+    // Official victory check: ANY player in the surviving group who now has 0 cards in hand wins!
+    // (You can win on another player's turn or share victory with allies who also emptied their hands!)
+    const winners = survivors.filter((p) => p.hand.length === 0);
+    if (winners.length > 0) {
+      this.winnerSeat = winners[0].seatIndex;
       this.winnerSeats = winners.map((w) => w.seatIndex);
       this.phase = 'finished';
-      this.winReason =
-        winners.length > 1
-          ? `🤝 ¡VICTORIA COMPARTIDA! ${winners.map((w) => w.name).join(' y ')} sobrevivieron juntos con su ${survivingCard.value} sin cartas en mano!`
-          : `🏆 ¡${active.name} pasó su última carta (${survivingCard.value}) sin ser barrida y GANA FUJI FLUSH!`;
+
+      if (winners.length > 1) {
+        this.winReason = `🤝 ¡VICTORIA COMPARTIDA! ${winners.map((w) => w.name).join(' y ')} pasaron juntos su ${survivingValue} sin cartas en mano y GANAN FUJI FLUSH!`;
+      } else if (winners[0].seatIndex !== active.seatIndex) {
+        this.winReason = `🏆 ¡VICTORIA EN ALIANZA! ${winners[0].name} descartó su última carta (${survivingValue}) junto a ${active.name} y GANA FUJI FLUSH!`;
+      } else {
+        this.winReason = `🏆 ¡${active.name} pasó su última carta (${survivingValue}) sin ser barrida y GANA FUJI FLUSH!`;
+      }
 
       this.lastActionSummary = this.winReason;
       this.pushLog(this.winReason, '#facc15');
-      this.emitEvent('victory', { winnerSeat: active.seatIndex, winnerSeats: this.winnerSeats, reason: this.winReason });
+      this.emitEvent('victory', {
+        winnerSeat: this.winnerSeat,
+        winnerSeats: this.winnerSeats,
+        reason: this.winReason
+      });
       return;
     }
 
-    // Card survived! Discard permanently WITHOUT drawing a replacement
-    this.discardPile.push(survivingCard);
-    active.playedCard = null;
-    this.emitEvent('fuji_survived', { seat: active.seatIndex, value: survivingCard.value });
-    this.pushLog(
-      `✅ ¡${active.name} logró pasar su ${survivingCard.value}! Descarta sin robar (${active.hand.length} en mano).`,
-      '#4ade80'
-    );
+    if (survivors.length > 1) {
+      const allyNames = survivors.slice(1).map((p) => p.name).join(', ');
+      this.lastActionSummary = `✅ ¡Alianza de ${survivingValue}! ${active.name} y ${allyNames} descartan sin robar.`;
+      this.pushLog(
+        `✅ ¡Alianza superada! ${active.name} da la vuelta con su ${survivingValue}: descartan sin robar junto a ${allyNames}.`,
+        '#4ade80'
+      );
+    } else {
+      this.lastActionSummary = `✅ ${active.name} pasa su ${survivingValue} y descarta sin robar.`;
+      this.pushLog(
+        `✅ ¡${active.name} logró pasar su ${survivingValue}! Descarta sin robar (${active.hand.length} en mano).`,
+        '#4ade80'
+      );
+    }
   }
 
   // === PLAY CARD & FLUSH ===
@@ -353,27 +377,33 @@ export class FujiFlushGame {
     }
 
     // Flush all OTHER groups whose combined total is strictly LESS than myStrength
+    // Official rule: discard ALL flushed cards first, then each flushed player draws 1 card in clockwise order!
+    const n = this.players.length;
     const flushedPlayers = [];
-    for (const other of this.players) {
+    for (let offset = 1; offset < n; offset++) {
+      const other = this.players[(this.turnIndex + offset) % n];
       if (!other.playedCard || other.playedCard.value === played.value) continue;
       const otherGroup = groups.get(other.playedCard.value);
       if (otherGroup && otherGroup.total < myStrength) {
         const lostVal = other.playedCard.value;
         this.discardPile.push(other.playedCard);
         other.playedCard = null;
-        const drawn = this.drawCard();
-        if (drawn) {
-          other.hand.push(drawn);
-          other.hand.sort((a, b) => a.value - b.value);
-        }
-        flushedPlayers.push({ name: other.name, seat: other.seatIndex, lostVal });
-        this.emitEvent('fuji_flushed', {
-          bySeat: active.seatIndex,
-          flushedSeat: other.seatIndex,
-          flushedValue: lostVal,
-          byStrength: myStrength
-        });
+        flushedPlayers.push({ player: other, name: other.name, seat: other.seatIndex, lostVal });
       }
+    }
+
+    for (const f of flushedPlayers) {
+      const drawn = this.drawCard();
+      if (drawn) {
+        f.player.hand.push(drawn);
+        f.player.hand.sort((a, b) => a.value - b.value);
+      }
+      this.emitEvent('fuji_flushed', {
+        bySeat: active.seatIndex,
+        flushedSeat: f.seat,
+        flushedValue: f.lostVal,
+        byStrength: myStrength
+      });
     }
 
     if (flushedPlayers.length > 0) {
@@ -432,13 +462,19 @@ export class FujiFlushGame {
         }
       }
 
-      // 2. Teaming up is awesome (sheds low/mid cards safely!)
+      // 2. Teaming up is awesome (sheds cards early when the earliest ally's turn arrives!)
       if (allianceCount > 1) {
-        score += 24 + resultingStrength * 0.8;
-        // Careful: don't help a rival with 0 cards win if we still have many cards!
+        const n = this.players.length;
+        const minTurnsUntilDiscard = Math.min(
+          ...existing.seats.map((s) => (s - active.seatIndex + n) % n || n)
+        );
+        // Joining an ally whose turn is very soon lets us discard much faster!
+        score += 24 + resultingStrength * 0.8 + (n - minTurnsUntilDiscard) * 5;
         const helpingZeroHandRival = existing.seats.some((s) => this.players[s].hand.length === 0);
         if (helpingZeroHandRival && active.hand.length > 1) {
-          score -= 80;
+          score -= 120; // Don't hand a solo win to a 0-card rival!
+        } else if (helpingZeroHandRival && active.hand.length === 1) {
+          score += 70; // Shared victory opportunity!
         }
       }
 
