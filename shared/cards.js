@@ -466,8 +466,10 @@ export const LANDMARKS = {
 };
 
 export const ILLUSTRATED_CARD_IDS = new Set([
+  // All 21 Establishments (100% complete!)
   'wheat_field',
   'sushi_bar',
+  'vineyard',
   'bakery',
   'cafe',
   'flower_garden',
@@ -478,8 +480,21 @@ export const ILLUSTRATED_CARD_IDS = new Set([
   'stadium',
   'business_center',
   'hamburger_stand',
+  'furniture_factory',
+  'family_restaurant',
+  'mine',
   'winery',
-  'launch_pad'
+  'apple_orchard',
+  'fruit_market',
+  'food_warehouse',
+  'shopping_district',
+  // Bilbao Landmarks (6/20 illustrated so far; remaining 14 scheduled automatically)
+  'launch_pad',
+  'soda_plant',
+  'publisher',
+  'tech_startup',
+  'temple',
+  'observatory'
 ]);
 
 export function getCardArtUrl(cardId) {
