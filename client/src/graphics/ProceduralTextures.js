@@ -19,8 +19,38 @@ function toTexture(canvas, repeatX = 1, repeatY = 1) {
 }
 
 /**
- * Generates a warm tabletop studio + coastal sunlight PMREM Environment Map
- * for realistic reflections on wood lacquer, brass rims, gold coins, dice, and miniature glass.
+ * Draws the iconic "Baldosa de Bilbao" flower rosette motif onto a 2D canvas context.
+ */
+function drawBaldosaRosette(ctx, cx, cy, r, strokeStyle = 'rgba(255,255,255,0.16)', lineWidth = 1.6) {
+  ctx.save();
+  ctx.strokeStyle = strokeStyle;
+  ctx.lineWidth = lineWidth;
+
+  // Outer flower circle
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 4 signature petals radiating around center
+  const petalR = r * 0.42;
+  const dist = r * 0.44;
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(a) * dist, cy + Math.sin(a) * dist, petalR, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Central rosette circle
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.22, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Generates a warm tabletop studio + Bilbao Ría twilight PMREM Environment Map
+ * for realistic reflections on titanium, wood lacquer, brass rims, gold coins, dice, and glass.
  */
 export function createTabletopEnvironmentMap(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -30,8 +60,8 @@ export function createTabletopEnvironmentMap(renderer) {
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     uniforms: {
-      topColor: { value: new THREE.Color('#3b82f6') },
-      midColor: { value: new THREE.Color('#fef3c7') },
+      topColor: { value: new THREE.Color('#2563eb') },
+      midColor: { value: new THREE.Color('#fde68a') },
       groundColor: { value: new THREE.Color('#271c15') }
     },
     vertexShader: `
@@ -57,7 +87,7 @@ export function createTabletopEnvironmentMap(renderer) {
   });
   envScene.add(new THREE.Mesh(skyGeo, skyMat));
 
-  // Warm overhead studio softboxes for crisp specular highlights on dice & coins
+  // Warm overhead studio softboxes for crisp specular highlights on titanium, dice & coins
   const softboxMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.9, 2.4) });
   const box1 = new THREE.Mesh(new THREE.PlaneGeometry(18, 12), softboxMat);
   box1.position.set(16, 26, 14);
@@ -66,7 +96,7 @@ export function createTabletopEnvironmentMap(renderer) {
 
   const box2 = new THREE.Mesh(
     new THREE.PlaneGeometry(14, 10),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 1.9, 2.5) })
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.9, 2.6) })
   );
   box2.position.set(-20, 18, -16);
   box2.lookAt(0, 0, 0);
@@ -83,7 +113,7 @@ export function createTabletopEnvironmentMap(renderer) {
 }
 
 /**
- * Generates crisp Japanese-style ivory die face materials (red pip on 1, dark obsidian pips on 2–6).
+ * Generates crisp ivory die face materials (Bilbao crimson pip on 1, dark obsidian pips on 2–6).
  */
 export function createDieFaceMaterials() {
   const pipCoords = {
@@ -157,81 +187,126 @@ export function createTabletopMaterials() {
       ctx.fillStyle = `rgb(${tone + 16}, ${tone}, ${Math.max(12, tone - 18)})`;
       ctx.fillRect(0, y, 512, 3);
     }
-    // Fine dark wood pores
     ctx.fillStyle = 'rgba(18, 9, 4, 0.25)';
     for (let i = 0; i < 650; i++) {
       ctx.fillRect(Math.random() * 512, Math.random() * 512, 18 + Math.random() * 44, 1.5);
     }
   }
 
-  // 2. Deluxe Emerald-Teal Baize Felt for Central Dice Arena
+  // 2. Deluxe Ría de Bilbao & Baldosa de Bilbao Baize Felt for Central Dice Arena
   const felt = makeCanvas(512, 512);
   {
     const { ctx } = felt;
-    const grad = ctx.createRadialGradient(256, 256, 30, 256, 256, 256);
-    grad.addColorStop(0, '#0f5c52');
-    grad.addColorStop(1, '#083a36');
+    const grad = ctx.createRadialGradient(256, 256, 26, 256, 256, 256);
+    grad.addColorStop(0, '#0e4c64');
+    grad.addColorStop(0.68, '#0a3346');
+    grad.addColorStop(1, '#072230');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 512);
 
     // Subtle woven felt grain
     for (let i = 0; i < 8500; i++) {
-      const a = Math.random() * 0.08;
+      const a = Math.random() * 0.07;
       ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
       ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
     }
 
-    // Golden Machi Koro 2 compass ring art in center of dice tray
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.32)';
+    // Subtle ring of 12 Baldosa de Bilbao rosettes embossed around the arena border
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2;
+      const rx = 256 + Math.cos(angle) * 184;
+      const ry = 256 + Math.sin(angle) * 184;
+      drawBaldosaRosette(ctx, rx, ry, 20, 'rgba(250, 204, 21, 0.19)', 1.5);
+    }
+
+    // Center subtle watermark Baldosa rosette behind the title
+    drawBaldosaRosette(ctx, 256, 256, 98, 'rgba(226, 232, 240, 0.09)', 2.2);
+
+    // Golden & Bilbao Crimson rings
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.38)';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(256, 256, 214, 0, Math.PI * 2);
+    ctx.arc(256, 256, 224, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(225, 29, 72, 0.42)';
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(256, 256, 152, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
-    ctx.font = '700 32px "Space Grotesk", sans-serif';
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(256, 256, 144, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Central title positioned in the unobstructed lower foreground arc below the 3D dice: MACHI BILBAO
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.62)';
+    ctx.font = '700 28px "Space Grotesk", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('MACHI KORO 2', 256, 256);
+    ctx.fillText('MACHI BILBAO', 256, 330);
+
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.38)';
+    ctx.font = '600 12px "Space Grotesk", sans-serif';
+    ctx.fillText('RÍA DEL NERVIÓN · BOTXO', 256, 358);
   }
 
-  // 3. Player Coastal Town Board Mat (Lush Park + Paved Seaside Promenade)
+  // 3. Player Bilbao District Board Mat (Ría de Bilbao Waterfront + Baldosa Promenade + Green Hills)
   const townMat = makeCanvas(512, 320);
   {
     const { ctx } = townMat;
-    // Soft coastal park green
-    ctx.fillStyle = '#3f7d52';
+    // Cantabrian green Bilbao hills (Artxanda / Pagasarri)
+    ctx.fillStyle = '#336b47';
     ctx.fillRect(0, 0, 512, 320);
 
     // Subtle manicured turf texture
-    for (let i = 0; i < 3500; i++) {
+    for (let i = 0; i < 3400; i++) {
       ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)';
       ctx.fillRect(Math.random() * 512, Math.random() * 320, 3, 3);
     }
 
-    // Landmark Golden Promenade Strip along front edge
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(14, 16, 484, 88);
-    ctx.strokeStyle = '#f59e0b';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(18, 20, 476, 80);
+    // Shimmering Ría de Bilbao water band along the front edge
+    const riaGrad = ctx.createLinearGradient(0, 0, 0, 22);
+    riaGrad.addColorStop(0, '#0369a1');
+    riaGrad.addColorStop(1, '#0284c7');
+    ctx.fillStyle = riaGrad;
+    ctx.fillRect(0, 0, 512, 22);
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.35)';
+    ctx.lineWidth = 1.5;
+    for (let wx = 18; wx < 495; wx += 48) {
+      ctx.beginPath();
+      ctx.moveTo(wx, 10);
+      ctx.quadraticCurveTo(wx + 14, 6, wx + 28, 10);
+      ctx.stroke();
+    }
 
-    // Town streets separating establishment rows
+    // Landmark Promenade ("Paseo de la Ría") paved with Baldosa de Bilbao rosettes!
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(14, 24, 484, 84);
+    for (let bx = 46; bx <= 466; bx += 42) {
+      drawBaldosaRosette(ctx, bx, 46, 15, 'rgba(51, 65, 85, 0.24)', 1.2);
+      drawBaldosaRosette(ctx, bx, 86, 15, 'rgba(51, 65, 85, 0.24)', 1.2);
+    }
+    ctx.strokeStyle = '#be123c';
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(16, 26, 480, 80);
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(21, 31, 470, 70);
+
+    // Bilbao avenues separating establishment rows
     ctx.fillStyle = '#334155';
-    ctx.fillRect(14, 114, 484, 18);
-    ctx.fillRect(14, 208, 484, 12);
+    ctx.fillRect(14, 118, 484, 18);
+    ctx.fillRect(14, 210, 484, 12);
 
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.setLineDash([12, 10]);
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(24, 123);
-    ctx.lineTo(488, 123);
+    ctx.moveTo(24, 127);
+    ctx.lineTo(488, 127);
     ctx.stroke();
   }
 
@@ -248,8 +323,8 @@ export function createTabletopMaterials() {
     }),
     felt: new THREE.MeshStandardMaterial({
       map: feltTex,
-      roughness: 0.92,
-      metalness: 0.02
+      roughness: 0.9,
+      metalness: 0.03
     }),
     townBoard: new THREE.MeshStandardMaterial({
       map: townTex,
@@ -261,6 +336,28 @@ export function createTabletopMaterials() {
       roughness: 0.22,
       metalness: 0.88,
       envMapIntensity: 1.65
+    }),
+    titanium: new THREE.MeshStandardMaterial({
+      color: '#e2e8f0',
+      roughness: 0.16,
+      metalness: 0.92,
+      envMapIntensity: 2.0
+    }),
+    copperGreen: new THREE.MeshStandardMaterial({
+      color: '#0f766e',
+      roughness: 0.36,
+      metalness: 0.62,
+      envMapIntensity: 1.35
+    }),
+    sandstone: new THREE.MeshStandardMaterial({
+      color: '#e7d8be',
+      roughness: 0.58,
+      metalness: 0.05
+    }),
+    ironOre: new THREE.MeshStandardMaterial({
+      color: '#7c2d12',
+      roughness: 0.84,
+      metalness: 0.16
     }),
     goldCoin: new THREE.MeshStandardMaterial({
       color: '#facc15',
@@ -295,7 +392,7 @@ export function createTabletopMaterials() {
       roughness: 0.07,
       metalness: 0.15,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.68,
       envMapIntensity: 1.85
     }),
     warmGlow: new THREE.MeshStandardMaterial({
@@ -322,16 +419,23 @@ export function createTabletopMaterials() {
       roughness: 0.08,
       metalness: 0.12,
       transparent: true,
-      opacity: 0.84,
+      opacity: 0.86,
       envMapIntensity: 1.9
     })
   };
 }
 
 /**
- * Generates crisp illuminated plaque texture for each player's 3D town board nameplate.
+ * Generates crisp illuminated plaque texture for each player's 3D Bilbao district nameplate.
  */
-export function createNameplateTexture(name, coins, landmarkCount, accentHex, isTurn = false) {
+export function createNameplateTexture(
+  name,
+  coins,
+  landmarkCount,
+  accentHex,
+  isTurn = false,
+  districtLabel = 'VILLA DE BILBAO'
+) {
   const { canvas, ctx } = makeCanvas(512, 112);
 
   ctx.fillStyle = isTurn ? '#1e293b' : '#0b1120';
@@ -355,7 +459,7 @@ export function createNameplateTexture(name, coins, landmarkCount, accentHex, is
   ctx.fillStyle = accentHex;
   ctx.font = '600 22px Inter, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(isTurn ? '★ TURNO ACTIVO' : 'CIUDAD COSTERA', 24, 82);
+  ctx.fillText(isTurn ? '★ TURNO ACTIVO' : String(districtLabel || 'VILLA DE BILBAO').toUpperCase(), 24, 82);
 
   ctx.fillStyle = '#e2e8f0';
   ctx.textAlign = 'right';

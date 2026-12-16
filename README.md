@@ -6,8 +6,8 @@ Plataforma web multijugador en **3D ultrarealista (Three.js PBR)** para jugar a 
 
 ## Juegos Incluidos
 
-### 1. 🏙️ Machi Koro 2 (3D · 2–4 jugadores)
-- Reglas oficiales completas: 3 mazos dinámicos (`1–6`, `7–12` y 20 Monumentos con costes progresivos), 3 rondas iniciales de construcción con 5 monedas, elección libre de 1 o 2 dados 3D físicos, orden de activación Rojo → Azul → Verde → Morado, intercambio con Centro de Negocios, relanzamiento con Torre de Radio y victoria con 3 Monumentos o la Plataforma Espacial.
+### 1. 🌉 Machi Bilbao (3D · 2–4 jugadores)
+- Ambientación completa de Bilbao y Bizkaia con las reglas oficiales de Machi Koro 2: 3 mazos dinámicos (`1–6`, `7–12` y 20 Monumentos bilbaínos con costes progresivos), 4 barrios a orillas de la Ría (`Casco Viejo`, `Abandoibarra`, `Deusto` e `Indautxu`), tapete con Baldosa de Bilbao, 3 rondas iniciales de construcción con 5 monedas, elección libre de 1 o 2 dados 3D físicos, orden de activación Rojo → Azul → Verde → Morado, intercambio con Torre Iberdrola, relanzamiento con Antena de Artxanda y victoria con 3 Monumentos o el Museo Guggenheim.
 
 ### 2. 🃏 Trío (3D · 3–6 jugadores)
 - Reglas oficiales de *Trío* (*Nana*, Kaya Miyano): baraja de 36 cartas (`1` al `12`, 3 copias de cada número), manos secretas ordenadas estrictamente de menor a mayor, cartas del centro en 3D interactivas con volteo a 180° al tocar/hacer clic, petición de **Menor ↓** o **Mayor ↑** a cualquier jugador (incluida tu propia mano), pausa de memorización al fallar y bots IA con memoria.
@@ -43,8 +43,8 @@ Plataforma web multijugador en **3D ultrarealista (Three.js PBR)** para jugar a 
 CloudGame/
 ├── shared/
 │   ├── gamesRegistry.js     # Registro de los 9 juegos de Tabletop Ander Games
-│   ├── cards.js             # Catálogo oficial de Machi Koro 2
-│   ├── boardLayout.js       # Coordenadas 3D de Machi Koro 2
+│   ├── cards.js             # Catálogo de cartas y monumentos de Machi Bilbao
+│   ├── boardLayout.js       # Coordenadas 3D y barrios de Machi Bilbao
 │   ├── trioCards.js         # Baraja de 36 cartas y reglas Simple/Picante de Trío
 │   ├── fujiCards.js         # Baraja oficial de 90 cartas (2–20) de Fuji Flush
 │   ├── tavernCards.js       # Clanes, propinas y eventos de Little Tavern
@@ -56,7 +56,7 @@ CloudGame/
 ├── server/
 │   ├── index.js                # Servidor Express + WebSocket multi-juego
 │   ├── RoomManager.js          # Salas multi-juego, gracia móvil de 5 min y reconexión
-│   ├── MachiKoroGame.js        # Motor autoritativo de Machi Koro 2
+│   ├── MachiKoroGame.js        # Motor autoritativo de Machi Bilbao
 │   ├── TrioGame.js             # Motor autoritativo de Trío con privacidad de manos
 │   ├── FujiFlushGame.js        # Motor autoritativo de Fuji Flush + IA táctica
 │   ├── LittleTavernGame.js     # Motor autoritativo de Little Tavern + IA pícara
@@ -77,7 +77,7 @@ CloudGame/
 │           ├── SceneAtmosphere.js   # SkyDomes atmosféricos, partículas 3D, props y chispas
 │           ├── ProceduralTextures.js
 │           ├── MiniatureFactory.js
-│           ├── TabletopScene.js     # Escena 3D de Machi Koro 2
+│           ├── TabletopScene.js     # Escena 3D de Machi Bilbao
 │           ├── TrioScene.js         # Escena 3D de Trío
 │           ├── FujiScene.js         # Escena 3D de Fuji Flush
 │           ├── TavernScene.js       # Escena 3D de Little Tavern

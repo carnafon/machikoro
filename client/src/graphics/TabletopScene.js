@@ -59,20 +59,20 @@ export class TabletopScene {
     this.mats = createTabletopMaterials();
     this.dieMats = createDieFaceMaterials();
 
-    // Atmospheric coastal twilight sky + gentle golden dust + celebration bursts
+    // Atmospheric Bilbao Ría twilight sky + warm golden sparks + celebration bursts
     this.scene.add(
       createSkyDome({
-        topColor: '#071126',
-        midColor: '#172c54',
-        bottomColor: '#3b2839',
+        topColor: '#071022',
+        midColor: '#162d4e',
+        bottomColor: '#482032',
         stars: true,
-        sunColor: 'rgba(251, 191, 36, 0.45)',
+        sunColor: 'rgba(251, 191, 36, 0.48)',
         sunY: 0.2
       })
     );
     this.particles = new AmbientParticleField(this.scene, {
       count: 90,
-      color: 0xfde047,
+      color: 0xfbbf24,
       size: 0.34,
       radius: 36,
       minY: 1.5,
@@ -154,19 +154,26 @@ export class TabletopScene {
     outerRim.castShadow = true;
     this.scene.add(outerRim);
 
-    // Sunken Emerald Felt Central Dice Arena
+    // Sunken Ría de Bilbao Felt Central Dice Arena (rotated so MACHI BILBAO reads horizontally)
     const feltDisc = new THREE.Mesh(new THREE.CylinderGeometry(11.1, 11.1, 0.24, 48), this.mats.felt);
     feltDisc.position.y = 0.04;
+    feltDisc.rotation.y = Math.PI / 2;
     feltDisc.receiveShadow = true;
     this.scene.add(feltDisc);
+
+    // Subtle shimmering Ría de Bilbao water channel ring encircling the dice arena
+    const riaRing = new THREE.Mesh(new THREE.RingGeometry(11.4, 12.15, 48), this.mats.water);
+    riaRing.rotation.x = -Math.PI / 2;
+    riaRing.position.y = 0.05;
+    this.scene.add(riaRing);
 
     // Decorative Bank Gold Coin Vault sitting beside the arena rim
     const vaultGroup = new THREE.Group();
     const coinGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.12, 18);
     for (let s = 0; s < 4; s++) {
       const angle = (s / 4) * Math.PI * 2 + Math.PI / 4;
-      const sx = Math.cos(angle) * 12.6;
-      const sz = Math.sin(angle) * 12.6;
+      const sx = Math.cos(angle) * 13.0;
+      const sz = Math.sin(angle) * 13.0;
       for (let h = 0; h < 6; h++) {
         const c = new THREE.Mesh(coinGeo, this.mats.goldCoin);
         c.position.set(sx, 0.08 + h * 0.13, sz);
@@ -235,8 +242,8 @@ export class TabletopScene {
         group.add(pad);
       }
 
-      // Dynamic angled Nameplate standing at the back edge of the town
-      const initTex = createNameplateTexture(seat.label, 5, 0, seat.defaultColor, false);
+      // Dynamic angled Nameplate standing at the back edge of the Bilbao district board
+      const initTex = createNameplateTexture(seat.label, 5, 0, seat.defaultColor, false, seat.label);
       const plateMat = new THREE.MeshStandardMaterial({
         map: initTex,
         emissive: '#ffffff',
@@ -265,6 +272,7 @@ export class TabletopScene {
       this.scene.add(group);
       this.seatVisuals.push({
         seatIndex: seat.seatIndex,
+        districtLabel: seat.label,
         group,
         frameMat,
         plateMat,
@@ -300,7 +308,14 @@ export class TabletopScene {
       const plateSig = `${player.name}|${player.coins}|${player.landmarks.length}|${player.color}|${isTurn}`;
       if (vis.lastPlateSig !== plateSig) {
         vis.lastPlateSig = plateSig;
-        const tex = createNameplateTexture(player.name, player.coins, player.landmarks.length, player.color, isTurn);
+        const tex = createNameplateTexture(
+          player.name,
+          player.coins,
+          player.landmarks.length,
+          player.color,
+          isTurn,
+          vis.districtLabel
+        );
         if (vis.plateMat.map) vis.plateMat.map.dispose();
         vis.plateMat.map = tex;
         vis.plateMat.emissiveMap = tex;
@@ -455,7 +470,7 @@ export class TabletopScene {
           s.die.position.copy(s.endPos);
           s.die.quaternion.copy(s.targetQuat);
         }
-        this.sparkles?.burst(new THREE.Vector3(0, 1.8, 0), [0xfacc15, 0x38bdf8, 0xfbbf24], 16);
+        this.sparkles?.burst(new THREE.Vector3(0, 1.8, 0), [0xe11d48, 0xfacc15, 0x38bdf8], 16);
         this.diceAnim = null;
       }
     }

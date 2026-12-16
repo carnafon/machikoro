@@ -598,7 +598,7 @@ body,
   border: 1px solid rgba(255, 255, 255, 0.24);
 }
 
-/* === BOTTOM 3-ROW MACHI KORO 2 MARKET DOCK === */
+/* === BOTTOM 3-ROW MACHI BILBAO MARKET DOCK === */
 .hud-bottom {
   position: absolute;
   left: 8px;
@@ -1367,7 +1367,7 @@ body,
 /* ========================================================= */
 
 /* Per-game dynamic HUD accent palette */
-#hud[data-game='machikoro2'] { --game-accent: #f59e0b; --game-glow: rgba(245, 158, 11, 0.42); }
+#hud[data-game='machikoro2'] { --game-accent: #f43f5e; --game-glow: rgba(244, 63, 94, 0.45); }
 #hud[data-game='trio'] { --game-accent: #c084fc; --game-glow: rgba(192, 132, 252, 0.45); }
 #hud[data-game='fujiflush'] { --game-accent: #fb7185; --game-glow: rgba(244, 63, 94, 0.45); }
 #hud[data-game='littletavern'] { --game-accent: #34d399; --game-glow: rgba(16, 185, 129, 0.45); }

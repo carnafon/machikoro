@@ -1,7 +1,7 @@
 {
   "name": "tabletop-ander-games",
   "version": "3.0.0",
-  "description": "Tabletop Ander Games — Plataforma multijugador 3D de juegos de mesa en navegador (Machi Koro 2, Trío y más)",
+  "description": "Tabletop Ander Games — Plataforma multijugador 3D de juegos de mesa en navegador (Machi Bilbao, Trío y más)",
   "type": "module",
   "scripts": {
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",

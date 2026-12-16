@@ -1,25 +1,25 @@
 /**
- * Official Machi Koro 2 Card Definitions:
+ * Machi Bilbao — Card & Monument Definitions (Machi Koro 2 ruleset rethemed to Bilbao & Bizkaia):
  * - Low Deck (1–6 Establishments)
  * - High Deck (7–12 Establishments)
- * - Landmarks Deck (20 Unique Landmarks with 1st / 2nd / 3rd tiered costs)
+ * - Landmarks Deck (20 Iconic Bilbao Monuments with 1st / 2nd / 3rd tiered costs)
  */
 
 export const CARD_COLORS = {
-  blue: { id: 'blue', label: 'Industria Primaria', hex: '#2563eb', soft: '#3b82f6', triggerText: 'Turno de cualquiera' },
-  green: { id: 'green', label: 'Comercio / Fábrica', hex: '#16a34a', soft: '#22c55e', triggerText: 'Solo tu turno' },
-  red: { id: 'red', label: 'Restaurante', hex: '#dc2626', soft: '#ef4444', triggerText: 'Turno de rivales' },
-  purple: { id: 'purple', label: 'Gran Establecimiento', hex: '#9333ea', soft: '#a855f7', triggerText: 'Solo tu turno' },
-  landmark: { id: 'landmark', label: 'Monumento', hex: '#d97706', soft: '#f59e0b', triggerText: 'Efecto especial' }
+  blue: { id: 'blue', label: 'Primario / Baserri', hex: '#2563eb', soft: '#3b82f6', triggerText: 'Turno de cualquiera' },
+  green: { id: 'green', label: 'Comercio / Industria', hex: '#16a34a', soft: '#22c55e', triggerText: 'Solo tu turno' },
+  red: { id: 'red', label: 'Hostelería / Pintxos', hex: '#dc2626', soft: '#ef4444', triggerText: 'Turno de rivales' },
+  purple: { id: 'purple', label: 'Emblema de Bilbao', hex: '#9333ea', soft: '#a855f7', triggerText: 'Solo tu turno' },
+  landmark: { id: 'landmark', label: 'Monumento de Bilbao', hex: '#d97706', soft: '#f59e0b', triggerText: 'Efecto especial' }
 };
 
 export const ICONS = {
-  wheat: { id: 'wheat', emoji: '🌾', label: 'Cultivo' },
-  bread: { id: 'bread', emoji: '🍞', label: 'Comercio' },
-  cup: { id: 'cup', emoji: '☕', label: 'Restaurante' },
-  gear: { id: 'gear', emoji: '⚙️', label: 'Recurso' },
-  factory: { id: 'factory', emoji: '🏭', label: 'Fábrica' },
-  tower: { id: 'tower', emoji: '🏢', label: 'Corporativo' },
+  wheat: { id: 'wheat', emoji: '🌾', label: 'Baserri' },
+  bread: { id: 'bread', emoji: '🥐', label: 'Comercio' },
+  cup: { id: 'cup', emoji: '🍻', label: 'Hostelería' },
+  gear: { id: 'gear', emoji: '⚙️', label: 'Monte / Mina' },
+  factory: { id: 'factory', emoji: '🏭', label: 'Industria' },
+  tower: { id: 'tower', emoji: '🏢', label: 'Emblema' },
   landmark: { id: 'landmark', emoji: '🏛️', label: 'Monumento' }
 };
 
@@ -28,7 +28,7 @@ export const ESTABLISHMENTS = {
   wheat_field: {
     id: 'wheat_field',
     deck: 'low',
-    name: 'Campo de Trigo',
+    name: 'Baserri de Artxanda',
     color: 'blue',
     icon: 'wheat',
     emoji: '🌾',
@@ -41,10 +41,10 @@ export const ESTABLISHMENTS = {
   sushi_bar: {
     id: 'sushi_bar',
     deck: 'low',
-    name: 'Bar de Sushi',
+    name: 'Bar de Pintxos',
     color: 'red',
     icon: 'cup',
-    emoji: '🍣',
+    emoji: '🍢',
     cost: 2,
     rolls: [1],
     copies: 4,
@@ -54,10 +54,10 @@ export const ESTABLISHMENTS = {
   bakery: {
     id: 'bakery',
     deck: 'low',
-    name: 'Panadería',
+    name: 'Pastelería de Carolinas',
     color: 'green',
     icon: 'bread',
-    emoji: '🥐',
+    emoji: '🍰',
     cost: 1,
     rolls: [2, 3],
     copies: 5,
@@ -67,7 +67,7 @@ export const ESTABLISHMENTS = {
   cafe: {
     id: 'cafe',
     deck: 'low',
-    name: 'Cafetería',
+    name: 'Café Iruña',
     color: 'red',
     icon: 'cup',
     emoji: '☕',
@@ -80,7 +80,7 @@ export const ESTABLISHMENTS = {
   flower_garden: {
     id: 'flower_garden',
     deck: 'low',
-    name: 'Jardín de Flores',
+    name: 'Jardines de Albia',
     color: 'blue',
     icon: 'wheat',
     emoji: '🌷',
@@ -93,7 +93,7 @@ export const ESTABLISHMENTS = {
   convenience_store: {
     id: 'convenience_store',
     deck: 'low',
-    name: 'Tienda 24h',
+    name: 'Ultramarinos Siete Calles',
     color: 'green',
     icon: 'bread',
     emoji: '🏪',
@@ -106,7 +106,7 @@ export const ESTABLISHMENTS = {
   forest: {
     id: 'forest',
     deck: 'low',
-    name: 'Bosque',
+    name: 'Monte Pagasarri',
     color: 'blue',
     icon: 'gear',
     emoji: '🌲',
@@ -119,10 +119,10 @@ export const ESTABLISHMENTS = {
   corn_field: {
     id: 'corn_field',
     deck: 'low',
-    name: 'Maizal',
+    name: 'Huerta de Gernika',
     color: 'blue',
     icon: 'wheat',
-    emoji: '🌽',
+    emoji: '🌿',
     cost: 2,
     rolls: [5, 6],
     copies: 4,
@@ -132,7 +132,7 @@ export const ESTABLISHMENTS = {
   flower_shop: {
     id: 'flower_shop',
     deck: 'low',
-    name: 'Floristería',
+    name: 'Floristería del Arenal',
     color: 'green',
     icon: 'bread',
     emoji: '💐',
@@ -140,12 +140,12 @@ export const ESTABLISHMENTS = {
     rolls: [6],
     copies: 4,
     effect: { type: 'per_card_id', targetCardId: 'flower_garden', amount: 3 },
-    desc: 'Recibe 3 monedas por cada Jardín de Flores tuyo (en tu turno).'
+    desc: 'Recibe 3 monedas por cada Jardines de Albia tuyo (en tu turno).'
   },
   stadium: {
     id: 'stadium',
     deck: 'low',
-    name: 'Estadio',
+    name: 'San Mamés',
     color: 'purple',
     icon: 'tower',
     emoji: '🏟️',
@@ -158,10 +158,10 @@ export const ESTABLISHMENTS = {
   business_center: {
     id: 'business_center',
     deck: 'low',
-    name: 'Centro de Negocios',
+    name: 'Torre Iberdrola',
     color: 'purple',
     icon: 'tower',
-    emoji: '💼',
+    emoji: '🏢',
     cost: 6,
     rolls: [6],
     copies: 3,
@@ -173,7 +173,7 @@ export const ESTABLISHMENTS = {
   vineyard: {
     id: 'vineyard',
     deck: 'high',
-    name: 'Viñedo',
+    name: 'Viñedo de Txakoli',
     color: 'blue',
     icon: 'wheat',
     emoji: '🍇',
@@ -186,10 +186,10 @@ export const ESTABLISHMENTS = {
   hamburger_stand: {
     id: 'hamburger_stand',
     deck: 'high',
-    name: 'Hamburguesería',
+    name: 'Bar de Pozas',
     color: 'red',
     icon: 'cup',
-    emoji: '🍔',
+    emoji: '🍺',
     cost: 1,
     rolls: [8],
     copies: 5,
@@ -199,33 +199,33 @@ export const ESTABLISHMENTS = {
   furniture_factory: {
     id: 'furniture_factory',
     deck: 'high',
-    name: 'Fábrica de Muebles',
+    name: 'Astilleros de la Ría',
     color: 'green',
     icon: 'factory',
-    emoji: '🪑',
+    emoji: '🚢',
     cost: 3,
     rolls: [8],
     copies: 4,
     effect: { type: 'per_icon', targetIcon: 'gear', amount: 3 },
-    desc: 'Recibe 3 monedas por cada carta ⚙️ (Bosque/Mina) tuya.'
+    desc: 'Recibe 3 monedas por cada carta ⚙️ (Pagasarri/Minas) tuya.'
   },
   winery: {
     id: 'winery',
     deck: 'high',
-    name: 'Bodega',
+    name: 'Bodega de Txakoli',
     color: 'green',
     icon: 'factory',
-    emoji: '🍷',
+    emoji: '🥂',
     cost: 3,
     rolls: [9],
     copies: 4,
     effect: { type: 'per_card_id', targetCardId: 'vineyard', amount: 6 },
-    desc: 'Recibe 6 monedas por cada Viñedo tuyo (en tu turno).'
+    desc: 'Recibe 6 monedas por cada Viñedo de Txakoli tuyo (en tu turno).'
   },
   family_restaurant: {
     id: 'family_restaurant',
     deck: 'high',
-    name: 'Restaurante Familiar',
+    name: 'Asador del Casco Viejo',
     color: 'red',
     icon: 'cup',
     emoji: '🍽️',
@@ -238,7 +238,7 @@ export const ESTABLISHMENTS = {
   mine: {
     id: 'mine',
     deck: 'high',
-    name: 'Mina',
+    name: 'Minas de Miribilla',
     color: 'blue',
     icon: 'gear',
     emoji: '⛏️',
@@ -251,7 +251,7 @@ export const ESTABLISHMENTS = {
   apple_orchard: {
     id: 'apple_orchard',
     deck: 'high',
-    name: 'Manzanal',
+    name: 'Manzanal de Sagardoa',
     color: 'blue',
     icon: 'wheat',
     emoji: '🍎',
@@ -264,7 +264,7 @@ export const ESTABLISHMENTS = {
   fruit_market: {
     id: 'fruit_market',
     deck: 'high',
-    name: 'Mercado de Frutas',
+    name: 'Mercado de la Ribera',
     color: 'green',
     icon: 'factory',
     emoji: '🧺',
@@ -277,20 +277,20 @@ export const ESTABLISHMENTS = {
   food_warehouse: {
     id: 'food_warehouse',
     deck: 'high',
-    name: 'Almacén Alimentos',
+    name: 'Lonja de Bacalao',
     color: 'green',
     icon: 'factory',
-    emoji: '📦',
+    emoji: '🐟',
     cost: 4,
     rolls: [11, 12],
     copies: 4,
     effect: { type: 'per_icon', targetIcon: 'cup', amount: 2 },
-    desc: 'Recibe 2 monedas por cada Restaurante ☕ tuyo (en tu turno).'
+    desc: 'Recibe 2 monedas por cada Hostelería 🍻 tuya (en tu turno).'
   },
   shopping_district: {
     id: 'shopping_district',
     deck: 'high',
-    name: 'Distrito Comercial',
+    name: 'Gran Vía Don Diego',
     color: 'purple',
     icon: 'tower',
     emoji: '🏬',
@@ -305,15 +305,15 @@ export const ESTABLISHMENTS = {
 export const LANDMARKS = {
   launch_pad: {
     id: 'launch_pad',
-    name: 'Plataforma Espacial',
-    emoji: '🚀',
+    name: 'Museo Guggenheim',
+    emoji: '✨',
     costs: [45, 38, 22],
     scope: 'instant',
-    desc: '¡VICTORIA INMEDIATA! Ganas la partida al instante al construirla.'
+    desc: '¡VICTORIA INMEDIATA! Alzas el icono de titanio junto a la Ría y ganas al instante.'
   },
   amusement_park: {
     id: 'amusement_park',
-    name: 'Parque de Atracciones',
+    name: 'Feria de Aste Nagusia',
     emoji: '🎡',
     costs: [12, 16, 22],
     scope: 'global',
@@ -321,7 +321,7 @@ export const LANDMARKS = {
   },
   radio_tower: {
     id: 'radio_tower',
-    name: 'Torre de Radio',
+    name: 'Antena de Artxanda',
     emoji: '📡',
     costs: [12, 16, 22],
     scope: 'owner',
@@ -329,7 +329,7 @@ export const LANDMARKS = {
   },
   airport: {
     id: 'airport',
-    name: 'Aeropuerto',
+    name: 'Aeropuerto de Loiu',
     emoji: '✈️',
     costs: [10, 16, 22],
     scope: 'global',
@@ -337,31 +337,31 @@ export const LANDMARKS = {
   },
   shopping_mall: {
     id: 'shopping_mall',
-    name: 'Centro Comercial',
+    name: 'Centro Zubiarte',
     emoji: '🛍️',
     costs: [10, 14, 22],
     scope: 'global',
-    desc: 'Todos: tus cartas con 🍞 o ☕ producen +1 moneda extra.'
+    desc: 'Todos: tus cartas con 🥐 o 🍻 producen +1 moneda extra.'
   },
   farmers_market: {
     id: 'farmers_market',
-    name: 'Mercado Agrícola',
+    name: 'Feria de Santo Tomás',
     emoji: '🚜',
     costs: [10, 14, 22],
     scope: 'global',
-    desc: 'Todos: tus cartas de cultivo 🌾 producen +1 moneda extra.'
+    desc: 'Todos: tus cartas de baserri 🌾 producen +1 moneda extra.'
   },
   forge: {
     id: 'forge',
-    name: 'Forja Industrial',
+    name: 'Altos Hornos de Bizkaia',
     emoji: '⚒️',
     costs: [10, 14, 22],
     scope: 'global',
-    desc: 'Todos: tus cartas de recurso ⚙️ o fábrica 🏭 dan +1 moneda extra.'
+    desc: 'Todos: tus cartas de monte ⚙️ o industria 🏭 dan +1 moneda extra.'
   },
   charterhouse: {
     id: 'charterhouse',
-    name: 'Casa Beneficencia',
+    name: 'Casa de Misericordia',
     emoji: '🏡',
     costs: [10, 14, 22],
     scope: 'global',
@@ -369,23 +369,23 @@ export const LANDMARKS = {
   },
   french_restaurant: {
     id: 'french_restaurant',
-    name: 'Bistró Francés',
+    name: 'Plaza Nueva',
     emoji: '🍷',
     costs: [10, 14, 22],
     scope: 'global',
-    desc: 'Todos: los restaurantes rojos ☕ roban +1 moneda adicional.'
+    desc: 'Todos: la hostelería roja 🍻 roba +1 moneda adicional.'
   },
   observatory: {
     id: 'observatory',
-    name: 'Observatorio',
-    emoji: '🔭',
+    name: 'Funicular de Artxanda',
+    emoji: '🚡',
     costs: [12, 16, 22],
     scope: 'owner',
     desc: 'Solo tú: cada vez que saques 10, 11 o 12 ganas +5 monedas extra.'
   },
   tv_station: {
     id: 'tv_station',
-    name: 'Estación de TV',
+    name: 'Sede de EiTB',
     emoji: '📺',
     costs: [12, 16, 22],
     scope: 'instant',
@@ -393,7 +393,7 @@ export const LANDMARKS = {
   },
   museum: {
     id: 'museum',
-    name: 'Museo Nacional',
+    name: 'Museo de Bellas Artes',
     emoji: '🏛️',
     costs: [12, 16, 22],
     scope: 'instant',
@@ -401,7 +401,7 @@ export const LANDMARKS = {
   },
   park: {
     id: 'park',
-    name: 'Parque Central',
+    name: 'Parque de Doña Casilda',
     emoji: '🌳',
     costs: [12, 16, 22],
     scope: 'instant',
@@ -409,55 +409,55 @@ export const LANDMARKS = {
   },
   publisher: {
     id: 'publisher',
-    name: 'Editorial',
-    emoji: '📰',
+    name: 'Teatro Arriaga',
+    emoji: '🎭',
     costs: [10, 16, 22],
     scope: 'instant',
-    desc: 'Al construirla: cada rival te paga 1 moneda por cada 🍞 o ☕ que tenga.'
+    desc: 'Al construirlo: cada rival te paga 1 moneda por cada 🥐 o 🍻 que tenga.'
   },
   loan_office: {
     id: 'loan_office',
-    name: 'Oficina Préstamos',
+    name: 'Palacio de la Diputación',
     emoji: '🏦',
     costs: [10, 14, 22],
     scope: 'instant',
-    desc: 'Al construirla: recibes un bono instantáneo de +6 monedas.'
+    desc: 'Al construirlo: recibes un bono instantáneo de +6 monedas.'
   },
   tech_startup: {
     id: 'tech_startup',
-    name: 'Startup Tech',
-    emoji: '💡',
+    name: 'Metro Bilbao (Fosterito)',
+    emoji: '🚇',
     costs: [10, 16, 22],
     scope: 'owner',
     desc: 'Solo tú: al final de cada turno propio recibes +2 monedas pasivas.'
   },
   temple: {
     id: 'temple',
-    name: 'Templo Antiguo',
-    emoji: '⛩️',
+    name: 'Basílica de Begoña',
+    emoji: '⛪',
     costs: [12, 16, 22],
     scope: 'global',
     desc: 'Todos: cuando sacas dobles, cada rival te entrega 1 moneda.'
   },
   soda_plant: {
     id: 'soda_plant',
-    name: 'Planta Refrescos',
-    emoji: '🥤',
+    name: 'Puente Zubizuri',
+    emoji: '🌉',
     costs: [10, 16, 22],
     scope: 'global',
-    desc: 'Todos: al sacar 7 o más, cobras +1 moneda por cada ☕ que tengas.'
+    desc: 'Todos: al sacar 7 o más, cobras +1 moneda por cada 🍻 que tengas.'
   },
   exhibit_hall: {
     id: 'exhibit_hall',
-    name: 'Sala Exposiciones',
+    name: 'Azkuna Zentroa',
     emoji: '🖼️',
     costs: [12, 16, 22],
     scope: 'instant',
-    desc: 'Al construirla: cobras 2 monedas por cada establecimiento distinto que tengas.'
+    desc: 'Al construirlo: cobras 2 monedas por cada establecimiento distinto que tengas.'
   },
   city_hall: {
     id: 'city_hall',
-    name: 'Ayuntamiento',
+    name: 'Ayuntamiento de Bilbao',
     emoji: '⚖️',
     costs: [10, 14, 22],
     scope: 'global',

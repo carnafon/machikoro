@@ -49,7 +49,7 @@
       </div>
 
       <!-- ========================================================= -->
-      <!-- 2. GAME LOBBY OVERLAY (Machi Koro 2 OR Trío)              -->
+      <!-- 2. GAME LOBBY OVERLAY (Machi Bilbao & more)             -->
       <!-- ========================================================= -->
       <div id="lobby-overlay" class="overlay-screen hidden">
         <div class="lobby-card">
@@ -58,7 +58,7 @@
             <span id="lobby-game-badge" class="lobby-badge" style="margin:0;">3D MULTIJUGADOR</span>
           </div>
 
-          <h1 id="lobby-title" class="lobby-title">Machi Koro <span>2 · 3D</span></h1>
+          <h1 id="lobby-title" class="lobby-title">Machi <span>Bilbao · 3D</span></h1>
           <p id="lobby-subtitle" class="lobby-subtitle"></p>
           <div style="margin:-4px 0 12px;">
             <button type="button" id="btn-lobby-rules" class="btn-rules-inline">📖 Cómo jugar a este juego</button>
@@ -68,7 +68,7 @@
             <!-- Prominent Invite Card when opening ?room=CODE -->
             <div id="invite-banner" class="invite-banner hidden">
               <div class="invite-banner-text">
-                🎉 Te han invitado a la mesa <strong id="invite-banner-code">MK2-XXXX</strong>
+                🎉 Te han invitado a la mesa <strong id="invite-banner-code">BIL-XXXX</strong>
               </div>
               <button id="btn-accept-invite" class="btn-accent" style="width:100%;padding:12px;font-size:15px;">
                 ✅ Unirme ahora a esta partida
@@ -243,7 +243,7 @@
 
         <div id="turn-banner" class="turn-banner"></div>
 
-        <!-- Machi Koro 2: Global Active Landmarks Strip -->
+        <!-- Machi Bilbao: Global Active Landmarks Strip -->
         <div id="global-landmarks-strip" class="global-landmarks-strip hidden"></div>
 
         <!-- Trío: Current Turn Revealed Cards Strip -->
@@ -260,7 +260,7 @@
           <button id="btn-cam-rotate" class="cam-btn" title="Rotar 45°">🔄</button>
         </div>
 
-        <!-- Machi Koro 2 Floating Action Bar -->
+        <!-- Machi Bilbao Floating Action Bar -->
         <div id="action-bar" class="action-bar hidden"></div>
 
         <!-- History & Chat Drawer (Shared) -->
@@ -281,14 +281,14 @@
           </form>
         </aside>
 
-        <!-- MACHI KORO 2: Bottom 3-Row Market Dock -->
+        <!-- MACHI BILBAO: Bottom 3-Row Market Dock -->
         <footer id="market-dock" class="hud-bottom hidden">
           <div class="dock-header-row">
             <div class="dock-tabs">
               <button class="dock-tab active" data-row="low">🎲 Mazo 1–6 <span id="badge-low" class="tab-count"></span></button>
               <button class="dock-tab" data-row="high">🎲🎲 Mazo 7–12 <span id="badge-high" class="tab-count"></span></button>
               <button class="dock-tab gold-tab" data-row="landmarks">🏛️ Monumentos <span id="badge-lm" class="tab-count"></span></button>
-              <button class="dock-tab" data-row="my_town">🏘️ Mi Ciudad</button>
+              <button class="dock-tab" data-row="my_town">🏘️ Mi Bilbao</button>
             </div>
             <button id="btn-collapse-dock" class="collapse-btn" title="Mostrar u ocultar mercado">▾</button>
           </div>
@@ -420,12 +420,12 @@
         </footer>
       </div>
 
-      <!-- MACHI KORO 2: BUSINESS CENTER SWAP MODAL -->
+      <!-- MACHI BILBAO: TORRE IBERDROLA SWAP MODAL -->
       <div id="swap-modal" class="overlay-screen hidden">
         <div class="lobby-card" style="max-width:520px;">
-          <div class="lobby-badge">💼 CENTRO DE NEGOCIOS (6)</div>
+          <div class="lobby-badge">🏢 TORRE IBERDROLA (6)</div>
           <h2 class="lobby-title" style="font-size:22px;">Intercambiar <span>Establecimiento</span></h2>
-          <p class="lobby-subtitle">Elige 1 establecimiento de tu ciudad y 1 de un rival para intercambiarlos.</p>
+          <p class="lobby-subtitle">Elige 1 establecimiento de tu barrio de Bilbao y 1 de un rival para intercambiarlos.</p>
           <div id="swap-content" class="swap-grid"></div>
           <div class="lobby-actions" style="margin-top:12px;flex-direction:row;">
             <button id="btn-confirm-swap" class="btn-primary" style="flex:1;">Confirmar Intercambio</button>

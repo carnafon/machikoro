@@ -3401,7 +3401,7 @@ function renderTrioHUD() {
 }
 
 // =========================================================================
-// MACHI KORO 2 HUD RENDERERS (Preserved & Polished)
+// MACHI BILBAO HUD RENDERERS (Preserved & Polished)
 // =========================================================================
 function renderMachiKoroHUD() {
   const g = appState.game;
@@ -3436,11 +3436,15 @@ function renderMachiKoroHUD() {
   } else if (g.phase === 'roll') {
     turnBanner.textContent = mine ? '🎲 ¡TU TURNO! Elige tirar 1 o 2 dados' : `🎲 Turno de ${active?.name} · Tirando dados...`;
   } else if (g.phase === 'reroll_decision') {
+    const rt = LANDMARKS.radio_tower;
     turnBanner.textContent = mine
-      ? `📡 Torre de Radio · Sacaste ${g.lastRoll?.sum}: ¿mantener o relanzar?`
-      : `📡 ${active?.name} decide con la Torre de Radio...`;
+      ? `${rt.emoji} ${rt.name} · Sacaste ${g.lastRoll?.sum}: ¿mantener o relanzar?`
+      : `${rt.emoji} ${active?.name} decide con ${rt.name}...`;
   } else if (g.phase === 'swap_decision') {
-    turnBanner.textContent = mine ? '💼 Centro de Negocios · Elige el intercambio' : `💼 ${active?.name} intercambia cartas...`;
+    const bc = ESTABLISHMENTS.business_center;
+    turnBanner.textContent = mine
+      ? `${bc.emoji} ${bc.name} · Elige el intercambio`
+      : `${bc.emoji} ${active?.name} intercambia establecimientos...`;
   } else if (g.phase === 'buy') {
     const r = g.lastRoll ? `🎲 ${g.lastRoll.dice.join('+')} = ${g.lastRoll.sum} · ` : '';
     turnBanner.textContent = mine ? `${r}¡Compra 1 carta o pasa turno!` : `${r}${active?.name} está construyendo...`;
@@ -3500,7 +3504,7 @@ function renderMachiKoroHUD() {
       const hasAirport = g.phase === 'buy' && g.players.some((p) => p.landmarks.includes('airport'));
       const bPass = document.createElement('button');
       bPass.className = 'act-btn act-pass';
-      bPass.textContent = hasAirport ? '✈️ Pasar (+5🪙 Aeropuerto)' : '⏭️ Pasar / Ahorrar';
+      bPass.textContent = hasAirport ? `✈️ Pasar (+5🪙 ${LANDMARKS.airport.name})` : '⏭️ Pasar / Ahorrar';
       bPass.addEventListener('click', () => client.send({ type: 'pass' }));
       actionBar.appendChild(bPass);
     }
@@ -3527,7 +3531,7 @@ function renderMachiKoroMarket() {
     if (!me) return;
     const ests = Object.entries(me.establishments);
     if (ests.length === 0 && me.landmarks.length === 0) {
-      marketCards.innerHTML = `<div style="padding:14px;color:#94a3b8;font-size:13px;">Aún no tienes edificios. ¡Compra tu primer establecimiento en el Mazo 1–6!</div>`;
+      marketCards.innerHTML = `<div style="padding:14px;color:#94a3b8;font-size:13px;">Aún no tienes edificios en tu Bilbao. ¡Compra tu primer establecimiento en el Mazo 1–6!</div>`;
       return;
     }
     for (const lmId of me.landmarks) {

@@ -5,19 +5,19 @@
 
 export const GAME_RULES = {
   machikoro2: {
-    objective: 'Sé el primero en construir 3 Monumentos en tu ciudad costera usando los ingresos que generan tus establecimientos con los dados.',
-    setup: 'Cada jugador empieza con 5 monedas y 3 rondas iniciales de presupuesto para elegir sus primeros establecimientos del mercado compartido.',
+    objective: 'Sé el primero en levantar 3 Monumentos emblemáticos de Bilbao (o el Museo Guggenheim) usando los ingresos que generan tus locales bilbaínos con los dados.',
+    setup: 'Cada jugador empieza en su barrio de la Ría con 5 monedas y 3 rondas iniciales de presupuesto para abrir sus primeros establecimientos del mercado compartido.',
     turnSteps: [
-      'Lanza 1 o 2 dados según te convenga para activar los números de tus cartas.',
-      'Se resuelven los efectos por color: primero Rojas (robas monedas al jugador activo), luego Azules (todos cobran), Verdes (solo el jugador activo) y Moradas (efectos especiales/intercambios).',
-      'Compra 1 establecimiento del mercado o 1 Monumento (o pasa para ahorrar monedas).'
+      'Lanza 1 o 2 dados según te convenga para activar los números de tus cartas de Bilbao.',
+      'Se resuelven los efectos por color: primero Rojas (Hostelería y pintxos, cobran al jugador activo), luego Azules (Sector Primario, cobran todos), Verdes (Comercio e Industria, solo el jugador activo) y Moradas (Grandes Emblemas como San Mamés o Torre Iberdrola).',
+      'Construye 1 establecimiento del mercado o 1 Monumento de Bilbao (o pasa para ahorrar monedas).'
     ],
     specialRules: [
-      'Los Monumentos construidos otorgan efectos permanentes globales o personales (como volver a tirar con dobles o +1 moneda extra).',
-      'Si te quedas sin monedas al comprar, el banco te garantiza una moneda de ayuda al empezar tu compra.'
+      'Los Monumentos bilbaínos (como el Aeropuerto de Loiu, el Metro Fosterito, el Funicular de Artxanda o la Feria de Aste Nagusia) otorgan efectos permanentes globales o personales.',
+      'Construir el Museo Guggenheim concede la victoria inmediata. Si te quedas con 0 monedas al ir a comprar, el Ayuntamiento te garantiza una ayuda municipal.'
     ],
-    victory: 'Gana al instante el primer jugador que construya 3 Monumentos.',
-    tip: 'Al principio combina cartas azules/verdes de números bajos (1–6) con 1 dado, y cuando tengas cartas del 7–12 salta a 2 dados.'
+    victory: 'Gana al instante el primer jugador que construya 3 Monumentos bilbaínos o el Museo Guggenheim.',
+    tip: 'Al principio combina cartas azules y verdes de números bajos (1–6) como Baserri de Artxanda y Pastelería de Carolinas con 1 dado, y cuando tengas locales del 7–12 salta a 2 dados.'
   },
 
   trio: {

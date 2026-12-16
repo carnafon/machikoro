@@ -8,15 +8,15 @@ export const BRAND_TITLE = 'Tabletop Ander Games';
 export const GAMES_REGISTRY = {
   machikoro2: {
     id: 'machikoro2',
-    name: 'Machi Koro 2',
-    tagline: 'Construye tu ciudad costera en 3D, tira 1 o 2 dados y alza 3 Monumentos antes que nadie.',
-    badge: '3D · DADOS & ESTRATEGIA',
+    name: 'Machi Bilbao',
+    tagline: 'Construye tu Bilbao a orillas de la Ría en 3D, tira 1 o 2 dados y alza 3 Monumentos bilbaínos antes que nadie.',
+    badge: '3D · BILBAO & ESTRATEGIA',
     playersLabel: '2–4 jugadores',
     durationLabel: '20–30 min',
-    icon: '🏙️',
-    accent: '#f59e0b',
-    gradient: 'linear-gradient(135deg, #d97706, #ea580c)',
-    codePrefix: 'MK2-',
+    icon: '🌉',
+    accent: '#e11d48',
+    gradient: 'linear-gradient(135deg, #be123c, #d97706)',
+    codePrefix: 'BIL-',
     minPlayers: 2,
     maxPlayers: 4,
     defaultBotsTotal: 4,
@@ -519,6 +519,6 @@ export function inferGameTypeFromRoomCode(code) {
   if (upper.startsWith('TAV-')) return 'littletavern';
   if (upper.startsWith('FUJ-')) return 'fujiflush';
   if (upper.startsWith('TRI-') || upper.startsWith('TRIO-')) return 'trio';
-  if (upper.startsWith('MK2-') || upper.startsWith('MESA-')) return 'machikoro2';
+  if (upper.startsWith('BIL-') || upper.startsWith('MBI-') || upper.startsWith('MK2-') || upper.startsWith('MESA-')) return 'machikoro2';
   return null;
 }

@@ -5,7 +5,7 @@ import {
 } from '../shared/cards.js';
 import { SEAT_LAYOUTS } from '../shared/boardLayout.js';
 
-const AI_NAMES = ['Kenji (IA)', 'Hana (IA)', 'Takeshi (IA)', 'Yuki (IA)'];
+const AI_NAMES = ['Iker (IA)', 'Amaia (IA)', 'Mikel (IA)', 'Maite (IA)'];
 const MARKET_SLOTS = 5;
 const INITIAL_COINS = 5;
 const SETUP_ROUNDS = 3;
@@ -43,7 +43,7 @@ export class MachiKoroGame {
     this.players = []; // Array of up to 4 players
     this.hostPlayerId = null;
 
-    // 3 Official Machi Koro 2 Decks & Market Rows (5 unique stacks each)
+    // 3 Official Machi Bilbao Decks & Market Rows (5 unique stacks each)
     this.decks = { low: [], high: [], landmarks: [] };
     this.market = {
       low: [],       // [{ cardId, count }]
@@ -245,7 +245,7 @@ export class MachiKoroGame {
       });
     }
 
-    // Prepare 3 official Machi Koro 2 decks
+    // Prepare 3 Machi Bilbao decks
     this.decks = {
       low: buildDeck('low'),
       high: buildDeck('high'),
@@ -268,7 +268,7 @@ export class MachiKoroGame {
     this.winReason = '';
     this.log = [];
 
-    this.pushLog('🎲 ¡Comienza Machi Koro 2! 3 rondas iniciales de construcción con 5 monedas.', '#facc15');
+    this.pushLog('🌉 ¡Comienza Machi Bilbao! 3 rondas iniciales de construcción con 5 monedas.', '#facc15');
     this.pushLog(`🏗️ Ronda inicial 1/3 · Turno de ${this.currentPlayer().name}.`, this.currentPlayer().color);
     this.lastActivity = Date.now();
     return { ok: true };
@@ -319,7 +319,7 @@ export class MachiKoroGame {
 
     const isReroll = this.phase === 'reroll_decision';
     if (isReroll && this.rerollUsed) {
-      return { ok: false, error: 'Ya usaste tu relanzamiento de la Torre de Radio.' };
+      return { ok: false, error: `Ya usaste tu relanzamiento de ${LANDMARKS.radio_tower.name}.` };
     }
 
     const count = diceCount === 2 ? 2 : 1;
@@ -381,14 +381,16 @@ export class MachiKoroGame {
     const active = this.currentPlayer();
     const { dice, sum, isDouble } = this.lastRoll;
 
-    // Extra turn from Amusement Park on doubles
+    // Extra turn from Amusement Park (Feria de Aste Nagusia) on doubles
     if (isDouble && this.hasGlobalLandmark('amusement_park')) {
       this.extraTurnPending = true;
-      this.pushLog(`🎡 ¡Parque de Atracciones! ${active.name} gana un turno extra por sacar dobles.`, '#f59e0b');
+      const lm = LANDMARKS.amusement_park;
+      this.pushLog(`${lm.emoji} ¡${lm.name}! ${active.name} gana un turno extra por sacar dobles.`, '#f59e0b');
     }
 
-    // Temple global landmark: on doubles, every rival gives active player 1 coin
+    // Temple (Basílica de Begoña) global landmark: on doubles, every rival gives active player 1 coin
     if (isDouble && this.hasGlobalLandmark('temple')) {
+      const lm = LANDMARKS.temple;
       for (const rival of this.players) {
         if (rival.seatIndex === active.seatIndex) continue;
         const paid = Math.min(rival.coins, 1);
@@ -399,11 +401,11 @@ export class MachiKoroGame {
             fromSeat: rival.seatIndex,
             toSeat: active.seatIndex,
             amount: paid,
-            reason: 'Templo Antiguo'
+            reason: lm.name
           });
         }
       }
-      this.pushLog(`⛩️ Templo Antiguo: los rivales entregan 1 moneda a ${active.name}.`, '#f59e0b');
+      this.pushLog(`${lm.emoji} ${lm.name}: los rivales entregan 1 moneda a ${active.name}.`, '#f59e0b');
     }
 
     const hasShoppingMall = this.hasGlobalLandmark('shopping_mall');
@@ -438,9 +440,9 @@ export class MachiKoroGame {
           fromSeat: active.seatIndex,
           toSeat: rival.seatIndex,
           amount: paid,
-          reason: 'Restaurante'
+          reason: 'Hostelería'
         });
-        this.pushLog(`☕ ${active.name} paga ${paid}🪙 a ${rival.name} por restaurantes.`, '#ef4444');
+        this.pushLog(`🍻 ${active.name} paga ${paid}🪙 a ${rival.name} en bares y pintxos.`, '#ef4444');
       }
     }
 
@@ -462,9 +464,9 @@ export class MachiKoroGame {
           fromSeat: -1,
           toSeat: player.seatIndex,
           amount: gain,
-          reason: 'Industria Primaria'
+          reason: 'Sector Primario'
         });
-        this.pushLog(`🌾 ${player.name} cobra +${gain}🪙 de industrias azules.`, '#3b82f6');
+        this.pushLog(`🌾 ${player.name} cobra +${gain}🪙 del sector primario.`, '#3b82f6');
       }
     }
 
@@ -522,7 +524,7 @@ export class MachiKoroGame {
             });
           }
         }
-        this.pushLog(`🏟️ ${active.name} activa Estadio y cobra a todos los rivales.`, '#a855f7');
+        this.pushLog(`${card.emoji} ${active.name} activa ${card.name} y cobra a todos los rivales.`, '#a855f7');
       } else if (card.effect.type === 'bank_gain_doubles_bonus') {
         const gain = (card.effect.amount + (isDouble ? card.effect.doublesBonus : 0)) * qty;
         active.coins += gain;
@@ -533,7 +535,7 @@ export class MachiKoroGame {
           amount: gain,
           reason: card.name
         });
-        this.pushLog(`🏬 ${active.name} cobra +${gain}🪙 del Distrito Comercial.`, '#a855f7');
+        this.pushLog(`${card.emoji} ${active.name} cobra +${gain}🪙 de ${card.name}.`, '#a855f7');
       } else if (card.effect.type === 'swap_establishment') {
         const myCount = Object.values(active.establishments).reduce((a, b) => a + b, 0);
         const anyRivalHas = this.players.some(
@@ -545,37 +547,40 @@ export class MachiKoroGame {
       }
     }
 
-    // Landmark roll bonuses (Observatory, Soda Plant, Charterhouse)
+    // Landmark roll bonuses (Funicular de Artxanda, Puente Zubizuri, Casa de Misericordia)
     if (sum >= 10 && this.playerHasLandmark(active, 'observatory')) {
+      const lm = LANDMARKS.observatory;
       active.coins += 5;
       activeReceivedAnyCoins = true;
-      this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: 5, reason: 'Observatorio' });
-      this.pushLog(`🔭 Observatorio: ${active.name} gana +5🪙 por sacar ${sum}.`, '#f59e0b');
+      this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: 5, reason: lm.name });
+      this.pushLog(`${lm.emoji} ${lm.name}: ${active.name} gana +5🪙 por sacar ${sum}.`, '#f59e0b');
     }
 
     if (sum >= 7 && this.hasGlobalLandmark('soda_plant')) {
+      const lm = LANDMARKS.soda_plant;
       const cups = this.countIcon(active, 'cup');
       if (cups > 0) {
         active.coins += cups;
         activeReceivedAnyCoins = true;
-        this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: cups, reason: 'Planta Refrescos' });
-        this.pushLog(`🥤 Planta de Refrescos: ${active.name} cobra +${cups}🪙.`, '#f59e0b');
+        this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: cups, reason: lm.name });
+        this.pushLog(`${lm.emoji} ${lm.name}: ${active.name} cobra +${cups}🪙.`, '#f59e0b');
       }
     }
 
     if (dice.length === 2 && !activeReceivedAnyCoins && this.hasGlobalLandmark('charterhouse')) {
+      const lm = LANDMARKS.charterhouse;
       active.coins += 3;
       activeReceivedAnyCoins = true;
-      this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: 3, reason: 'Casa Beneficencia' });
-      this.pushLog(`🏡 Casa de Beneficencia: ${active.name} recibe +3🪙 al no cobrar nada.`, '#f59e0b');
+      this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: 3, reason: lm.name });
+      this.pushLog(`${lm.emoji} ${lm.name}: ${active.name} recibe +3🪙 al no cobrar nada.`, '#f59e0b');
     }
 
-    // Official Machi Koro 2 zero-coin welfare rule (+1 coin, or +3 if City Hall built!)
+    // Zero-coin welfare rule (+1 coin, or +3 if Ayuntamiento de Bilbao built!)
     if (active.coins === 0) {
       const aid = this.hasGlobalLandmark('city_hall') ? 3 : 1;
       active.coins += aid;
       this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: aid, reason: 'Ayuda Municipal' });
-      this.pushLog(`⚖️ ${active.name} tenía 0🪙 y recibe +${aid}🪙 de la banca.`, '#94a3b8');
+      this.pushLog(`⚖️ ${active.name} tenía 0🪙 y recibe +${aid}🪙 del Ayuntamiento.`, '#94a3b8');
     }
 
     this.phase = needsSwap ? 'swap_decision' : 'buy';
@@ -613,7 +618,7 @@ export class MachiKoroGame {
         cardB: theirCardId
       });
       this.pushLog(
-        `💼 ${active.name} cambió ${ESTABLISHMENTS[myCardId].name} por ${ESTABLISHMENTS[theirCardId].name} de ${target.name}.`,
+        `🏢 ${active.name} cambió ${ESTABLISHMENTS[myCardId].name} por ${ESTABLISHMENTS[theirCardId].name} de ${target.name}.`,
         '#a855f7'
       );
     }
@@ -660,11 +665,11 @@ export class MachiKoroGame {
 
       // Check victory conditions!
       if (cardId === 'launch_pad') {
-        this.finishGame(active.seatIndex, `¡${active.name} construyó la 🚀 Plataforma Espacial y ganó al instante!`);
+        this.finishGame(active.seatIndex, `¡${active.name} inauguró el ${lm.emoji} ${lm.name} y ganó al instante!`);
         return { ok: true };
       }
       if (active.landmarks.length >= 3) {
-        this.finishGame(active.seatIndex, `🏆 ¡${active.name} completó 3 Monumentos y domina Machi Koro 2!`);
+        this.finishGame(active.seatIndex, `🏆 ¡${active.name} completó 3 Monumentos y conquista Machi Bilbao!`);
         return { ok: true };
       }
 
@@ -702,9 +707,10 @@ export class MachiKoroGame {
     }
 
     if (this.phase === 'buy' && this.hasGlobalLandmark('airport')) {
+      const lm = LANDMARKS.airport;
       active.coins += 5;
-      this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: 5, reason: 'Aeropuerto' });
-      this.pushLog(`✈️ Aeropuerto: ${active.name} no construyó y cobra +5🪙.`, '#f59e0b');
+      this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: 5, reason: lm.name });
+      this.pushLog(`${lm.emoji} ${lm.name}: ${active.name} no construyó y cobra +5🪙.`, '#f59e0b');
     } else {
       this.pushLog(`⏭️ ${active.name} ahorra sus monedas.`, '#94a3b8');
     }
@@ -714,9 +720,11 @@ export class MachiKoroGame {
   }
 
   applyInstantLandmark(active, landmarkId) {
+    const lm = LANDMARKS[landmarkId];
     if (landmarkId === 'loan_office') {
       active.coins += 6;
-      this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: 6, reason: 'Oficina Préstamos' });
+      this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: 6, reason: lm.name });
+      this.pushLog(`${lm.emoji} ${lm.name}: ${active.name} recibe +6🪙.`, '#f59e0b');
     } else if (landmarkId === 'tv_station') {
       const rivals = this.players.filter((p) => p.seatIndex !== active.seatIndex);
       rivals.sort((a, b) => b.coins - a.coins);
@@ -725,22 +733,22 @@ export class MachiKoroGame {
         const stolen = Math.min(richest.coins, 5);
         richest.coins -= stolen;
         active.coins += stolen;
-        this.emitEvent('coin_transfer', { fromSeat: richest.seatIndex, toSeat: active.seatIndex, amount: stolen, reason: 'Estación TV' });
-        this.pushLog(`📺 Estación de TV: ${active.name} robó ${stolen}🪙 a ${richest.name}.`, '#f59e0b');
+        this.emitEvent('coin_transfer', { fromSeat: richest.seatIndex, toSeat: active.seatIndex, amount: stolen, reason: lm.name });
+        this.pushLog(`${lm.emoji} ${lm.name}: ${active.name} robó ${stolen}🪙 a ${richest.name}.`, '#f59e0b');
       }
     } else if (landmarkId === 'museum') {
       const totalLM = this.players.reduce((acc, p) => acc + p.landmarks.length, 0);
       const gain = totalLM * 3;
       active.coins += gain;
-      this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: gain, reason: 'Museo Nacional' });
-      this.pushLog(`🏛️ Museo Nacional: ${active.name} recibe +${gain}🪙.`, '#f59e0b');
+      this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: gain, reason: lm.name });
+      this.pushLog(`${lm.emoji} ${lm.name}: ${active.name} recibe +${gain}🪙.`, '#f59e0b');
     } else if (landmarkId === 'park') {
       const total = this.players.reduce((acc, p) => acc + p.coins, 0);
       const share = Math.ceil(total / this.players.length);
       for (const p of this.players) {
         p.coins = share;
       }
-      this.pushLog(`🌳 Parque Central: todas las monedas se repartieron por igual (${share}🪙 cada uno).`, '#10b981');
+      this.pushLog(`${lm.emoji} ${lm.name}: todas las monedas se repartieron por igual (${share}🪙 cada uno).`, '#10b981');
     } else if (landmarkId === 'publisher') {
       let totalTaken = 0;
       for (const rival of this.players) {
@@ -751,19 +759,19 @@ export class MachiKoroGame {
           rival.coins -= paid;
           active.coins += paid;
           totalTaken += paid;
-          this.emitEvent('coin_transfer', { fromSeat: rival.seatIndex, toSeat: active.seatIndex, amount: paid, reason: 'Editorial' });
+          this.emitEvent('coin_transfer', { fromSeat: rival.seatIndex, toSeat: active.seatIndex, amount: paid, reason: lm.name });
         }
       }
       if (totalTaken > 0) {
-        this.pushLog(`📰 Editorial: ${active.name} recaudó ${totalTaken}🪙 de los rivales.`, '#f59e0b');
+        this.pushLog(`${lm.emoji} ${lm.name}: ${active.name} recaudó ${totalTaken}🪙 de los rivales.`, '#f59e0b');
       }
     } else if (landmarkId === 'exhibit_hall') {
       const uniqueTypes = Object.keys(active.establishments).length;
       const gain = uniqueTypes * 2;
       if (gain > 0) {
         active.coins += gain;
-        this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: gain, reason: 'Sala Exposiciones' });
-        this.pushLog(`🖼️ Sala de Exposiciones: ${active.name} gana +${gain}🪙.`, '#f59e0b');
+        this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: gain, reason: lm.name });
+        this.pushLog(`${lm.emoji} ${lm.name}: ${active.name} gana +${gain}🪙.`, '#f59e0b');
       }
     }
   }
@@ -788,10 +796,11 @@ export class MachiKoroGame {
       return;
     }
 
-    // Tech Startup passive income at end of own turn
+    // Metro Bilbao (Fosterito) passive income at end of own turn
     if (this.playerHasLandmark(active, 'tech_startup')) {
+      const lm = LANDMARKS.tech_startup;
       active.coins += 2;
-      this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: 2, reason: 'Startup Tech' });
+      this.emitEvent('coin_transfer', { fromSeat: -1, toSeat: active.seatIndex, amount: 2, reason: lm.name });
     }
 
     if (this.extraTurnPending) {

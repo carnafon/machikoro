@@ -1,37 +1,37 @@
 /**
- * 3D Tabletop Layout for Machi Koro 2 (up to 4 players seated around the central Dice Tray).
+ * 3D Tabletop Layout for Machi Bilbao (up to 4 players seated around the central Dice Arena on the Ría).
  */
 
 export const PLAYER_COLORS = [
-  '#38bdf8', // Azul Puerto
-  '#f59e0b', // Ámbar Sol
-  '#10b981', // Verde Bosque
-  '#ec4899', // Rosa Sakura
-  '#a855f7', // Púrpura Imperial
-  '#ef4444'  // Rojo Torii
+  '#38bdf8', // Azul Ría
+  '#f59e0b', // Oro Guggenheim
+  '#10b981', // Verde Pagasarri
+  '#ec4899', // Rosa Aste Nagusia
+  '#a855f7', // Morado Indautxu
+  '#ef4444'  // Rojo San Mamés
 ];
 
-// 4 player city boards seated around the central circular felt dice arena
+// 4 Bilbao districts seated around the central circular Baldosa de Bilbao dice arena
 export const SEAT_LAYOUTS = [
   {
     seatIndex: 0,
-    label: 'Puerto Sur',
+    label: 'Casco Viejo',
     x: 0,
     z: 21,
     rotY: 0, // Faces center (-Z)
-    defaultColor: '#38bdf8'
+    defaultColor: '#ef4444'
   },
   {
     seatIndex: 1,
-    label: 'Bahía Oeste',
+    label: 'Abandoibarra',
     x: -22,
     z: 0,
     rotY: Math.PI / 2,
-    defaultColor: '#f59e0b'
+    defaultColor: '#38bdf8'
   },
   {
     seatIndex: 2,
-    label: 'Colina Norte',
+    label: 'Deusto',
     x: 0,
     z: -21,
     rotY: Math.PI,
@@ -39,11 +39,11 @@ export const SEAT_LAYOUTS = [
   },
   {
     seatIndex: 3,
-    label: 'Faro Este',
+    label: 'Indautxu',
     x: 22,
     z: 0,
     rotY: -Math.PI / 2,
-    defaultColor: '#ec4899'
+    defaultColor: '#f59e0b'
   }
 ];
 
