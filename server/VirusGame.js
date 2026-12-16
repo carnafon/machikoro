@@ -73,6 +73,7 @@ export class VirusGame extends BaseTableGame {
       if (this.discardPile.length === 0) return null;
       this.deck = shuffle(this.discardPile);
       this.discardPile = [];
+      this.pushLog(`🔄 Mazo agotado: se barajan ${this.deck.length} cartas del descarte.`, '#94a3b8');
     }
     return this.deck.pop() || null;
   }
@@ -109,9 +110,11 @@ export class VirusGame extends BaseTableGame {
   }
 
   checkWinner() {
-    for (const p of this.players) {
-      if (this.countHealthyDistinctOrgans(p) >= 4) {
-        this.finishGame(p.seatIndex, `🏆 ¡${p.name} completó 4 órganos sanos y gana la partida de Virus!`);
+    const n = this.players.length;
+    for (let off = 0; off < n; off++) {
+      const p = this.players[(this.turnIndex + off) % n];
+      if (p && this.countHealthyDistinctOrgans(p) >= 4) {
+        this.finishGame(p.seatIndex, `🏆 ¡${p.name} completó 4 órganos sanos distintos y gana la partida de Virus!`);
         return true;
       }
     }
@@ -123,14 +126,26 @@ export class VirusGame extends BaseTableGame {
     this.turnIndex = (this.turnIndex + 1) % this.players.length;
     this.turnNumber += 1;
 
-    // Handle Latex Glove forced refill turn
-    const next = this.currentPlayer();
-    if (next && next.skipNext) {
+    // Official Latex Glove rule: ALL skipped players spend their turn refilling their hand to 3 cards
+    let skipped = 0;
+    while (skipped < this.players.length) {
+      const next = this.currentPlayer();
+      if (!next || !next.skipNext) break;
       next.skipNext = false;
       this.refillHand(next);
-      this.pushLog(`🧤 ${next.name} recupera su mano tras el Guante de Látex y pasa turno.`, '#94a3b8');
+      this.pushLog(
+        `🧤 ${next.name} recupera su mano (${next.hand.length} cartas) tras el Guante de Látex y pierde el turno.`,
+        '#94a3b8'
+      );
       this.turnIndex = (this.turnIndex + 1) % this.players.length;
       this.turnNumber += 1;
+      skipped++;
+    }
+
+    // Anti-softlock guard: ensure the active player never starts a turn stranded with 0 cards
+    const cur = this.currentPlayer();
+    if (cur && cur.hand.length === 0) {
+      this.refillHand(cur);
     }
   }
 
@@ -139,7 +154,16 @@ export class VirusGame extends BaseTableGame {
     if (!active || active.id !== playerId) return { ok: false, error: 'No es tu turno.' };
     if (this.phase !== 'playing') return { ok: false, error: 'La partida terminó.' };
 
-    const toDrop = uids.length > 0 ? uids : active.hand.map((c) => c.uid);
+    // Anti-softlock guard if hand somehow emptied
+    if (active.hand.length === 0) {
+      this.refillHand(active);
+      this.pushLog(`🃏 ${active.name} robó cartas para reponer su mano.`, active.color);
+      this.advanceTurn();
+      this.lastActivity = Date.now();
+      return { ok: true };
+    }
+
+    const toDrop = Array.isArray(uids) && uids.length > 0 ? uids : active.hand.map((c) => c.uid);
     const set = new Set(toDrop);
     let dropped = 0;
     active.hand = active.hand.filter((c) => {
@@ -150,9 +174,9 @@ export class VirusGame extends BaseTableGame {
       }
       return true;
     });
-    if (dropped === 0) return { ok: false, error: 'Elige al menos 1 carta para descartar.' };
+    if (dropped === 0) return { ok: false, error: 'Elige entre 1 y 3 cartas para descartar.' };
     this.refillHand(active);
-    this.pushLog(`🗑️ ${active.name} descartó ${dropped} carta(s) y robó nuevas.`, active.color);
+    this.pushLog(`🗑️ ${active.name} descartó ${dropped} carta(s) y robó hasta 3.`, active.color);
     this.advanceTurn();
     this.lastActivity = Date.now();
     return { ok: true };
@@ -184,12 +208,21 @@ export class VirusGame extends BaseTableGame {
       this.pushLog(`${card.emoji} ${active.name} coloca ${card.name} en su cuerpo.`, active.color);
       this.emitEvent('virus_play', { kind: 'organ', seat: active.seatIndex, color: card.color });
     } else if (card.kind === 'medicine') {
-      const targetSeat = params.targetSeat !== undefined ? Number(params.targetSeat) : active.seatIndex;
+      const targetSeat = params.targetSeat !== undefined && params.targetSeat !== null ? Number(params.targetSeat) : active.seatIndex;
       const target = this.players[targetSeat];
       if (!target) return { ok: false, error: 'Jugador no válido.' };
-      let organ = params.organUid
-        ? target.body.find((o) => o.uid === params.organUid)
-        : target.body.find((o) => !o.immune && this.colorMatches(card.color, o.color));
+      let organ = null;
+      if (params.organUid) {
+        organ = target.body.find((o) => o.uid === params.organUid);
+      } else {
+        const candidates = target.body.filter((o) => !o.immune && this.colorMatches(card.color, o.color));
+        // Smart default priority: cure infected -> immunize vaccinated -> vaccinate healthy
+        organ =
+          candidates.find((o) => o.viruses.length > 0) ||
+          candidates.find((o) => o.medicines.length === 1) ||
+          candidates[0] ||
+          null;
+      }
       if (!organ) return { ok: false, error: 'No hay ningún órgano válido para aplicar esta medicina.' };
       if (organ.immune) return { ok: false, error: 'Ese órgano ya está inmunizado.' };
       if (!this.colorMatches(card.color, organ.color)) return { ok: false, error: 'Color incompatible con ese órgano.' };
@@ -213,9 +246,18 @@ export class VirusGame extends BaseTableGame {
       const targetSeat = Number(params.targetSeat);
       const target = this.players[targetSeat];
       if (!target) return { ok: false, error: 'Elige un rival para infectar.' };
-      let organ = params.organUid
-        ? target.body.find((o) => o.uid === params.organUid)
-        : target.body.find((o) => !o.immune && this.colorMatches(card.color, o.color));
+      let organ = null;
+      if (params.organUid) {
+        organ = target.body.find((o) => o.uid === params.organUid);
+      } else {
+        const candidates = target.body.filter((o) => !o.immune && this.colorMatches(card.color, o.color));
+        // Smart default priority: extirpate infected -> infect healthy -> break vaccine
+        organ =
+          candidates.find((o) => o.viruses.length > 0) ||
+          candidates.find((o) => o.medicines.length === 0) ||
+          candidates[0] ||
+          null;
+      }
       if (!organ) return { ok: false, error: 'Ese jugador no tiene un órgano compatible vulnerable.' };
       if (organ.immune) return { ok: false, error: '¡Ese órgano está inmunizado!' };
       if (!this.colorMatches(card.color, organ.color)) return { ok: false, error: 'El virus no coincide con el color de ese órgano.' };
@@ -264,31 +306,53 @@ export class VirusGame extends BaseTableGame {
     }
 
     if (tid === 'contagion') {
-      const infectedMine = active.body.filter((o) => o.viruses.length > 0);
+      // Official rule: transfer as many viruses as possible from active's infected organs to FREE (no virus, no medicine, not immune) rival organs
+      const infectedMine = active.body
+        .filter((o) => o.viruses.length > 0)
+        // Specific-color viruses first so wild virus doesn't block a color-specific transfer
+        .sort((a, b) => (a.viruses[0].color === 'wild' ? 1 : 0) - (b.viruses[0].color === 'wild' ? 1 : 0));
       if (infectedMine.length === 0) return { ok: false, error: 'No tienes órganos infectados para contagiar.' };
-      let moved = 0;
+
+      const preferredSeat = params.targetSeat !== undefined && params.targetSeat !== null ? Number(params.targetSeat) : null;
+      const rivalsOrdered = this.players
+        .filter((p) => p.seatIndex !== active.seatIndex)
+        .sort((a, b) => {
+          if (a.seatIndex === preferredSeat) return -1;
+          if (b.seatIndex === preferredSeat) return 1;
+          return this.countHealthyDistinctOrgans(b) - this.countHealthyDistinctOrgans(a);
+        });
+
+      const transfers = [];
       for (const myOrg of infectedMine) {
         const virus = myOrg.viruses[0];
         let dest = null;
-        for (const p of this.players) {
-          if (p.seatIndex === active.seatIndex) continue;
-          const freeOrg = p.body.find(
+        let destOwner = null;
+        for (const p of rivalsOrdered) {
+          // Prefer matching exact color before wild organ
+          const freeOrgs = p.body.filter(
             (o) => !o.immune && o.viruses.length === 0 && o.medicines.length === 0 && this.colorMatches(virus.color, o.color)
           );
-          if (freeOrg) {
-            dest = freeOrg;
+          const pick = freeOrgs.find((o) => o.color === virus.color) || freeOrgs[0];
+          if (pick) {
+            dest = pick;
+            destOwner = p;
             break;
           }
         }
-        if (dest) {
+        if (dest && destOwner) {
           dest.viruses.push(myOrg.viruses.pop());
-          moved++;
+          transfers.push(`${dest.emoji} ${destOwner.name}`);
         }
       }
-      if (moved === 0) return { ok: false, error: 'Ningún rival tiene órganos libres compatibles para recibir el contagio.' };
+      if (transfers.length === 0) {
+        return { ok: false, error: 'Ningún rival tiene órganos libres compatibles (sin virus ni vacunas) para contagiar.' };
+      }
       active.hand.splice(cIdx, 1);
       this.discardPile.push(card);
-      this.pushLog(`☣️ ¡${active.name} usó CONTAGIO y transfirió ${moved} virus a sus rivales!`, '#a855f7');
+      this.pushLog(
+        `☣️ ¡${active.name} usó CONTAGIO y transfirió ${transfers.length} virus (${transfers.join(', ')})!`,
+        '#a855f7'
+      );
       this.emitEvent('virus_play', { kind: 'treatment', seat: active.seatIndex });
       return { ok: true };
     }
@@ -309,11 +373,20 @@ export class VirusGame extends BaseTableGame {
     if (tid === 'organ_thief') {
       const target = this.players[Number(params.targetSeat)];
       if (!target || target.seatIndex === active.seatIndex) return { ok: false, error: 'Elige un rival al que robar un órgano.' };
-      const organ = params.organUid
-        ? target.body.find((o) => o.uid === params.organUid)
-        : target.body.find((o) => !o.immune && !this.hasOrganColor(active, o.color));
-      if (!organ || organ.immune) return { ok: false, error: 'Ese órgano no puede robarse.' };
-      if (this.hasOrganColor(active, organ.color)) return { ok: false, error: 'Ya tienes un órgano de ese color.' };
+      let organ = null;
+      if (params.organUid) {
+        organ = target.body.find((o) => o.uid === params.organUid);
+      } else {
+        const candidates = target.body.filter((o) => !o.immune && !this.hasOrganColor(active, o.color));
+        // Smart default: prefer vaccinated healthy -> healthy -> infected
+        organ =
+          candidates.find((o) => o.viruses.length === 0 && o.medicines.length > 0) ||
+          candidates.find((o) => o.viruses.length === 0) ||
+          candidates[0] ||
+          null;
+      }
+      if (!organ || organ.immune) return { ok: false, error: 'Ese órgano está inmunizado o no puede robarse.' };
+      if (this.hasOrganColor(active, organ.color)) return { ok: false, error: 'Ya tienes un órgano de ese color en tu cuerpo.' };
 
       active.hand.splice(cIdx, 1);
       this.discardPile.push(card);
@@ -325,30 +398,68 @@ export class VirusGame extends BaseTableGame {
     }
 
     if (tid === 'transplant') {
-      const target = this.players[Number(params.targetSeat)];
-      if (!target || target.seatIndex === active.seatIndex) return { ok: false, error: 'Elige un rival para Trasplante.' };
-      const myOrg = params.myOrganUid
-        ? active.body.find((o) => o.uid === params.myOrganUid)
-        : active.body.find((o) => !o.immune);
-      const theirOrg = params.organUid
-        ? target.body.find((o) => o.uid === params.organUid)
-        : target.body.find((o) => !o.immune);
-      if (!myOrg || !theirOrg || myOrg.immune || theirOrg.immune) {
-        return { ok: false, error: 'Elige 1 órgano tuyo y 1 rival no inmunizados.' };
+      // Official rule: swap 1 non-immune organ between ANY two different players without duplicating organ colors!
+      const seatA =
+        params.seatA !== undefined && params.seatA !== null ? Number(params.seatA) : active.seatIndex;
+      const seatB =
+        params.seatB !== undefined && params.seatB !== null ? Number(params.seatB) : Number(params.targetSeat);
+      const playerA = this.players[seatA];
+      const playerB = this.players[seatB];
+      if (!playerA || !playerB || playerA.seatIndex === playerB.seatIndex) {
+        return { ok: false, error: 'Elige dos jugadores distintos para Trasplante.' };
       }
-      const myOtherColors = active.body.filter((o) => o.uid !== myOrg.uid).map((o) => o.color);
-      const theirOtherColors = target.body.filter((o) => o.uid !== theirOrg.uid).map((o) => o.color);
-      if (myOtherColors.includes(theirOrg.color) || theirOtherColors.includes(myOrg.color)) {
-        return { ok: false, error: 'El trasplante duplicaría un color de órgano en alguno de los cuerpos.' };
+
+      const uidA = params.organUidA || params.myOrganUid || null;
+      const uidB = params.organUidB || params.organUid || null;
+
+      const canSwapPair = (oA, oB) => {
+        if (!oA || !oB || oA.immune || oB.immune) return false;
+        const otherA = playerA.body.filter((o) => o.uid !== oA.uid).map((o) => o.color);
+        const otherB = playerB.body.filter((o) => o.uid !== oB.uid).map((o) => o.color);
+        return !otherA.includes(oB.color) && !otherB.includes(oA.color);
+      };
+
+      let orgA = uidA ? playerA.body.find((o) => o.uid === uidA) : null;
+      let orgB = uidB ? playerB.body.find((o) => o.uid === uidB) : null;
+
+      if (uidA && uidB) {
+        if (!orgA || !orgB || orgA.immune || orgB.immune) {
+          return { ok: false, error: 'Elige dos órganos no inmunizados válidos.' };
+        }
+        if (!canSwapPair(orgA, orgB)) {
+          return { ok: false, error: 'El trasplante duplicaría un color de órgano en alguno de los cuerpos.' };
+        }
+      } else {
+        // Find a legal pair automatically if explicit UIDs weren't both passed
+        const listA = orgA ? [orgA] : playerA.body.filter((o) => !o.immune);
+        const listB = orgB ? [orgB] : playerB.body.filter((o) => !o.immune);
+        let found = null;
+        for (const a of listA) {
+          for (const b of listB) {
+            if (canSwapPair(a, b)) {
+              found = [a, b];
+              break;
+            }
+          }
+          if (found) break;
+        }
+        if (!found) {
+          return { ok: false, error: 'No hay ningún trasplante legal posible entre esos dos jugadores (inmunes o colores repetidos).' };
+        }
+        [orgA, orgB] = found;
       }
+
       active.hand.splice(cIdx, 1);
       this.discardPile.push(card);
-      active.body = active.body.filter((o) => o.uid !== myOrg.uid);
-      target.body = target.body.filter((o) => o.uid !== theirOrg.uid);
-      active.body.push(theirOrg);
-      target.body.push(myOrg);
-      this.pushLog(`🔄 ${active.name} trasplantó su ${myOrg.name} por el ${theirOrg.name} de ${target.name}.`, '#38bdf8');
-      this.emitEvent('virus_play', { kind: 'treatment', seat: target.seatIndex });
+      playerA.body = playerA.body.filter((o) => o.uid !== orgA.uid);
+      playerB.body = playerB.body.filter((o) => o.uid !== orgB.uid);
+      playerA.body.push(orgB);
+      playerB.body.push(orgA);
+      this.pushLog(
+        `🔄 ${active.name} trasplantó el ${orgA.name} de ${playerA.name} por el ${orgB.name} de ${playerB.name}.`,
+        '#38bdf8'
+      );
+      this.emitEvent('virus_play', { kind: 'treatment', seat: playerB.seatIndex });
       return { ok: true };
     }
 
@@ -360,31 +471,39 @@ export class VirusGame extends BaseTableGame {
     const active = this.currentPlayer();
     if (!active || !active.isAI) return false;
 
+    // Safety guard: never freeze if AI somehow has 0 cards
+    if (active.hand.length === 0) {
+      this.refillHand(active);
+      this.advanceTurn();
+      return true;
+    }
+
     // 1. Play an organ we don't have yet (especially if it wins!)
     for (const c of active.hand) {
       if (c.kind === 'organ' && !this.hasOrganColor(active, c.color)) {
-        this.playCard(active.id, c.uid);
-        return true;
+        if (this.playCard(active.id, c.uid).ok) return true;
       }
     }
 
-    // 2. Cure own infected organ or immunize healthy organ
+    // 2. Cure own infected organ, then immunize vaccinated organ, then vaccinate healthy organ
     for (const c of active.hand) {
       if (c.kind === 'medicine') {
         const infected = active.body.find((o) => !o.immune && o.viruses.length > 0 && this.colorMatches(c.color, o.color));
-        if (infected) {
-          this.playCard(active.id, c.uid, { targetSeat: active.seatIndex, organUid: infected.uid });
+        if (infected && this.playCard(active.id, c.uid, { targetSeat: active.seatIndex, organUid: infected.uid }).ok) {
+          return true;
+        }
+        const immTarget = active.body.find((o) => !o.immune && o.medicines.length === 1 && this.colorMatches(c.color, o.color));
+        if (immTarget && this.playCard(active.id, c.uid, { targetSeat: active.seatIndex, organUid: immTarget.uid }).ok) {
           return true;
         }
         const vacc = active.body.find((o) => !o.immune && this.colorMatches(c.color, o.color));
-        if (vacc) {
-          this.playCard(active.id, c.uid, { targetSeat: active.seatIndex, organUid: vacc.uid });
+        if (vacc && this.playCard(active.id, c.uid, { targetSeat: active.seatIndex, organUid: vacc.uid }).ok) {
           return true;
         }
       }
     }
 
-    // 3. Play strong treatment (Medical Error if rival ahead, Organ Thief, Contagion, Latex Glove)
+    // 3. Play strong treatment (Medical Error, Organ Thief, Transplant, Contagion, Latex Glove)
     const rivalsByLead = this.players
       .filter((p) => p.seatIndex !== active.seatIndex)
       .sort((a, b) => this.countHealthyDistinctOrgans(b) - this.countHealthyDistinctOrgans(a));
@@ -401,16 +520,40 @@ export class VirusGame extends BaseTableGame {
             if (steal && this.playCard(active.id, c.uid, { targetSeat: r.seatIndex, organUid: steal.uid }).ok) return true;
           }
         }
+        if (c.treatmentId === 'transplant') {
+          // Swap an infected organ we own for a rival's healthy/vaccinated organ
+          const myInfected = active.body.find((o) => !o.immune && o.viruses.length > 0);
+          if (myInfected) {
+            for (const r of rivalsByLead) {
+              const good = r.body.find((o) => !o.immune && o.viruses.length === 0);
+              if (
+                good &&
+                this.playCard(active.id, c.uid, {
+                  seatA: active.seatIndex,
+                  organUidA: myInfected.uid,
+                  seatB: r.seatIndex,
+                  organUidB: good.uid
+                }).ok
+              ) {
+                return true;
+              }
+            }
+          }
+        }
         if (c.treatmentId === 'contagion' && this.playCard(active.id, c.uid).ok) return true;
         if (c.treatmentId === 'latex_glove' && this.playCard(active.id, c.uid).ok) return true;
       }
     }
 
-    // 4. Infect leader's vulnerable organ
+    // 4. Infect leader's vulnerable organ (prefer extirpating infected -> healthy -> vaccinated)
     for (const c of active.hand) {
       if (c.kind === 'virus') {
         for (const r of rivalsByLead) {
-          const targetOrg = r.body.find((o) => !o.immune && this.colorMatches(c.color, o.color));
+          const matches = r.body.filter((o) => !o.immune && this.colorMatches(c.color, o.color));
+          const targetOrg =
+            matches.find((o) => o.viruses.length > 0) ||
+            matches.find((o) => o.medicines.length === 0) ||
+            matches[0];
           if (targetOrg && this.playCard(active.id, c.uid, { targetSeat: r.seatIndex, organUid: targetOrg.uid }).ok) {
             return true;
           }
@@ -418,8 +561,11 @@ export class VirusGame extends BaseTableGame {
       }
     }
 
-    // 5. Discard unusable hand to cycle
-    this.discardHand(active.id, active.hand.map((c) => c.uid));
+    // 5. Discard unusable/duplicate cards (keep high-value treatments like Medical Error or Wild Medicine if possible)
+    const discardable = active.hand
+      .filter((c) => !(c.kind === 'treatment' && c.treatmentId === 'medical_error'))
+      .map((c) => c.uid);
+    this.discardHand(active.id, discardable.length > 0 ? discardable : active.hand.map((c) => c.uid));
     return true;
   }
 

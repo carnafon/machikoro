@@ -19,6 +19,10 @@ export const extraUIState = {
   dockCollapsed: false,
   tab: 'main',
   virusTargetSeat: null,
+  virusPendingCardUid: null, // Selected card awaiting organ/player choice
+  virusTransplantA: null, // { seat, organUid } for step 1 of Transplant
+  virusDiscardMode: false,
+  virusSelectedDiscards: [],
   bangTargetSeat: null,
   sushiSecondUid: null,
   islandMode: 'move', // 'move' | 'shore'
@@ -34,6 +38,10 @@ export const extraUIState = {
 export function resetExtraUI() {
   extraUIState.tab = 'main';
   extraUIState.virusTargetSeat = null;
+  extraUIState.virusPendingCardUid = null;
+  extraUIState.virusTransplantA = null;
+  extraUIState.virusDiscardMode = false;
+  extraUIState.virusSelectedDiscards = [];
   extraUIState.bangTargetSeat = null;
   extraUIState.sushiSecondUid = null;
   extraUIState.islandMode = 'move';
@@ -93,11 +101,159 @@ export function renderExtraGameHUD(ctx) {
 }
 
 // =========================================================================
-// 1. VIRUS!
+// 1. VIRUS! (Official 68-card rules + interactive organ/treatment/discard picker)
 // =========================================================================
-function renderVirus(g, me, mine, els, send, _toast, setTabs, rerender) {
+function virusColorMatches(cardColor, organColor) {
+  return cardColor === 'wild' || organColor === 'wild' || cardColor === organColor;
+}
+
+function virusHasOrganColor(player, color) {
+  return (player?.body || []).some((o) => o.color === color);
+}
+
+function virusCanTransplantPair(playerA, orgA, playerB, orgB) {
+  if (!playerA || !playerB || playerA.seatIndex === playerB.seatIndex) return false;
+  if (!orgA || !orgB || orgA.immune || orgB.immune) return false;
+  const otherA = (playerA.body || []).filter((o) => o.uid !== orgA.uid).map((o) => o.color);
+  const otherB = (playerB.body || []).filter((o) => o.uid !== orgB.uid).map((o) => o.color);
+  return !otherA.includes(orgB.color) && !otherB.includes(orgA.color);
+}
+
+function getVirusValidTargetsForCard(g, me, card) {
+  if (!card || !me) return { mode: 'none', targets: [] };
+  const rivals = g.players.filter((p) => p.seatIndex !== me.seatIndex);
+
+  if (card.kind === 'organ') {
+    const ok = !virusHasOrganColor(me, card.color);
+    return { mode: 'instant', ok, reason: ok ? '' : 'Ya tienes un órgano de ese color' };
+  }
+
+  if (card.kind === 'medicine') {
+    const ownOrgans = (me.body || [])
+      .filter((o) => !o.immune && virusColorMatches(card.color, o.color))
+      .map((o) => ({ player: me, organ: o }));
+    return {
+      mode: 'organ',
+      targets: ownOrgans,
+      ok: ownOrgans.length > 0,
+      reason: ownOrgans.length > 0 ? '' : 'Sin órgano tuyo compatible sin inmunizar'
+    };
+  }
+
+  if (card.kind === 'virus') {
+    const list = [];
+    for (const r of rivals) {
+      for (const o of r.body || []) {
+        if (!o.immune && virusColorMatches(card.color, o.color)) {
+          list.push({ player: r, organ: o });
+        }
+      }
+    }
+    return {
+      mode: 'organ',
+      targets: list,
+      ok: list.length > 0,
+      reason: list.length > 0 ? '' : 'Ningún rival tiene un órgano vulnerable compatible'
+    };
+  }
+
+  if (card.kind === 'treatment') {
+    const tid = card.treatmentId;
+    if (tid === 'latex_glove') {
+      return { mode: 'instant', ok: true, reason: '' };
+    }
+    if (tid === 'contagion') {
+      const myInfected = (me.body || []).filter((o) => (o.viruses || []).length > 0);
+      let canMove = false;
+      for (const myOrg of myInfected) {
+        const vColor = myOrg.viruses[0]?.color || 'wild';
+        if (
+          rivals.some((r) =>
+            (r.body || []).some(
+              (o) => !o.immune && (o.viruses || []).length === 0 && (o.medicines || []).length === 0 && virusColorMatches(vColor, o.color)
+            )
+          )
+        ) {
+          canMove = true;
+          break;
+        }
+      }
+      return {
+        mode: 'instant',
+        ok: canMove,
+        reason: myInfected.length === 0 ? 'No tienes órganos infectados' : 'Ningún rival tiene órganos libres compatibles'
+      };
+    }
+    if (tid === 'medical_error') {
+      return { mode: 'rival', targets: rivals, ok: rivals.length > 0, reason: '' };
+    }
+    if (tid === 'organ_thief') {
+      const list = [];
+      for (const r of rivals) {
+        for (const o of r.body || []) {
+          if (!o.immune && !virusHasOrganColor(me, o.color)) {
+            list.push({ player: r, organ: o });
+          }
+        }
+      }
+      return {
+        mode: 'organ',
+        targets: list,
+        ok: list.length > 0,
+        reason: list.length > 0 ? '' : 'No hay órganos rivales robables sin repetir color'
+      };
+    }
+    if (tid === 'transplant') {
+      // Official rule: any two players can swap a non-immune organ without duplicating colors!
+      const validFirst = [];
+      for (const pA of g.players) {
+        for (const oA of pA.body || []) {
+          if (oA.immune) continue;
+          const hasPartner = g.players.some(
+            (pB) =>
+              pB.seatIndex !== pA.seatIndex &&
+              (pB.body || []).some((oB) => virusCanTransplantPair(pA, oA, pB, oB))
+          );
+          if (hasPartner) validFirst.push({ player: pA, organ: oA });
+        }
+      }
+      // Sort own organs first for convenience
+      validFirst.sort((x, y) => (x.player.seatIndex === me.seatIndex ? -1 : y.player.seatIndex === me.seatIndex ? 1 : 0));
+      return {
+        mode: 'transplant',
+        targets: validFirst,
+        ok: validFirst.length > 0,
+        reason: validFirst.length > 0 ? '' : 'No existe ningún trasplante legal disponible'
+      };
+    }
+  }
+  return { mode: 'instant', ok: true, reason: '' };
+}
+
+function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
+  const myHand = g.myHand || [];
+
+  // Reset ephemeral selection when turn ends or card is no longer in hand
+  if (!mine || g.phase !== 'playing') {
+    extraUIState.virusPendingCardUid = null;
+    extraUIState.virusTransplantA = null;
+    extraUIState.virusDiscardMode = false;
+    extraUIState.virusSelectedDiscards = [];
+  } else {
+    if (extraUIState.virusPendingCardUid && !myHand.some((c) => c.uid === extraUIState.virusPendingCardUid)) {
+      extraUIState.virusPendingCardUid = null;
+      extraUIState.virusTransplantA = null;
+    }
+    extraUIState.virusSelectedDiscards = (extraUIState.virusSelectedDiscards || []).filter((uid) =>
+      myHand.some((c) => c.uid === uid)
+    );
+  }
+
+  const pendingCard = extraUIState.virusPendingCardUid
+    ? myHand.find((c) => c.uid === extraUIState.virusPendingCardUid) || null
+    : null;
 
   playersBar.innerHTML = g.players
     .map((p) => {
@@ -115,75 +271,344 @@ function renderVirus(g, me, mine, els, send, _toast, setTabs, rerender) {
     })
     .join('');
 
-  turnBanner.innerHTML =
-    g.phase === 'finished'
-      ? `<strong>🏆 ${g.winReason}</strong>`
-      : mine
-        ? `<strong>🦠 ¡Tu turno en Virus!</strong> · Juega 1 carta o descarta tu mano para robar`
-        : `<span>⏳ Turno de <strong>${active?.name}</strong>...</span>`;
-
-  // Target selector pill for Virus/Treatments
-  const rivals = g.players.filter((p) => p.id !== me?.id);
-  if (extraUIState.virusTargetSeat === null || extraUIState.virusTargetSeat === me?.seatIndex) {
-    extraUIState.virusTargetSeat = rivals[0]?.seatIndex ?? 0;
+  if (g.phase === 'finished') {
+    turnBanner.innerHTML = `<strong>🏆 ${g.winReason}</strong>`;
+  } else if (mine && extraUIState.virusDiscardMode) {
+    turnBanner.innerHTML = `<strong>🗑️ Modo Descarte</strong> · Marca entre 1 y 3 cartas de tu mano para cambiarlas`;
+  } else if (mine && pendingCard) {
+    turnBanner.innerHTML = `<strong>${pendingCard.emoji} ${pendingCard.name}</strong> · Elige el objetivo exacto abajo`;
+  } else if (mine) {
+    turnBanner.innerHTML = `<strong>🦠 ¡Tu turno en Virus!</strong> · Juega 1 carta o descarta 1–3 cartas para robar`;
+  } else {
+    turnBanner.innerHTML = `<span>⏳ Turno de <strong>${active?.name}</strong>...</span>`;
   }
-  const tgt = g.players[extraUIState.virusTargetSeat];
+
   fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#10b981;gap:8px;">
-    <span>🎯 Objetivo ataques/tratamientos: <b>${tgt?.name || '-'}</b></span>
+    <span>🏥 Tu cuerpo: <b>${me?.healthyCount ?? 0}/4 sanos</b></span>
     <span style="color:#64748b">|</span>
     <span>🎴 Mazo: ${g.deckCount}</span>
   </div>`;
 
+  // Floating Action Bar
   if (mine && g.phase === 'playing') {
     actionBar.classList.remove('hidden');
-    for (const r of rivals) {
-      const b = document.createElement('button');
-      b.className = `act-btn ${r.seatIndex === extraUIState.virusTargetSeat ? 'act-roll-2' : 'act-pass'}`;
-      b.textContent = `🎯 ${r.name} (${r.healthyCount}/4)`;
-      b.addEventListener('click', () => {
-        extraUIState.virusTargetSeat = r.seatIndex;
+    if (pendingCard) {
+      const bCancel = document.createElement('button');
+      bCancel.className = 'act-btn act-pass';
+      bCancel.textContent = '✕ Cancelar selección';
+      bCancel.addEventListener('click', () => {
+        extraUIState.virusPendingCardUid = null;
+        extraUIState.virusTransplantA = null;
         rerender();
       });
-      actionBar.appendChild(b);
+      actionBar.appendChild(bCancel);
+    } else if (extraUIState.virusDiscardMode) {
+      const selCount = extraUIState.virusSelectedDiscards.length;
+      const bConfirm = document.createElement('button');
+      bConfirm.className = 'act-btn act-keep';
+      bConfirm.disabled = selCount === 0;
+      bConfirm.textContent = `✅ Descartar ${selCount} carta(s) y robar`;
+      bConfirm.addEventListener('click', () => {
+        if (extraUIState.virusSelectedDiscards.length === 0) return;
+        send({ type: 'virus_discard', uids: [...extraUIState.virusSelectedDiscards] });
+        extraUIState.virusDiscardMode = false;
+        extraUIState.virusSelectedDiscards = [];
+      });
+      actionBar.appendChild(bConfirm);
+
+      const bCancel = document.createElement('button');
+      bCancel.className = 'act-btn act-pass';
+      bCancel.textContent = '✕ Volver a jugar';
+      bCancel.addEventListener('click', () => {
+        extraUIState.virusDiscardMode = false;
+        extraUIState.virusSelectedDiscards = [];
+        rerender();
+      });
+      actionBar.appendChild(bCancel);
+    } else {
+      const bSelDrop = document.createElement('button');
+      bSelDrop.className = 'act-btn act-pass';
+      bSelDrop.textContent = '🗑️ Elegir 1–3 cartas para descartar';
+      bSelDrop.addEventListener('click', () => {
+        extraUIState.virusDiscardMode = true;
+        extraUIState.virusSelectedDiscards = [];
+        extraUIState.tab = 'main';
+        extraUIState.dockCollapsed = false;
+        rerender();
+      });
+      actionBar.appendChild(bSelDrop);
+
+      const bDropAll = document.createElement('button');
+      bDropAll.className = 'act-btn act-roll-1';
+      bDropAll.textContent = '♻️ Descartar las 3 y robar';
+      bDropAll.addEventListener('click', () => send({ type: 'virus_discard', uids: [] }));
+      actionBar.appendChild(bDropAll);
     }
-    const bDrop = document.createElement('button');
-    bDrop.className = 'act-btn act-roll-1';
-    bDrop.textContent = '🗑️ Descartar Mano y Robar';
-    bDrop.addEventListener('click', () => send({ type: 'virus_discard', uids: [] }));
-    actionBar.appendChild(bDrop);
   } else {
     actionBar.classList.add('hidden');
   }
 
   setTabs([
-    { id: 'main', label: `🃏 Tu Mano (${(g.myHand || []).length})` },
+    { id: 'main', label: pendingCard ? `🎯 Elegir objetivo (${pendingCard.name})` : `🃏 Tu Mano (${myHand.length})` },
     { id: 'bodies', label: '🏥 Cuerpos en Mesa' }
   ]);
   if (extraUIState.dockCollapsed) return;
 
   if (extraUIState.tab === 'main') {
-    for (const card of g.myHand || []) {
+    // Interactive Target / Organ Picker View when a targeted card is selected
+    if (mine && pendingCard) {
+      const info = getVirusValidTargetsForCard(g, me, pendingCard);
+
+      if (info.mode === 'organ') {
+        const heading = document.createElement('div');
+        heading.style.cssText = 'width:100%;font-size:12px;font-weight:700;color:#fde047;padding:4px 6px;';
+        heading.textContent =
+          pendingCard.kind === 'medicine'
+            ? `💊 Elige en qué órgano tuyo aplicar ${pendingCard.name}:`
+            : pendingCard.kind === 'virus'
+              ? `🦠 Elige qué órgano rival atacar con ${pendingCard.name}:`
+              : `🕵️ Elige qué órgano rival robar con Ladrón de Órganos:`;
+        extraDockContent.appendChild(heading);
+
+        for (const t of info.targets) {
+          const o = t.organ;
+          const oCol = VIRUS_COLORS[o.color] || VIRUS_COLORS.wild;
+          let actionLabel = '▶ Seleccionar';
+          if (pendingCard.kind === 'medicine') {
+            actionLabel = o.viruses?.length ? '💊 Curar virus' : o.medicines?.length ? '🛡️ ¡INMUNIZAR!' : '💉 Vacunar';
+          } else if (pendingCard.kind === 'virus') {
+            actionLabel = o.viruses?.length ? '💥 ¡EXTIRPAR!' : o.medicines?.length ? '🧪 Quitar vacuna' : '🦠 Infectar';
+          } else if (pendingCard.treatmentId === 'organ_thief') {
+            actionLabel = o.viruses?.length ? '🕵️ Robar (infectado)' : o.medicines?.length ? '🕵️ Robar (vacunado)' : '🕵️ Robar sano';
+          }
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mk-card can-buy';
+          btn.style.width = '184px';
+          btn.style.borderColor = oCol.hex;
+          const stTxt = o.viruses?.length ? '🦠 Infectado' : o.medicines?.length ? '💉 Vacunado' : '✅ Sano';
+          btn.innerHTML = `
+            <div class="mk-card-head" style="background:${oCol.bg};">
+              <span>${o.emoji} ${o.name}</span>
+              <span>${stTxt}</span>
+            </div>
+            <div class="mk-card-body">
+              <div class="mk-card-title">${t.player.seatIndex === me.seatIndex ? 'Tu cuerpo' : t.player.name}</div>
+              <div class="mk-card-foot" style="color:#4ade80;font-weight:700;">${actionLabel}</div>
+            </div>
+          `;
+          btn.addEventListener('click', () => {
+            send({
+              type: 'virus_play',
+              cardUid: pendingCard.uid,
+              params: { targetSeat: t.player.seatIndex, organUid: o.uid }
+            });
+            extraUIState.virusPendingCardUid = null;
+          });
+          extraDockContent.appendChild(btn);
+        }
+        return;
+      }
+
+      if (info.mode === 'rival') {
+        const heading = document.createElement('div');
+        heading.style.cssText = 'width:100%;font-size:12px;font-weight:700;color:#f472b6;padding:4px 6px;';
+        heading.textContent = '🩺 Error Médico — Elige con qué rival intercambiar TODO tu cuerpo (incluidos inmunizados):';
+        extraDockContent.appendChild(heading);
+
+        for (const r of info.targets) {
+          const icons = (r.body || [])
+            .map((o) => `${o.emoji}${o.immune ? '🛡️' : o.viruses?.length ? '🦠' : o.medicines?.length ? '💉' : ''}`)
+            .join(' ');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mk-card can-buy';
+          btn.style.width = '195px';
+          btn.style.borderColor = r.color;
+          btn.innerHTML = `
+            <div class="mk-card-head" style="background:rgba(15,23,42,0.95);border-bottom:2px solid ${r.color};">
+              <span>${r.name}</span>
+              <span>${r.healthyCount}/4 ✅</span>
+            </div>
+            <div class="mk-card-body">
+              <div style="font-size:16px;margin:4px 0;">${icons || 'Cuerpo vacío'}</div>
+              <div class="mk-card-foot" style="color:#f472b6;font-weight:700;">🩺 Cambiar cuerpo entero</div>
+            </div>
+          `;
+          btn.addEventListener('click', () => {
+            send({ type: 'virus_play', cardUid: pendingCard.uid, params: { targetSeat: r.seatIndex } });
+            extraUIState.virusPendingCardUid = null;
+          });
+          extraDockContent.appendChild(btn);
+        }
+        return;
+      }
+
+      if (info.mode === 'transplant') {
+        const stepA = extraUIState.virusTransplantA;
+        const playerA = stepA ? g.players[stepA.seat] : null;
+        const orgA = playerA ? (playerA.body || []).find((o) => o.uid === stepA.organUid) : null;
+
+        if (!playerA || !orgA) {
+          extraUIState.virusTransplantA = null;
+          const heading = document.createElement('div');
+          heading.style.cssText = 'width:100%;font-size:12px;font-weight:700;color:#38bdf8;padding:4px 6px;';
+          heading.textContent = '🔄 Trasplante (Paso 1/2) — Elige el PRIMER órgano a intercambiar (tuyo o de cualquier jugador):';
+          extraDockContent.appendChild(heading);
+
+          for (const t of info.targets) {
+            const o = t.organ;
+            const oCol = VIRUS_COLORS[o.color] || VIRUS_COLORS.wild;
+            const stTxt = o.viruses?.length ? '🦠 Infectado' : o.medicines?.length ? '💉 Vacunado' : '✅ Sano';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'mk-card can-buy';
+            btn.style.width = '180px';
+            btn.style.borderColor = oCol.hex;
+            btn.innerHTML = `
+              <div class="mk-card-head" style="background:${oCol.bg};">
+                <span>${o.emoji} ${o.name}</span>
+                <span>${stTxt}</span>
+              </div>
+              <div class="mk-card-body">
+                <div class="mk-card-title">${t.player.seatIndex === me.seatIndex ? '👤 Tu cuerpo' : t.player.name}</div>
+                <div class="mk-card-foot" style="color:#38bdf8;font-weight:700;">1️⃣ Elegir este órgano</div>
+              </div>
+            `;
+            btn.addEventListener('click', () => {
+              extraUIState.virusTransplantA = { seat: t.player.seatIndex, organUid: o.uid };
+              rerender();
+            });
+            extraDockContent.appendChild(btn);
+          }
+          return;
+        } else {
+          const heading = document.createElement('div');
+          heading.style.cssText = 'width:100%;font-size:12px;font-weight:700;color:#4ade80;padding:4px 6px;';
+          heading.textContent = `🔄 Trasplante (Paso 2/2) — Cambiar ${orgA.emoji} ${orgA.name} (${playerA.name}) por:`;
+          extraDockContent.appendChild(heading);
+
+          for (const pB of g.players) {
+            if (pB.seatIndex === playerA.seatIndex) continue;
+            for (const oB of pB.body || []) {
+              if (!virusCanTransplantPair(playerA, orgA, pB, oB)) continue;
+              const oCol = VIRUS_COLORS[oB.color] || VIRUS_COLORS.wild;
+              const stTxt = oB.viruses?.length ? '🦠 Infectado' : oB.medicines?.length ? '💉 Vacunado' : '✅ Sano';
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'mk-card can-buy';
+              btn.style.width = '184px';
+              btn.style.borderColor = oCol.hex;
+              btn.innerHTML = `
+                <div class="mk-card-head" style="background:${oCol.bg};">
+                  <span>${oB.emoji} ${oB.name}</span>
+                  <span>${stTxt}</span>
+                </div>
+                <div class="mk-card-body">
+                  <div class="mk-card-title">${pB.seatIndex === me.seatIndex ? '👤 Tu cuerpo' : pB.name}</div>
+                  <div class="mk-card-foot" style="color:#4ade80;font-weight:700;">🔄 ¡Confirmar trasplante!</div>
+                </div>
+              `;
+              btn.addEventListener('click', () => {
+                send({
+                  type: 'virus_play',
+                  cardUid: pendingCard.uid,
+                  params: {
+                    seatA: playerA.seatIndex,
+                    organUidA: orgA.uid,
+                    seatB: pB.seatIndex,
+                    organUidB: oB.uid
+                  }
+                });
+                extraUIState.virusPendingCardUid = null;
+                extraUIState.virusTransplantA = null;
+              });
+              extraDockContent.appendChild(btn);
+            }
+          }
+          return;
+        }
+      }
+    }
+
+    // Normal Hand View (or Selective Discard Mode)
+    const kindLabels = { organ: 'ÓRGANO', virus: 'VIRUS', medicine: 'MEDICINA', treatment: 'TRATAMIENTO' };
+    for (const card of myHand) {
       const col = VIRUS_COLORS[card.color] || VIRUS_COLORS.wild;
       const tr = card.treatmentId ? VIRUS_TREATMENTS[card.treatmentId] : null;
+      const info = mine ? getVirusValidTargetsForCard(g, me, card) : { ok: false, reason: '' };
+      const isSelectedForDrop = extraUIState.virusDiscardMode && extraUIState.virusSelectedDiscards.includes(card.uid);
+      const canClick = mine && (extraUIState.virusDiscardMode || info.ok);
+
       const el = document.createElement('button');
       el.type = 'button';
-      el.className = `mk-card ${mine ? 'can-buy' : ''}`;
-      el.style.width = '180px';
-      el.style.borderColor = col.hex;
+      el.className = `mk-card ${canClick ? 'can-buy' : 'disabled'}`;
+      el.style.width = '186px';
+      el.style.borderColor = isSelectedForDrop ? '#facc15' : canClick ? col.hex : 'rgba(255,255,255,0.16)';
+      if (isSelectedForDrop) el.style.boxShadow = '0 0 0 2px #facc15';
+
+      let footHtml = `<span style="color:#94a3b8">${col.name}</span>`;
+      if (extraUIState.virusDiscardMode && mine) {
+        footHtml = isSelectedForDrop
+          ? '<span style="color:#fde047;font-weight:800;">✓ Marcada para descartar</span>'
+          : '<span style="color:#cbd5e1;">Tocar para marcar</span>';
+      } else if (mine) {
+        if (!info.ok) {
+          footHtml = `<span style="color:#f87171;font-weight:700;">⚠️ ${info.reason}</span>`;
+        } else if (info.mode === 'instant') {
+          footHtml = '<span style="color:#4ade80;font-weight:700;">▶ Jugar ahora</span>';
+        } else if (info.mode === 'organ' && card.kind === 'medicine' && info.targets.length === 1) {
+          const o = info.targets[0].organ;
+          footHtml = `<span style="color:#4ade80;font-weight:700;">▶ ${o.viruses?.length ? 'Curar' : o.medicines?.length ? 'Inmunizar' : 'Vacunar'} ${o.emoji}</span>`;
+        } else {
+          footHtml = '<span style="color:#38bdf8;font-weight:700;">🎯 Elegir objetivo</span>';
+        }
+      }
+
       el.innerHTML = `
         <div class="mk-card-head" style="background:${col.bg};">
-          <span>${card.emoji} ${card.kind.toUpperCase()}</span>
+          <span>${card.emoji} ${kindLabels[card.kind] || card.kind.toUpperCase()}</span>
           <span>${col.name}</span>
         </div>
         <div class="mk-card-body">
           <div class="mk-card-title">${card.name}</div>
-          <div style="font-size:11px;color:#cbd5e1;margin-top:4px;">${tr ? tr.desc : card.kind === 'organ' ? 'Coloca en tu cuerpo' : card.kind === 'medicine' ? 'Cura o vacuna tu órgano' : `Infecta a ${tgt?.name || 'rival'}`}</div>
+          <div style="font-size:11px;color:#cbd5e1;margin-top:4px;line-height:1.3;">${
+            tr
+              ? tr.desc
+              : card.kind === 'organ'
+                ? 'Coloca este órgano en tu cuerpo (sin repetir color).'
+                : card.kind === 'medicine'
+                  ? 'Cura 1 virus, vacuna un órgano sano o inmuniza uno vacunado.'
+                  : 'Destruye 1 vacuna, infecta un órgano sano o extirpa uno infectado.'
+          }</div>
+          <div class="mk-card-foot">${footHtml}</div>
         </div>
       `;
+
       if (mine) {
         el.addEventListener('click', () => {
-          const targetSeat = card.kind === 'medicine' ? me.seatIndex : extraUIState.virusTargetSeat;
-          send({ type: 'virus_play', cardUid: card.uid, params: { targetSeat } });
+          if (extraUIState.virusDiscardMode) {
+            const idx = extraUIState.virusSelectedDiscards.indexOf(card.uid);
+            if (idx >= 0) extraUIState.virusSelectedDiscards.splice(idx, 1);
+            else extraUIState.virusSelectedDiscards.push(card.uid);
+            rerender();
+            return;
+          }
+          if (!info.ok) {
+            showToast(info.reason || 'No puedes jugar esta carta ahora.', 'error');
+            return;
+          }
+          if (info.mode === 'instant') {
+            send({ type: 'virus_play', cardUid: card.uid, params: {} });
+          } else if (info.mode === 'organ' && card.kind === 'medicine' && info.targets.length === 1) {
+            const only = info.targets[0];
+            send({ type: 'virus_play', cardUid: card.uid, params: { targetSeat: only.player.seatIndex, organUid: only.organ.uid } });
+          } else {
+            extraUIState.virusPendingCardUid = card.uid;
+            extraUIState.virusTransplantA = null;
+            rerender();
+          }
         });
       }
       extraDockContent.appendChild(el);
@@ -192,7 +617,7 @@ function renderVirus(g, me, mine, els, send, _toast, setTabs, rerender) {
     for (const p of g.players) {
       const box = document.createElement('div');
       box.className = 'mk-card';
-      box.style.width = '215px';
+      box.style.width = '220px';
       box.style.borderColor = p.color;
       const bodyHtml =
         (p.body || []).length > 0

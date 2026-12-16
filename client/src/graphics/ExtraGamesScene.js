@@ -234,7 +234,9 @@ export class ExtraGamesScene {
       b: gameState.board?.map((c) => [c.revealed, c.team]),
       tl: gameState.tiles?.map((t) => t.state),
       pl: (gameState.players || []).map((p) => [
-        p.seatIndex, p.level, p.hp, p.alive, p.tileId, p.body?.length, p.timeline?.length, p.played?.length,
+        p.seatIndex, p.level, p.hp, p.alive, p.tileId,
+        p.body?.map((o) => [o.color, o.viruses?.length || 0, o.medicines?.length || 0, o.immune ? 1 : 0]),
+        p.timeline?.length, p.played?.length,
         p.vp, p.score, p.square, p.pawns, p.wonderStage, p.city?.length, p.cards?.length
       ]),
       bk: gameState.bank,
@@ -597,12 +599,20 @@ export class ExtraGamesScene {
         }
         if (org.immune) {
           const shield = new THREE.Mesh(
-            new THREE.TorusGeometry(1.5, 0.12, 10, 24),
+            new THREE.TorusGeometry(1.5, 0.14, 10, 24),
             new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
           );
           shield.rotation.x = Math.PI / 2;
           shield.position.set(x, 1.6, z);
           this.dynamicGroup.add(shield);
+        } else if (org.medicines?.length > 0) {
+          const vacRing = new THREE.Mesh(
+            new THREE.TorusGeometry(1.42, 0.09, 8, 22),
+            new THREE.MeshBasicMaterial({ color: 0x4ade80 })
+          );
+          vacRing.rotation.x = Math.PI / 2;
+          vacRing.position.set(x, 1.6, z);
+          this.dynamicGroup.add(vacRing);
         }
       });
     });

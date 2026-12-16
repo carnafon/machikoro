@@ -168,19 +168,19 @@ export const GAME_RULES = {
   },
 
   virus: {
-    objective: 'Sé el primero en completar tu cuerpo con 4 órganos sanos de distinto color (Corazón, Cerebro, Hueso y Estómago).',
-    setup: 'Cada jugador empieza con 3 cartas en la mano.',
+    objective: 'Sé el primero en completar tu cuerpo con 4 órganos sanos de distinto color (Corazón, Cerebro, Hueso, Estómago o el Órgano Multicolor comodín).',
+    setup: 'Baraja oficial de 68 cartas (21 Órganos, 17 Virus, 20 Medicinas y 10 Tratamientos). Cada jugador empieza con 3 cartas en la mano.',
     turnSteps: [
-      'En tu turno elige entre: jugar 1 carta de tu mano O descartar las cartas que no quieras.',
-      'Puedes colocar órganos en tu cuerpo, curar/vacunar tus órganos con Medicinas, infectar órganos rivales con Virus o lanzar Tratamientos.',
-      'Al terminar tu acción robas automáticamente hasta volver a tener 3 cartas.'
+      'En tu turno elige UNA acción: jugar 1 carta de tu mano O descartar entre 1 y 3 cartas de tu elección.',
+      'Puedes bajar órganos a tu cuerpo (sin repetir color; el Órgano Multicolor permite hasta 5 órganos), curar/vacunar/inmunizar con Medicinas, infectar/extirpar órganos rivales con Virus o jugar un Tratamiento.',
+      'Al terminar tu acción robas automáticamente del mazo hasta volver a tener 3 cartas.'
     ],
     specialRules: [
-      '1 Virus infecta un órgano; 2 Virus lo extirpan. 1 Medicina cura o vacuna; 2 Medicinas lo hacen INMUNE para siempre.',
-      'Los Tratamientos permiten robar órganos, trasplantarlos, contagiar virus o intercambiar cuerpos enteros.'
+      '1 Virus infecta un órgano sano (o quita una vacuna); 2 Virus lo extirpan al descarte. 1 Medicina cura un virus o vacuna un órgano sano; 2 Medicinas lo hacen INMUNE para siempre.',
+      'Tratamientos: Trasplante (cambia un órgano no inmunizado entre dos jugadores cualesquiera sin duplicar color), Ladrón de Órganos (roba un órgano no inmunizado), Contagio (pasa tus virus a órganos libres rivales sin virus ni vacunas), Guante de Látex (todos los demás descartan su mano y pierden un turno robando) y Error Médico (intercambia TODO tu cuerpo, incluidos inmunizados, con otro jugador).'
     ],
     victory: 'Gana inmediatamente el primer jugador que tenga 4 órganos sanos de colores diferentes sobre la mesa.',
-    tip: 'Vacuna cuanto antes tus órganos clave y guarda un Virus o Tratamiento para frenar al rival cuando lleve 3 órganos sanos.'
+    tip: 'Vacuna cuanto antes tus órganos clave, usa el descarte selectivo (1–3 cartas) para no perder cartas buenas y guarda un Virus o Error Médico para frenar al rival con 3 órganos sanos.'
   },
 
   munchkin: {

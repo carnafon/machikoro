@@ -16,25 +16,25 @@ export const VIRUS_TREATMENTS = {
     id: 'transplant',
     name: 'Trasplante',
     emoji: '🔄',
-    desc: 'Intercambia un órgano tuyo con el de otro jugador (no inmunizados).'
+    desc: 'Intercambia un órgano entre dos jugadores cualesquiera (no inmunizados y sin duplicar colores).'
   },
   organ_thief: {
     id: 'organ_thief',
     name: 'Ladrón de Órganos',
     emoji: '🕵️',
-    desc: 'Roba un órgano no inmunizado de un rival y añádelo a tu cuerpo.'
+    desc: 'Roba un órgano no inmunizado de un rival y añádelo a tu cuerpo (sin repetir color).'
   },
   contagion: {
     id: 'contagion',
     name: 'Contagio',
     emoji: '☣️',
-    desc: 'Transfiere todos los virus de tus órganos infectados a órganos libres de tus rivales.'
+    desc: 'Traslada tantos virus como puedas de tus órganos infectados a órganos libres (sin virus ni vacunas) de otros jugadores.'
   },
   latex_glove: {
     id: 'latex_glove',
     name: 'Guante de Látex',
     emoji: '🧤',
-    desc: 'Todos los demás jugadores descartan su mano entera y pierden su próximo turno robando.'
+    desc: 'Todos los demás jugadores descartan su mano entera y pierden su próximo turno robando 3 cartas nuevas.'
   },
   medical_error: {
     id: 'medical_error',
