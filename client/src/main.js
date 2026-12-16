@@ -229,9 +229,11 @@ const tavEvBody = document.getElementById('tav-ev-body');
 const petsDock = document.getElementById('pets-dock');
 const petsDockContent = document.getElementById('pets-dock-content');
 const petsTargetModal = document.getElementById('pets-target-modal');
+const petsModalBadge = document.getElementById('pets-modal-badge');
 const petsModalTitle = document.getElementById('pets-modal-title');
 const petsModalDesc = document.getElementById('pets-modal-desc');
 const petsModalBody = document.getElementById('pets-modal-body');
+const petsModalActions = petsTargetModal?.querySelector('.lobby-actions');
 const camelDock = document.getElementById('camel-dock');
 const camelDockContent = document.getElementById('camel-dock-content');
 const dowDock = document.getElementById('dow-dock');
@@ -456,10 +458,19 @@ function processEvents(events = []) {
     } else if (ev.type === 'pets_eliminated') {
       const pName = appState.game?.players?.[ev.seat]?.name || 'Jugador';
       showToast(`💀 ${pName} eliminado: ${ev.reason}`, 'error');
+    } else if (ev.type === 'pets_juggled') {
+      petsScene?.triggerCelebration();
+      const pName = appState.game?.players?.[ev.seat]?.name || 'Jugador';
+      showToast(`🐹 ¡${pName} barajó todas las manos sin escudo en el mazo!`);
+    } else if (ev.type === 'pets_king_stolen') {
+      petsScene?.triggerCelebration();
+      const thief = appState.game?.players?.[ev.toSeat]?.name || 'Jugador';
+      const victim = appState.game?.players?.[ev.fromSeat]?.name || 'rival';
+      showToast(`🪴 ¡${thief} robó al 👑 Rey Gato (10) de ${victim}!`);
     } else if (ev.type === 'pets_round_won') {
       petsScene?.triggerCelebration();
       const wName = appState.game?.players?.[ev.winnerSeat]?.name || 'Ganador';
-      showToast(`👑 ¡${wName} gana la Ronda ${ev.round}!`);
+      showToast(`👑 ¡${wName} gana la Ronda ${ev.round || appState.game?.round || ''}!`);
     } else if (ev.type === 'camel_roll') {
       camelScene?.triggerPyramidRoll(ev);
     } else if (ev.type === 'camel_leg_scored') {
@@ -2387,23 +2398,25 @@ function renderCamelHUD() {
 }
 
 // =========================================================================
-// POWER HUNGRY PETS HUD & TARGET/GUESS MODAL RENDERERS
+// POWER HUNGRY PETS HUD & TARGET/GUESS/DECISION MODAL RENDERERS
 // =========================================================================
 function renderPetsHUD() {
   const g = appState.game;
   const me = getMe();
   const active = g.players[g.turnIndex];
+  const isTurnPhase = g.phase === 'playing' || g.phase === 'mouse_decision' || g.phase === 'digger_decision';
   const mine = isMyTurn() && g.phase === 'playing' && me && !me.eliminated;
+  const myPendingDecision =
+    (g.phase === 'mouse_decision' || g.phase === 'digger_decision') &&
+    g.pendingAction &&
+    g.pendingAction.seatIndex === appState.mySeatIndex;
 
   const myHand = g.myHand || [];
-  const has7 = myHand.some((c) => c.value === 7);
-  const has8or10 = myHand.some((c) => c.value === 8 || c.value === 10);
-  const mustPlay7 = has7 && has8or10;
 
   // 1. Top Players Bar (Crowns, Shield/Eliminated state, and discard trail)
   playersBar.innerHTML = '';
   g.players.forEach((p) => {
-    const isTurn = p.seatIndex === g.turnIndex && g.phase === 'playing';
+    const isTurn = p.seatIndex === g.turnIndex && isTurnPhase;
     const isMe = p.id === appState.myPlayerId;
     const chip = document.createElement('div');
     chip.className = `player-chip ${isTurn ? 'active-turn' : ''}`;
@@ -2442,18 +2455,24 @@ function renderPetsHUD() {
   if (g.phase === 'finished') {
     turnBanner.textContent = g.winReason;
   } else if (g.phase === 'round_summary') {
-    turnBanner.textContent = g.lastRoundSummary || `👑 Fin de Ronda ${g.round}`;
+    turnBanner.textContent = g.lastRoundSummary?.reason || `👑 Fin de Ronda ${g.round}`;
+  } else if (g.phase === 'mouse_decision') {
+    turnBanner.textContent = myPendingDecision
+      ? '🐭 Ratón Trampero (2) · Mira la carta superior del mazo y elige dónde esconderla'
+      : `🐭 ${active?.name || '...'} está espiando la carta superior del mazo...`;
+  } else if (g.phase === 'digger_decision') {
+    turnBanner.textContent = myPendingDecision
+      ? '🐶 Perro Excavador (6) · Mira la carta oculta y decide si intercambiarla'
+      : `🐶 ${active?.name || '...'} está inspeccionando la carta oculta apartada...`;
   } else if (mine) {
-    turnBanner.textContent = mustPlay7
-      ? '🐹 ¡Regla del Hámster! Tienes 7 junto a 8 o 10: debes jugar el 7 obligatoriamente'
-      : `🐾 Ronda ${g.round} · ¡TU TURNO! Elige 1 de tus cartas para jugarla`;
+    turnBanner.textContent = `🐾 Ronda ${g.round} · ¡TU TURNO! Elige 1 de tus cartas para jugarla`;
   } else if (me?.eliminated) {
     turnBanner.textContent = `💀 Eliminado esta ronda · Turno de ${active?.name || '...'}`;
   } else {
     turnBanner.textContent = `🐾 Ronda ${g.round} · Turno de ${active?.name || '...'} tramando jugada...`;
   }
 
-  // 3. Status Strip (Deck count + 2p removed face-up + Private Spy/Dig Hint!)
+  // 3. Status Strip (Deck count + 2p removed face-up + Private Hint!)
   fujiStatusStrip.classList.remove('hidden');
   const removedHtml =
     (g.removedFaceUp || []).length > 0
@@ -2501,25 +2520,16 @@ function renderPetsHUD() {
       } else {
         for (const card of myHand) {
           const def = PETS_CARDS[card.value];
-          const lockedBy7 = mustPlay7 && card.value !== 7;
-          const canPlayCard = mine && !lockedBy7;
+          const canPlayCard = mine;
 
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = `mk-card ${canPlayCard ? 'can-buy' : 'disabled'}`;
           btn.style.width = '188px';
-          btn.style.borderColor = canPlayCard
-            ? mustPlay7 && card.value === 7
-              ? '#facc15'
-              : def.color
-            : 'rgba(255,255,255,0.18)';
+          btn.style.borderColor = canPlayCard ? def.color : 'rgba(255,255,255,0.18)';
 
           let footBadge = `<span style="color:#94a3b8">${def.short}</span>`;
-          if (lockedBy7) {
-            footBadge = `<span style="color:#f87171;font-weight:700;">🔒 Juega el 7</span>`;
-          } else if (canPlayCard && mustPlay7 && card.value === 7) {
-            footBadge = `<span style="color:#fde047;font-weight:800;">⚡ OBLIGATORIA</span>`;
-          } else if (canPlayCard && card.value === 10) {
+          if (canPlayCard && card.value === 10) {
             footBadge = `<span style="color:#f87171;font-weight:800;">⚠️ ¡TE ELIMINA!</span>`;
           } else if (canPlayCard) {
             footBadge = `<span style="color:#4ade80;font-weight:700;">▶ Jugar carta</span>`;
@@ -2543,7 +2553,6 @@ function renderPetsHUD() {
               );
               const needsModal =
                 card.value === 10 ||
-                def.target === 'any' ||
                 ((def.target === 'rival' || def.target === 'rival_and_guess') && validRivals.length > 0);
 
               if (!needsModal) {
@@ -2596,9 +2605,146 @@ function renderPetsHUD() {
     }
   }
 
-  // Keep target modal synced or closed if turn ended
-  if (appState.petsPendingCard) {
+  // Keep interactive decision modal OR target modal synced
+  if (myPendingDecision) {
+    appState.petsPendingCard = null;
+    appState.petsTargetSeat = null;
+    appState.petsGuessValue = null;
+    renderPetsDecisionModal();
+  } else if (appState.petsPendingCard) {
     renderPetsTargetModal();
+  } else {
+    petsTargetModal.classList.add('hidden');
+  }
+}
+
+function renderPetsCardPreviewBox(label, value, accentOverride = null) {
+  const def = PETS_CARDS[value];
+  const accent = accentOverride || def.color;
+  return `
+    <div style="background:${def.bg};border:2px solid ${accent};border-radius:14px;padding:12px 14px;text-align:center;">
+      <div style="font-size:11px;font-weight:800;letter-spacing:0.8px;color:#cbd5e1;text-transform:uppercase;margin-bottom:6px;">${label}</div>
+      <div style="font-size:40px;line-height:1.1;">${def.emoji}</div>
+      <div style="font-size:18px;font-weight:900;color:#ffffff;margin-top:4px;">${value} · ${def.name}</div>
+      <div style="font-size:12px;color:#e2e8f0;margin-top:4px;line-height:1.35;">${def.desc}</div>
+    </div>
+  `;
+}
+
+function renderPetsDecisionModal() {
+  const g = appState.game;
+  const pa = g?.pendingAction;
+  if (!g || g.gameType !== 'powerhungrypets' || !pa || pa.seatIndex !== appState.mySeatIndex) {
+    petsTargetModal.classList.add('hidden');
+    return;
+  }
+
+  petsTargetModal.classList.remove('hidden');
+  if (petsModalActions) petsModalActions.classList.add('hidden');
+  petsModalBody.innerHTML = '';
+
+  if (g.phase === 'mouse_decision' && pa.type === 'mouse_trapper' && pa.peekedValue !== undefined) {
+    petsModalBody.style.gridTemplateColumns = '1fr';
+    if (petsModalBadge) petsModalBadge.textContent = '🐭 RATÓN TRAMPERO (2) · SECRETO';
+    petsModalTitle.innerHTML = 'Carta superior del <span>Mazo</span>';
+    const rem = Number(pa.remainingCount) || 0;
+    petsModalDesc.textContent =
+      rem === 0
+        ? 'Solo queda 1 carta en el mazo: mírala en secreto y devuélvela arriba.'
+        : `Solo tú puedes ver esta carta. Elige en qué posición meterla dentro del mazo (${rem + 1} cartas en total) sin alterar el resto:`;
+
+    const cardWrap = document.createElement('div');
+    cardWrap.innerHTML = renderPetsCardPreviewBox('Carta superior espiada', pa.peekedValue);
+    petsModalBody.appendChild(cardWrap);
+
+    const posWrap = document.createElement('div');
+    posWrap.className = 'swap-col';
+    posWrap.innerHTML = '<h4>Elige dónde esconderla en el mazo:</h4>';
+
+    const grid = document.createElement('div');
+    grid.style.display = 'grid';
+    grid.style.gridTemplateColumns = rem === 0 ? '1fr' : 'repeat(2, minmax(0, 1fr))';
+    grid.style.gap = '8px';
+    grid.style.maxHeight = '220px';
+    grid.style.overflowY = 'auto';
+
+    for (let depth = 0; depth <= rem; depth++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swap-item';
+      b.style.textAlign = 'center';
+      b.style.fontWeight = '700';
+      if (rem === 0) {
+        b.textContent = '📥 Devolver arriba (única carta del mazo)';
+        b.style.borderColor = '#60a5fa';
+      } else if (depth === 0) {
+        b.textContent = '⬆️ Arriba del todo (1.ª — próxima en robar)';
+        b.style.borderColor = '#4ade80';
+      } else if (depth === rem) {
+        b.textContent = `⬇️ Al fondo del mazo (#${rem + 1})`;
+        b.style.borderColor = '#f59e0b';
+      } else {
+        b.textContent = `Posición #${depth + 1} desde arriba`;
+      }
+      b.addEventListener('click', () => {
+        client.send({ type: 'pets_mouse_place', depthFromTop: depth });
+        petsTargetModal.classList.add('hidden');
+      });
+      grid.appendChild(b);
+    }
+
+    posWrap.appendChild(grid);
+    petsModalBody.appendChild(posWrap);
+    return;
+  }
+
+  if (g.phase === 'digger_decision' && pa.type === 'grave_digger' && pa.setAsideValue !== undefined && pa.myCardValue !== undefined) {
+    petsModalBody.style.gridTemplateColumns = '1fr';
+    if (petsModalBadge) petsModalBadge.textContent = '🐶 PERRO EXCAVADOR (6) · SECRETO';
+    petsModalTitle.innerHTML = 'Carta oculta <span>apartada</span>';
+    petsModalDesc.textContent =
+      'Solo tú puedes ver ambas cartas. Decide en secreto si quieres intercambiar tu carta por la apartada al inicio de la ronda o quedarte la tuya:';
+
+    const compareRow = document.createElement('div');
+    compareRow.style.display = 'grid';
+    compareRow.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+    compareRow.style.gap = '10px';
+    compareRow.innerHTML =
+      renderPetsCardPreviewBox('Tu carta actual', pa.myCardValue) +
+      renderPetsCardPreviewBox('Carta oculta apartada', pa.setAsideValue, '#facc15');
+    petsModalBody.appendChild(compareRow);
+
+    const myDef = PETS_CARDS[pa.myCardValue];
+    const asideDef = PETS_CARDS[pa.setAsideValue];
+    const btnRow = document.createElement('div');
+    btnRow.style.display = 'grid';
+    btnRow.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+    btnRow.style.gap = '10px';
+    btnRow.style.marginTop = '6px';
+
+    const btnKeep = document.createElement('button');
+    btnKeep.type = 'button';
+    btnKeep.className = 'btn-secondary';
+    btnKeep.style.padding = '12px 10px';
+    btnKeep.textContent = `✅ Quedarme mi ${myDef.emoji} ${pa.myCardValue}`;
+    btnKeep.addEventListener('click', () => {
+      client.send({ type: 'pets_digger_decide', doSwap: false });
+      petsTargetModal.classList.add('hidden');
+    });
+
+    const btnSwap = document.createElement('button');
+    btnSwap.type = 'button';
+    btnSwap.className = 'btn-primary';
+    btnSwap.style.padding = '12px 10px';
+    btnSwap.textContent = `🔄 Cambiar por ${asideDef.emoji} ${pa.setAsideValue}`;
+    btnSwap.addEventListener('click', () => {
+      client.send({ type: 'pets_digger_decide', doSwap: true });
+      petsTargetModal.classList.add('hidden');
+    });
+
+    btnRow.appendChild(btnKeep);
+    btnRow.appendChild(btnSwap);
+    petsModalBody.appendChild(btnRow);
   }
 }
 
@@ -2617,32 +2763,35 @@ function renderPetsTargetModal() {
 
   const def = PETS_CARDS[card.value];
   petsTargetModal.classList.remove('hidden');
+  if (petsModalActions) petsModalActions.classList.remove('hidden');
+  petsModalBody.style.gridTemplateColumns = '';
+  if (petsModalBadge) {
+    petsModalBadge.textContent = card.value === 10 ? '⚠️ REY GATO (10)' : '🐾 ELEGIR OBJETIVO';
+  }
   petsModalTitle.innerHTML = `${def.emoji} ${card.value} · <span>${def.name}</span>`;
   petsModalDesc.textContent =
     card.value === 10
-      ? '⚠️ ¡ATENCIÓN! Si juegas o descartas al Rey Gato (10), quedarás ELIMINADO al instante. ¿Seguro que quieres jugarlo?'
+      ? '⚠️ ¡ATENCIÓN! Si pones boca arriba al Rey Gato (10), quedarás ELIMINADO al instante. ¿Seguro que quieres jugarlo?'
       : def.desc;
   petsModalBody.innerHTML = '';
 
   if (card.value === 10) return;
 
-  // Target selection column
-  const validTargets =
-    def.target === 'any'
-      ? g.players.filter((p) => !p.eliminated && (p.seatIndex === appState.mySeatIndex || !p.protected))
-      : g.players.filter((p) => p.seatIndex !== appState.mySeatIndex && !p.eliminated && !p.protected);
+  // Target selection column (only non-eliminated, non-shielded rivals)
+  const validTargets = g.players.filter(
+    (p) => p.seatIndex !== appState.mySeatIndex && !p.eliminated && !p.protected
+  );
 
   const targetCol = document.createElement('div');
   targetCol.className = 'swap-col';
-  targetCol.innerHTML = `<h4>${def.target === 'any' ? 'Elige un jugador (o a ti mismo):' : 'Elige un rival objetivo:'}</h4>`;
+  targetCol.innerHTML = '<h4>Elige un rival objetivo:</h4>';
 
   validTargets.forEach((p) => {
-    const isMe = p.seatIndex === appState.mySeatIndex;
     const b = document.createElement('button');
     b.type = 'button';
     b.className = `swap-item ${appState.petsTargetSeat === p.seatIndex ? 'selected' : ''}`;
     b.style.borderLeft = `4px solid ${p.color}`;
-    b.textContent = `${p.isAI ? '🤖' : '👤'} ${p.name}${isMe ? ' (Tú)' : ''} · 👑 ${p.tokens}`;
+    b.textContent = `${p.isAI ? '🤖' : '👤'} ${p.name} · 👑 ${p.tokens}`;
     b.addEventListener('click', () => {
       appState.petsTargetSeat = p.seatIndex;
       renderPetsTargetModal();

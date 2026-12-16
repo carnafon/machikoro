@@ -679,6 +679,10 @@ wss.on('connection', (ws) => {
       // === POWER HUNGRY PETS ACTIONS ===
       if (msg.type === 'pets_play') {
         res = game.playCard(playerId, msg.cardUid, msg.targetSeat, msg.guessValue);
+      } else if (msg.type === 'pets_mouse_place') {
+        res = game.resolveMouseTrapper(playerId, msg.depthFromTop);
+      } else if (msg.type === 'pets_digger_decide') {
+        res = game.resolveGraveDigger(playerId, Boolean(msg.doSwap));
       } else if (msg.type === 'pets_next_round') {
         res = game.continueNextRound();
       } else {

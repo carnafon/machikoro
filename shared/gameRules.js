@@ -70,19 +70,19 @@ export const GAME_RULES = {
   },
 
   powerhungrypets: {
-    objective: 'Sobrevive a la ronda con la mascota de mayor rango o elimina a todos los demás para ganar Fichas de Corona.',
-    setup: 'Se usa un mazo de 21 mascotas con valores del 0 al 10. Cada jugador empieza con 1 carta secreta.',
+    objective: 'Sobrevive a la ronda con la mascota de mayor valor o elimina a todos los rivales para ganar Fichas de Corona.',
+    setup: 'Baraja oficial de 21 mascotas del 0 al 10. Se aparta 1 carta boca abajo al inicio de cada ronda (+ 2 boca arriba en partidas de 2 jugadores) y cada jugador recibe 1 carta secreta.',
     turnSteps: [
       'Al empezar tu turno robas 1 carta del mazo (tendrás 2 cartas en la mano).',
-      'Elige 1 de tus 2 cartas para jugarla boca arriba y aplica su poder especial.',
-      'Algunas cartas te obligan a elegir un rival objetivo o adivinar qué carta esconde.'
+      'Elige 1 de tus 2 cartas para jugarla boca arriba frente a ti y resuelve su poder oficial.',
+      '0 Robot Aspirador (vence al 10 al final) · 1 Pez Bola Cristal (adivina rival ≠ 1) · 2 Ratón Trampero (espía la carta superior del mazo y escóndela donde quieras) · 3 Conejo Batalla (duelo: cae la menor) · 4 Tortuga Escudo (inmune a 1, 3, 5, 7, 8 y 9 hasta tu turno) · 5 Serpiente Maga (un rival descarta sin efecto y roba otra).'
     ],
     specialRules: [
-      'La Tortuga te protege hasta tu próximo turno; el Rey Gato (10) es la carta más alta pero tiene condiciones de riesgo.',
-      'Si el mazo se vacía, todos revelan su carta y gana la ronda el valor más alto (o quien sobreviva en solitario).'
+      '6 Perro Excavador (mira la carta oculta apartada y elige si cambiarla) · 7 Hámster Malabarista (todos sin escudo devuelven su carta al mazo, se baraja y reciben nueva) · 8 Cangrejo Cambiazo (cambia mano con un rival) · 9 ¡No es Mascota! (si alguien sin escudo tiene al 10 Rey Gato, te lo tiene que cambiar por tu carta) · 10 Rey Gato (si cae boca arriba por cualquier motivo quedas eliminado).',
+      'Si el mazo se vacía, todos revelan su carta: gana el valor más alto (el 0 vence al 10, pero a ninguna otra carta). En caso de empate en mano, gana quien tenga la carta boca arriba de mayor valor jugada frente a sí.'
     ],
-    victory: 'Cada ronda ganada otorga 1 Ficha de Corona; gana quien alcance el objetivo de fichas de la sala.',
-    tip: 'Fíjate en las cartas descartadas para deducir qué mascotas siguen vivas antes de lanzar una acusación.'
+    victory: 'Cada ronda ganada otorga 1 Ficha de Corona: gana quien consiga 3 fichas (2–3 jugadores) o 2 fichas (4–6 jugadores).',
+    tip: 'Usa el Ratón Trampero (2) para enterrar cartas fuertes o dejarte un 10 justo para tu siguiente robo, y guarda el ¡No es Mascota! (9) o el Robot Aspirador (0) para emboscar al Rey Gato.'
   },
 
   camelup: {

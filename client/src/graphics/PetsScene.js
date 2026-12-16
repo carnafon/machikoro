@@ -126,12 +126,12 @@ function createPetsFrontMaterial(value) {
   ctx.fillText(def.emoji, 128, 154);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '700 23px "Space Grotesk", sans-serif';
-  ctx.fillText(def.name.toUpperCase(), 128, 248);
+  ctx.font = '700 22px "Space Grotesk", sans-serif';
+  ctx.fillText(def.name.toUpperCase(), 128, 248, 214);
 
   ctx.fillStyle = '#fde047';
-  ctx.font = '600 17px Inter, sans-serif';
-  ctx.fillText(def.short.slice(0, 24), 128, 286);
+  ctx.font = '600 16px Inter, sans-serif';
+  ctx.fillText(def.short, 128, 286, 214);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -325,6 +325,8 @@ export class PetsScene {
 
     // 2. Seats, Crown Tokens, Shell Shield Domes & Face-Up Discard Rows
     const players = state.players || [];
+    const activeTurnPhase =
+      state.phase === 'playing' || state.phase === 'mouse_decision' || state.phase === 'digger_decision';
     const sSig = JSON.stringify(
       players.map((p) => [
         p.name,
@@ -333,7 +335,7 @@ export class PetsScene {
         p.protected,
         p.discard,
         p.revealedCard,
-        p.seatIndex === state.turnIndex && state.phase === 'playing'
+        p.seatIndex === state.turnIndex && activeTurnPhase
       ])
     );
     if (sSig === this.lastSeatsSig) return;
@@ -346,7 +348,7 @@ export class PetsScene {
     players.forEach((p, idx) => {
       const tr = transforms[idx];
       if (!tr) return;
-      const isTurn = idx === state.turnIndex && state.phase === 'playing';
+      const isTurn = idx === state.turnIndex && activeTurnPhase;
       const statusText = p.eliminated
         ? '💀 ELIMINADO'
         : p.protected
