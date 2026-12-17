@@ -8,11 +8,12 @@
  */
 
 export const GAME_ART_SETS = {
-  // 20 unique artworks covering all 68 Virus! cards (14/20 illustrated so far)
+  // 20 unique artworks covering all 68 Virus! cards (20/20 complete)
   virus: new Set([
     'organ_red', 'organ_green', 'organ_blue', 'organ_yellow', 'organ_wild',
     'virus_red', 'virus_green', 'virus_blue', 'virus_yellow', 'virus_wild',
-    'medicine_red', 'medicine_green', 'medicine_blue', 'medicine_wild'
+    'medicine_red', 'medicine_green', 'medicine_blue', 'medicine_yellow', 'medicine_wild',
+    'transplant', 'organ_thief', 'contagion', 'latex_glove', 'medical_error'
   ]),
 
   // 12 unique artworks covering all 108 Sushi Go! cards (12/12 complete)
@@ -23,8 +24,10 @@ export const GAME_ART_SETS = {
     'wasabi', 'chopsticks', 'pudding'
   ]),
 
-  // 23 unique artworks covering all 75 Splendor dev cards (t1..t3 x 5 gems) + 8 Nobles (n1..n8)
-  splendor: new Set([]),
+  // 23 unique artworks covering all 75 Splendor dev cards (t1..t3 x 5 gems) + 8 Nobles (n1..n8) (2/23 so far)
+  splendor: new Set([
+    't1_white', 't1_blue'
+  ]),
 
   // 31 unique artworks covering 7 Treasure/Action cards + 24 Forbidden Island tiles
   island: new Set([]),
