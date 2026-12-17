@@ -11,8 +11,13 @@ export const GAME_ART_SETS = {
   // 20 unique artworks covering all 68 Virus! cards (5 organs, 5 viruses, 5 medicines, 5 treatments)
   virus: new Set([]),
 
-  // 12 unique artworks covering all 108 Sushi Go! cards
-  sushi: new Set([]),
+  // 12 unique artworks covering all 108 Sushi Go! cards (12/12 complete)
+  sushi: new Set([
+    'tempura', 'sashimi', 'dumpling',
+    'maki1', 'maki2', 'maki3',
+    'nigiri_egg', 'nigiri_salmon', 'nigiri_squid',
+    'wasabi', 'chopsticks', 'pudding'
+  ]),
 
   // 23 unique artworks covering all 75 Splendor dev cards (t1..t3 x 5 gems) + 8 Nobles (n1..n8)
   splendor: new Set([]),
