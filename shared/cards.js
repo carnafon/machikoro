@@ -488,13 +488,26 @@ export const ILLUSTRATED_CARD_IDS = new Set([
   'fruit_market',
   'food_warehouse',
   'shopping_district',
-  // Bilbao Landmarks (6/20 illustrated so far; remaining 14 scheduled automatically)
+  // Bilbao Landmarks (19/20 illustrated; only loan_office left!)
   'launch_pad',
   'soda_plant',
   'publisher',
   'tech_startup',
   'temple',
-  'observatory'
+  'observatory',
+  'airport',
+  'amusement_park',
+  'city_hall',
+  'park',
+  'museum',
+  'exhibit_hall',
+  'radio_tower',
+  'shopping_mall',
+  'farmers_market',
+  'forge',
+  'charterhouse',
+  'french_restaurant',
+  'tv_station'
 ]);
 
 export function getCardArtUrl(cardId) {
