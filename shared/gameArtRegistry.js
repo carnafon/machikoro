@@ -8,8 +8,12 @@
  */
 
 export const GAME_ART_SETS = {
-  // 20 unique artworks covering all 68 Virus! cards (5 organs, 5 viruses, 5 medicines, 5 treatments)
-  virus: new Set([]),
+  // 20 unique artworks covering all 68 Virus! cards (14/20 illustrated so far)
+  virus: new Set([
+    'organ_red', 'organ_green', 'organ_blue', 'organ_yellow', 'organ_wild',
+    'virus_red', 'virus_green', 'virus_blue', 'virus_yellow', 'virus_wild',
+    'medicine_red', 'medicine_green', 'medicine_blue', 'medicine_wild'
+  ]),
 
   // 12 unique artworks covering all 108 Sushi Go! cards (12/12 complete)
   sushi: new Set([
