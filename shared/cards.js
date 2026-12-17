@@ -488,7 +488,7 @@ export const ILLUSTRATED_CARD_IDS = new Set([
   'fruit_market',
   'food_warehouse',
   'shopping_district',
-  // Bilbao Landmarks (19/20 illustrated; only loan_office left!)
+  // All 20 Bilbao Landmarks (100% complete -> 41/41 illustrated!)
   'launch_pad',
   'soda_plant',
   'publisher',
@@ -507,7 +507,8 @@ export const ILLUSTRATED_CARD_IDS = new Set([
   'forge',
   'charterhouse',
   'french_restaurant',
-  'tv_station'
+  'tv_station',
+  'loan_office'
 ]);
 
 export function getCardArtUrl(cardId) {
