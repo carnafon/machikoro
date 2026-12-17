@@ -1087,7 +1087,25 @@ function renderAll() {
 
   renderLogAndChat();
   renderVictoryModal();
+  syncActionBarOffset();
 }
+
+function syncActionBarOffset() {
+  if (!actionBar) return;
+  requestAnimationFrame(() => {
+    const visibleDock = document.querySelector('#hud footer.hud-bottom:not(.hidden)');
+    if (!visibleDock) {
+      actionBar.style.bottom = '';
+      return;
+    }
+    const h = Math.ceil(visibleDock.getBoundingClientRect().height);
+    if (h > 0) {
+      actionBar.style.bottom = `calc(${h + 18}px + var(--safe-bottom))`;
+    }
+  });
+}
+
+window.addEventListener('resize', syncActionBarOffset);
 
 // =========================================================================
 // KING OF TOKYO HUD RENDERER

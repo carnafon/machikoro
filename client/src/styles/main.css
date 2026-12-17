@@ -551,6 +551,7 @@ body,
   bottom: calc(206px + var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
+  z-index: 12;
   display: flex;
   gap: 8px;
   pointer-events: auto;
@@ -578,7 +579,13 @@ body,
   color: #fff;
   cursor: pointer;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
-  transition: transform 0.12s;
+  transition: transform 0.12s, opacity 0.15s;
+}
+
+.act-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .act-btn:active {
@@ -732,21 +739,28 @@ body,
   -webkit-text-fill-color: #cbd5e1 !important;
 }
 
-/* === MACHI BILBAO REFERENCE PASTEL BOARD-GAME CARDS === */
+/* === UNIVERSAL TABLETOP CARDS (DARK HIGH-CONTRAST BASE) + MACHI BILBAO PASTEL OVERRIDES === */
 .mk-card {
   flex: 0 0 auto;
-  width: 164px;
-  background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
-  border: 2px solid rgba(255, 255, 255, 0.72);
-  border-radius: 15px;
+  width: 170px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, rgba(11, 17, 32, 0.98) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  color: #0f172a;
-  text-align: center;
+  color: #f8fafc;
+  text-align: left;
   cursor: pointer;
   padding: 0;
   transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s;
+}
+
+.mk-card[class*='mk-theme-'] {
+  width: 164px;
+  border-width: 2px;
+  border-radius: 15px;
+  text-align: center;
 }
 
 .mk-theme-blue {
@@ -794,13 +808,24 @@ body,
 
 .mk-card-head {
   position: relative;
+  min-height: 28px;
+  padding: 5px 9px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.mk-card[class*='mk-theme-'] .mk-card-head {
   height: 28px;
   padding: 0 8px;
-  display: flex;
   justify-content: center;
-  align-items: center;
-  font-family: 'Space Grotesk', sans-serif;
-  color: #fff;
+  text-shadow: none;
 }
 
 .mk-roll-pill {
@@ -974,21 +999,42 @@ body,
 }
 
 .mk-card-body {
-  padding: 2px 8px 7px;
+  padding: 7px 9px 9px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  align-items: stretch;
+  gap: 5px;
   flex: 1;
 }
 
+.mk-card[class*='mk-theme-'] .mk-card-body {
+  padding: 2px 8px 7px;
+  align-items: center;
+  gap: 4px;
+}
+
+.mk-card-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.22;
+  color: #ffffff;
+}
+
 .mk-card-desc {
+  font-size: 11px;
+  line-height: 1.32;
+  font-weight: 500;
+  color: #e2e8f0;
+  flex: 1;
+}
+
+.mk-card[class*='mk-theme-'] .mk-card-desc {
   font-size: 9.8px;
   line-height: 1.24;
   font-weight: 600;
   color: inherit;
   opacity: 0.88;
-  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -997,12 +1043,53 @@ body,
 .mk-card-foot {
   width: 100%;
   display: flex;
-  justify-content: center;
+  justify-content: space-between;
   align-items: center;
   gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.mk-card[class*='mk-theme-'] .mk-card-foot {
+  justify-content: center;
   margin-top: 2px;
   padding-top: 4px;
   border-top: 1px solid rgba(15, 23, 42, 0.1);
+}
+
+/* Virus! per-card selective 1–3 discard toggle pill */
+.virus-drop-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  margin-top: 5px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #e2e8f0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+
+.virus-drop-toggle:hover {
+  background: rgba(250, 204, 21, 0.18);
+  border-color: rgba(250, 204, 21, 0.65);
+  color: #fef08a;
+}
+
+.virus-drop-toggle.is-marked {
+  background: rgba(250, 204, 21, 0.24);
+  border-color: #facc15;
+  color: #fef08a;
 }
 
 .mk-coin-medallion {
@@ -1239,17 +1326,6 @@ body,
 .pets-zoom-btn:hover {
   transform: scale(1.12);
   background: rgba(15, 23, 42, 0.96);
-}
-
-.mk-card-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 4px;
-  padding-top: 5px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 11.5px;
-  font-weight: 700;
 }
 
 .price-tag {

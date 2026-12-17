@@ -296,14 +296,17 @@ function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender, openC
     })
     .join('');
 
+  const selDiscards = extraUIState.virusSelectedDiscards || [];
+  const inDiscardFlow = mine && (extraUIState.virusDiscardMode || selDiscards.length > 0);
+
   if (g.phase === 'finished') {
     turnBanner.innerHTML = `<strong>🏆 ${g.winReason}</strong>`;
-  } else if (mine && extraUIState.virusDiscardMode) {
-    turnBanner.innerHTML = `<strong>🗑️ Modo Descarte</strong> · Marca entre 1 y 3 cartas de tu mano para cambiarlas`;
+  } else if (inDiscardFlow) {
+    turnBanner.innerHTML = `<strong>🗑️ Descartar (${selDiscards.length}/${myHand.length})</strong> · Marca 1, 2 o 3 cartas y roba el mismo número`;
   } else if (mine && pendingCard) {
     turnBanner.innerHTML = `<strong>${pendingCard.emoji} ${pendingCard.name}</strong> · Elige el objetivo exacto abajo`;
   } else if (mine) {
-    turnBanner.innerHTML = `<strong>🦠 ¡Tu turno en Virus!</strong> · Juega 1 carta o descarta 1–3 cartas para robar`;
+    turnBanner.innerHTML = `<strong>🦠 ¡Tu turno en Virus!</strong> · Juega 1 carta o marca 1, 2 o 3 para descartar y robar`;
   } else {
     turnBanner.innerHTML = `<span>⏳ Turno de <strong>${active?.name}</strong>...</span>`;
   }
@@ -327,12 +330,15 @@ function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender, openC
         rerender();
       });
       actionBar.appendChild(bCancel);
-    } else if (extraUIState.virusDiscardMode) {
-      const selCount = extraUIState.virusSelectedDiscards.length;
+    } else if (inDiscardFlow) {
+      const selCount = selDiscards.length;
       const bConfirm = document.createElement('button');
       bConfirm.className = 'act-btn act-keep';
       bConfirm.disabled = selCount === 0;
-      bConfirm.textContent = `✅ Descartar ${selCount} carta(s) y robar`;
+      bConfirm.textContent =
+        selCount === 0
+          ? '🗑️ Toca 1, 2 o 3 cartas abajo'
+          : `✅ Descartar ${selCount} ${selCount === 1 ? 'carta' : 'cartas'} y robar ${selCount}`;
       bConfirm.addEventListener('click', () => {
         if (extraUIState.virusSelectedDiscards.length === 0) return;
         send({ type: 'virus_discard', uids: [...extraUIState.virusSelectedDiscards] });
@@ -341,9 +347,24 @@ function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender, openC
       });
       actionBar.appendChild(bConfirm);
 
+      if (myHand.length > 0) {
+        const allSelected = selCount === myHand.length;
+        const bToggleAll = document.createElement('button');
+        bToggleAll.className = 'act-btn act-pass';
+        bToggleAll.textContent = allSelected ? '☐ Desmarcar todas' : `☑️ Marcar las ${myHand.length}`;
+        bToggleAll.addEventListener('click', () => {
+          extraUIState.virusDiscardMode = true;
+          extraUIState.virusSelectedDiscards = allSelected ? [] : myHand.map((c) => c.uid);
+          extraUIState.tab = 'main';
+          extraUIState.dockCollapsed = false;
+          rerender();
+        });
+        actionBar.appendChild(bToggleAll);
+      }
+
       const bCancel = document.createElement('button');
       bCancel.className = 'act-btn act-pass';
-      bCancel.textContent = '✕ Volver a jugar';
+      bCancel.textContent = '✕ Cancelar';
       bCancel.addEventListener('click', () => {
         extraUIState.virusDiscardMode = false;
         extraUIState.virusSelectedDiscards = [];
@@ -352,8 +373,8 @@ function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender, openC
       actionBar.appendChild(bCancel);
     } else {
       const bSelDrop = document.createElement('button');
-      bSelDrop.className = 'act-btn act-pass';
-      bSelDrop.textContent = '🗑️ Elegir 1–3 cartas para descartar';
+      bSelDrop.className = 'act-btn act-roll-2';
+      bSelDrop.textContent = '🗑️ Descartar 1, 2 o 3 cartas';
       bSelDrop.addEventListener('click', () => {
         extraUIState.virusDiscardMode = true;
         extraUIState.virusSelectedDiscards = [];
@@ -362,12 +383,6 @@ function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender, openC
         rerender();
       });
       actionBar.appendChild(bSelDrop);
-
-      const bDropAll = document.createElement('button');
-      bDropAll.className = 'act-btn act-roll-1';
-      bDropAll.textContent = '♻️ Descartar las 3 y robar';
-      bDropAll.addEventListener('click', () => send({ type: 'virus_discard', uids: [] }));
-      actionBar.appendChild(bDropAll);
     }
   } else {
     actionBar.classList.add('hidden');
@@ -557,37 +572,45 @@ function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender, openC
       }
     }
 
-    // Normal Hand View (or Selective Discard Mode)
+    // Normal Hand View (with direct 1, 2, or 3 selective discard toggles on every card)
     const kindLabels = { organ: 'ÓRGANO', virus: 'VIRUS', medicine: 'MEDICINA', treatment: 'TRATAMIENTO' };
+    const toggleDiscardUid = (uid) => {
+      const idx = extraUIState.virusSelectedDiscards.indexOf(uid);
+      if (idx >= 0) extraUIState.virusSelectedDiscards.splice(idx, 1);
+      else extraUIState.virusSelectedDiscards.push(uid);
+      if (extraUIState.virusSelectedDiscards.length === 0) extraUIState.virusDiscardMode = false;
+      rerender();
+    };
+
     for (const card of myHand) {
       const col = VIRUS_COLORS[card.color] || VIRUS_COLORS.wild;
       const tr = card.treatmentId ? VIRUS_TREATMENTS[card.treatmentId] : null;
       const info = mine ? getVirusValidTargetsForCard(g, me, card) : { ok: false, reason: '' };
-      const isSelectedForDrop = extraUIState.virusDiscardMode && extraUIState.virusSelectedDiscards.includes(card.uid);
-      const canClick = mine && (extraUIState.virusDiscardMode || info.ok);
+      const isSelectedForDrop = mine && extraUIState.virusSelectedDiscards.includes(card.uid);
+      const canClick = mine && (inDiscardFlow || info.ok);
 
       const el = document.createElement('button');
       el.type = 'button';
       el.className = `mk-card ${canClick ? 'can-buy' : 'disabled'}`;
-      el.style.width = '186px';
-      el.style.borderColor = isSelectedForDrop ? '#facc15' : canClick ? col.hex : 'rgba(255,255,255,0.16)';
-      if (isSelectedForDrop) el.style.boxShadow = '0 0 0 2px #facc15';
+      el.style.width = '196px';
+      el.style.borderColor = isSelectedForDrop ? '#facc15' : canClick ? col.hex : 'rgba(255,255,255,0.22)';
+      if (isSelectedForDrop) el.style.boxShadow = '0 0 0 2px #facc15, 0 8px 20px rgba(250, 204, 21, 0.25)';
 
-      let footHtml = `<span style="color:#94a3b8">${col.name}</span>`;
-      if (extraUIState.virusDiscardMode && mine) {
+      let footHtml = `<span style="color:#cbd5e1">${col.name}</span>`;
+      if (inDiscardFlow) {
         footHtml = isSelectedForDrop
-          ? '<span style="color:#fde047;font-weight:800;">✓ Marcada para descartar</span>'
-          : '<span style="color:#cbd5e1;">Tocar para marcar</span>';
+          ? '<span style="color:#fde047;font-weight:800;">✓ Se descartará</span>'
+          : '<span style="color:#e2e8f0;">Toca para marcar (1–3)</span>';
       } else if (mine) {
         if (!info.ok) {
-          footHtml = `<span style="color:#f87171;font-weight:700;">⚠️ ${info.reason}</span>`;
+          footHtml = `<span style="color:#fca5a5;font-weight:700;">⚠️ ${info.reason}</span>`;
         } else if (info.mode === 'instant') {
-          footHtml = '<span style="color:#4ade80;font-weight:700;">▶ Jugar ahora</span>';
+          footHtml = '<span style="color:#4ade80;font-weight:800;">▶ Jugar carta</span>';
         } else if (info.mode === 'organ' && card.kind === 'medicine' && info.targets.length === 1) {
           const o = info.targets[0].organ;
-          footHtml = `<span style="color:#4ade80;font-weight:700;">▶ ${o.viruses?.length ? 'Curar' : o.medicines?.length ? 'Inmunizar' : 'Vacunar'} ${o.emoji}</span>`;
+          footHtml = `<span style="color:#4ade80;font-weight:800;">▶ ${o.viruses?.length ? 'Curar' : o.medicines?.length ? 'Inmunizar' : 'Vacunar'} ${o.emoji}</span>`;
         } else {
-          footHtml = '<span style="color:#38bdf8;font-weight:700;">🎯 Elegir objetivo</span>';
+          footHtml = '<span style="color:#38bdf8;font-weight:800;">🎯 Elegir objetivo</span>';
         }
       }
 
@@ -599,16 +622,21 @@ function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender, openC
           : card.kind === 'medicine'
             ? 'Cura 1 virus, vacuna un órgano sano o inmuniza uno vacunado.'
             : 'Destruye 1 vacuna, infecta un órgano sano o extirpa uno infectado.';
+      const dropToggleHtml =
+        mine && g.phase === 'playing'
+          ? `<span class="virus-drop-toggle ${isSelectedForDrop ? 'is-marked' : ''}" role="button" tabindex="0" data-virus-drop="${card.uid}">${isSelectedForDrop ? '☑ Marcada para descartar' : '☐ Descartar esta carta'}</span>`
+          : '';
       el.innerHTML = `
-        <div class="mk-card-head" style="background:${col.bg};">
+        <div class="mk-card-head" style="background:${col.bg};border-bottom:2px solid ${col.hex};">
           <span>${card.emoji} ${kindLabels[card.kind] || card.kind.toUpperCase()}</span>
           <span>${col.name}</span>
         </div>
         ${cardArtHtml(vArtUrl, card.name, col.hex, true)}
         <div class="mk-card-body">
           <div class="mk-card-title">${card.name}</div>
-          <div style="font-size:11px;color:#cbd5e1;margin-top:4px;line-height:1.3;">${vDesc}</div>
+          <div class="mk-card-desc">${vDesc}</div>
           <div class="mk-card-foot">${footHtml}</div>
+          ${dropToggleHtml}
         </div>
       `;
       attachArtZoom(el, openCardPreview, {
@@ -623,17 +651,23 @@ function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender, openC
         emoji: card.emoji
       });
 
-      if (mine) {
+      if (mine && g.phase === 'playing') {
+        const dropBtn = el.querySelector('[data-virus-drop]');
+        if (dropBtn) {
+          dropBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            toggleDiscardUid(card.uid);
+          });
+        }
         el.addEventListener('click', () => {
-          if (extraUIState.virusDiscardMode) {
-            const idx = extraUIState.virusSelectedDiscards.indexOf(card.uid);
-            if (idx >= 0) extraUIState.virusSelectedDiscards.splice(idx, 1);
-            else extraUIState.virusSelectedDiscards.push(card.uid);
-            rerender();
+          if (inDiscardFlow) {
+            toggleDiscardUid(card.uid);
             return;
           }
           if (!info.ok) {
-            showToast(info.reason || 'No puedes jugar esta carta ahora.', 'error');
+            toggleDiscardUid(card.uid);
+            showToast(`${info.reason} · Marcada para descartar (puedes marcar 1, 2 o 3).`, 'info');
             return;
           }
           if (info.mode === 'instant') {
@@ -654,18 +688,26 @@ function renderVirus(g, me, mine, els, send, showToast, setTabs, rerender, openC
     for (const p of g.players) {
       const box = document.createElement('div');
       box.className = 'mk-card';
-      box.style.width = '220px';
+      box.style.width = '226px';
       box.style.borderColor = p.color;
+      box.style.cursor = 'default';
       const bodyHtml =
         (p.body || []).length > 0
           ? p.body
               .map((o) => {
-                const st = o.immune ? '🛡️ Inmune' : o.viruses?.length ? '🦠 Infectado' : o.medicines?.length ? '💉 Vacunado' : '✅ Sano';
-                return `<div style="font-size:11.5px;margin-top:3px;">${o.emoji} <b>${o.name}</b> · ${st}</div>`;
+                const oCol = VIRUS_COLORS[o.color] || VIRUS_COLORS.wild;
+                const st = o.immune
+                  ? '<span style="color:#38bdf8;font-weight:700;">🛡️ Inmune</span>'
+                  : o.viruses?.length
+                    ? '<span style="color:#f87171;font-weight:700;">🦠 Infectado</span>'
+                    : o.medicines?.length
+                      ? '<span style="color:#4ade80;font-weight:700;">💉 Vacunado</span>'
+                      : '<span style="color:#86efac;font-weight:700;">✅ Sano</span>';
+                return `<div style="font-size:12px;color:#f1f5f9;margin-top:4px;padding:3px 6px;border-left:3px solid ${oCol.hex};background:rgba(255,255,255,0.05);border-radius:4px;display:flex;justify-content:space-between;gap:6px;"><span>${o.emoji} <b>${o.name}</b></span>${st}</div>`;
               })
               .join('')
-          : '<div style="font-size:11px;color:#64748b;">Sin órganos aún</div>';
-      box.innerHTML = `<div class="mk-card-head" style="background:rgba(15,23,42,0.9);border-bottom:2px solid ${p.color};"><span>${p.name}</span><span>${p.healthyCount}/4 ✅</span></div>
+          : '<div style="font-size:12px;color:#94a3b8;padding:6px 2px;">Sin órganos aún</div>';
+      box.innerHTML = `<div class="mk-card-head" style="background:rgba(15,23,42,0.95);border-bottom:2px solid ${p.color};"><span>${p.name}</span><span style="color:#4ade80;">${p.healthyCount}/4 ✅</span></div>
         <div class="mk-card-body" style="text-align:left;">${bodyHtml}</div>`;
       extraDockContent.appendChild(box);
     }

@@ -175,8 +175,13 @@ export class VirusGame extends BaseTableGame {
       return true;
     });
     if (dropped === 0) return { ok: false, error: 'Elige entre 1 y 3 cartas para descartar.' };
+    const beforeRefill = active.hand.length;
     this.refillHand(active);
-    this.pushLog(`🗑️ ${active.name} descartó ${dropped} carta(s) y robó hasta 3.`, active.color);
+    const drawn = active.hand.length - beforeRefill;
+    this.pushLog(
+      `🗑️ ${active.name} descartó ${dropped} ${dropped === 1 ? 'carta' : 'cartas'} y robó ${drawn}.`,
+      active.color
+    );
     this.advanceTurn();
     this.lastActivity = Date.now();
     return { ok: true };
@@ -561,11 +566,26 @@ export class VirusGame extends BaseTableGame {
       }
     }
 
-    // 5. Discard unusable/duplicate cards (keep high-value treatments like Medical Error or Wild Medicine if possible)
-    const discardable = active.hand
-      .filter((c) => !(c.kind === 'treatment' && c.treatmentId === 'medical_error'))
-      .map((c) => c.uid);
-    this.discardHand(active.id, discardable.length > 0 ? discardable : active.hand.map((c) => c.uid));
+    // 5. Selective discard (1, 2, or 3 cards): dump duplicate organs & dead cards while keeping high-value cards
+    const isKeepable = (c) => {
+      if (c.kind === 'treatment' && (c.treatmentId === 'medical_error' || c.treatmentId === 'organ_thief' || c.treatmentId === 'latex_glove')) {
+        return true;
+      }
+      if ((c.kind === 'medicine' || c.kind === 'virus') && c.color === 'wild') return true;
+      return false;
+    };
+    const duplicateOrgans = active.hand.filter((c) => c.kind === 'organ' && this.hasOrganColor(active, c.color));
+    const nonKeepable = active.hand.filter((c) => !isKeepable(c));
+    let dropList = [];
+    if (duplicateOrgans.length > 0 && nonKeepable.length > duplicateOrgans.length) {
+      dropList = nonKeepable.map((c) => c.uid);
+    } else if (nonKeepable.length > 0) {
+      dropList = nonKeepable.map((c) => c.uid);
+    } else {
+      // All 3 cards are high-value but currently unplayable: discard 1 lowest-priority card to cycle hand
+      dropList = [active.hand[active.hand.length - 1].uid];
+    }
+    this.discardHand(active.id, dropList);
     return true;
   }
 
