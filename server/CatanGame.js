@@ -759,22 +759,44 @@ export class CatanGame {
     if (this.phase === 'lobby' || this.phase === 'finished') return false;
     const active = this.currentPlayer();
     if (!active || !active.isAI) return false;
+    const diff = this.aiDifficulty || 'normal';
+
+    const vertexScore = (vid) => {
+      const hexIds = CATAN_TOPOLOGY.vertices[vid]?.hexIds || [];
+      let pips = 0;
+      const terrains = new Set();
+      for (const hid of hexIds) {
+        const h = this.hexes[hid];
+        if (!h || h.terrain === 'desert') continue;
+        pips += pipWeight(h.number);
+        terrains.add(h.terrain);
+      }
+      return diff === 'hard' ? pips * 2 + terrains.size * 3.5 : pips;
+    };
 
     if (this.phase === 'setup_settlement') {
       const valid = this.getValidSettlementVertices(active.seatIndex, true);
-      valid.sort((a, b) => {
-        const score = (vid) =>
-          CATAN_TOPOLOGY.vertices[vid].hexIds.reduce((s, hid) => s + pipWeight(this.hexes[hid]?.number), 0);
-        return score(b) - score(a);
-      });
-      this.placeSettlement(active.id, valid[0]);
+      valid.sort((a, b) => vertexScore(b) - vertexScore(a));
+      const pick = diff === 'easy' ? valid[Math.floor(Math.random() * Math.min(4, valid.length))] : valid[0];
+      this.placeSettlement(active.id, pick);
       return true;
     }
 
     if (this.phase === 'setup_road' || this.phase === 'road_building') {
       const valid = this.getValidRoadEdges(active.seatIndex, this.phase === 'setup_road' ? this.lastSetupVertex : null);
       if (valid.length > 0) {
-        this.placeRoad(active.id, valid[Math.floor(Math.random() * valid.length)]);
+        if (diff === 'hard') {
+          valid.sort((a, b) => {
+            const eScore = (eid) => {
+              const vs = CATAN_TOPOLOGY.edges[eid]?.vertexIds || [];
+              return Math.max(...vs.map((v) => (this.vertices[v] ? 0 : vertexScore(v))), 0);
+            };
+            return eScore(b) - eScore(a);
+          });
+          this.placeRoad(active.id, valid[0]);
+        } else {
+          this.placeRoad(active.id, valid[Math.floor(Math.random() * valid.length)]);
+        }
         return true;
       }
       this.phase = 'main';
@@ -782,65 +804,106 @@ export class CatanGame {
     }
 
     if (this.phase === 'roll') {
+      // On hard, play a Knight before rolling if the robber is sitting on one of our hexes!
+      if (diff === 'hard' && active.devCards?.includes('knight')) {
+        const robbedMe = (CATAN_TOPOLOGY.hexes[this.robberHexId]?.vertexIds || []).some(
+          (vid) => this.vertices[vid]?.seatIndex === active.seatIndex
+        );
+        if (robbedMe && this.playDevCard(active.id, 'knight').ok) return true;
+      }
       this.rollDice(active.id);
       return true;
     }
 
     if (this.phase === 'move_robber') {
-      // Pick productive hex touching a rival
       let bestHex = (this.robberHexId + 1) % this.hexes.length;
-      let bestScore = -1;
+      let bestScore = -Infinity;
+      const nonSelfHexes = [];
       for (const h of this.hexes) {
         if (h.id === this.robberHexId || h.terrain === 'desert') continue;
-        let rivalTouch = 0;
+        let rivalWeight = 0;
         let selfTouch = 0;
         for (const vid of CATAN_TOPOLOGY.hexes[h.id].vertexIds) {
           const occ = this.vertices[vid];
           if (!occ) continue;
           if (occ.seatIndex === active.seatIndex) selfTouch++;
-          else rivalTouch++;
+          else {
+            const rPl = this.players[occ.seatIndex];
+            const vpMult = diff === 'hard' ? (this.calculateVP ? this.calculateVP(rPl) : rPl?.vp || 2) * 3 : 10;
+            rivalWeight += vpMult * (occ.type === 'city' ? 1.6 : 1);
+          }
         }
-        const sc = rivalTouch * 10 + pipWeight(h.number) - selfTouch * 15;
+        if (selfTouch === 0) nonSelfHexes.push(h.id);
+        const sc = rivalWeight + pipWeight(h.number) * 2 - selfTouch * 40;
         if (sc > bestScore) {
           bestScore = sc;
           bestHex = h.id;
         }
+      }
+      if (diff === 'easy' && nonSelfHexes.length > 0 && Math.random() < 0.65) {
+        bestHex = nonSelfHexes[Math.floor(Math.random() * nonSelfHexes.length)];
       }
       this.moveRobber(active.id, bestHex);
       return true;
     }
 
     if (this.phase === 'main') {
-      // 1. Upgrade city if possible
+      // 0. On hard, play Knight/Monopoly/Year of Plenty/Road Building when helpful
+      if (diff === 'hard' && active.devCards?.length > 0 && !this.devCardPlayedThisTurn) {
+        for (const cardType of ['road_building', 'year_of_plenty', 'monopoly', 'knight']) {
+          if (active.devCards.includes(cardType)) {
+            const scarce = CATAN_RESOURCE_IDS.slice().sort((a, b) => (active.resources[a] || 0) - (active.resources[b] || 0))[0];
+            if (this.playDevCard(active.id, cardType, scarce).ok) return true;
+          }
+        }
+      }
+
+      // 1. Upgrade highest-pip settlement to city if possible
       const mySetts = Object.entries(this.vertices)
         .filter(([, occ]) => occ.seatIndex === active.seatIndex && occ.type === 'settlement')
         .map(([vid]) => Number(vid));
       if (mySetts.length > 0 && this.hasResources(active, CATAN_COSTS.city)) {
+        if (diff === 'hard') mySetts.sort((a, b) => vertexScore(b) - vertexScore(a));
         this.upgradeCity(active.id, mySetts[0]);
         return true;
       }
-      // 2. Build settlement if possible
+      // 2. Build settlement on highest-pip valid vertex if possible
       const validS = this.getValidSettlementVertices(active.seatIndex, false);
       if (validS.length > 0 && this.hasResources(active, CATAN_COSTS.settlement)) {
-        this.placeSettlement(active.id, validS[0]);
+        if (diff === 'hard') validS.sort((a, b) => vertexScore(b) - vertexScore(a));
+        const pickS = diff === 'easy' ? validS[Math.floor(Math.random() * validS.length)] : validS[0];
+        this.placeSettlement(active.id, pickS);
         return true;
       }
       // 3. Build road if possible and helpful
       const validR = this.getValidRoadEdges(active.seatIndex);
-      if (validR.length > 0 && this.hasResources(active, CATAN_COSTS.road) && Math.random() < 0.7) {
+      const roadChance = diff === 'hard' ? 0.85 : diff === 'easy' ? 0.45 : 0.7;
+      if (validR.length > 0 && this.hasResources(active, CATAN_COSTS.road) && Math.random() < roadChance) {
+        if (diff === 'hard') {
+          validR.sort((a, b) => {
+            const s = (eid) => Math.max(...(CATAN_TOPOLOGY.edges[eid]?.vertexIds || []).map((v) => (this.vertices[v] ? 0 : vertexScore(v))), 0);
+            return s(b) - s(a);
+          });
+        }
         this.placeRoad(active.id, validR[0]);
         return true;
       }
       // 4. Buy dev card
-      if (this.devDeck.length > 0 && this.hasResources(active, CATAN_COSTS.dev)) {
+      if (this.devDeck.length > 0 && this.hasResources(active, CATAN_COSTS.dev) && (diff !== 'easy' || Math.random() < 0.6)) {
         this.buyDevCard(active.id);
         return true;
       }
-      // 5. Maritime bank trade if holding >= ratio of any resource
+      // 5. Maritime bank trade aimed at the exact missing resource for City or Settlement
       for (const r of CATAN_RESOURCE_IDS) {
         const ratio = this.getPlayerTradeRatio(active.seatIndex, r);
         if (active.resources[r] >= ratio) {
-          const need = CATAN_RESOURCE_IDS.find((x) => x !== r && active.resources[x] === 0) || CATAN_RESOURCE_IDS.find((x) => x !== r);
+          let need = null;
+          if (diff === 'hard') {
+            const targetCost = mySetts.length > 0 ? CATAN_COSTS.city : CATAN_COSTS.settlement;
+            need = Object.entries(targetCost).find(([resKey, req]) => resKey !== r && (active.resources[resKey] || 0) < req)?.[0];
+          }
+          need = need || CATAN_RESOURCE_IDS.find((x) => x !== r && active.resources[x] === 0) || CATAN_RESOURCE_IDS.find((x) => x !== r);
+          if (diff === 'easy' && Math.random() < 0.35) break;
           this.tradeBank(active.id, r, need);
           return true;
         }

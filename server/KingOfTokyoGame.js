@@ -912,6 +912,7 @@ export class KingOfTokyoGame {
 
   stepAI() {
     if (this.phase === 'lobby' || this.phase === 'finished') return false;
+    const diff = this.aiDifficulty || 'normal';
 
     // 1. Handle AI yield decisions even during a human player's turn!
     if (this.phase === 'yield_decision') {
@@ -922,16 +923,19 @@ export class KingOfTokyoGame {
       const aliveCount = this.getAlivePlayers().length;
       const effectiveHp = bot.hp - (aiPrompt.pendingDamageIfStay || 0);
 
-      // Stay if about to win by VP or very healthy; leave if endangered or Jets free dodge!
       let shouldYield = false;
-      if (bot.vp >= 17 && effectiveHp >= 3) {
-        shouldYield = false;
-      } else if (aiPrompt.pendingDamageIfStay >= 2 && this.hasCard(bot, 'jets') && bot.hp <= 7) {
-        shouldYield = true;
-      } else if (effectiveHp <= 4 || (aliveCount >= 4 && effectiveHp <= 5)) {
-        shouldYield = true;
-      } else if (effectiveHp <= 6 && Math.random() < 0.35) {
-        shouldYield = true;
+      if (diff === 'hard') {
+        if (bot.vp >= 16 && effectiveHp >= 4) shouldYield = false;
+        else if (aiPrompt.pendingDamageIfStay >= 2 && this.hasCard(bot, 'jets') && bot.hp <= 8) shouldYield = true;
+        else if (effectiveHp <= 4 || (aliveCount >= 4 && effectiveHp <= 5)) shouldYield = true;
+        else shouldYield = false;
+      } else if (diff === 'easy') {
+        shouldYield = effectiveHp <= 6 || (effectiveHp <= 8 && Math.random() < 0.45);
+      } else {
+        if (bot.vp >= 17 && effectiveHp >= 3) shouldYield = false;
+        else if (aiPrompt.pendingDamageIfStay >= 2 && this.hasCard(bot, 'jets') && bot.hp <= 7) shouldYield = true;
+        else if (effectiveHp <= 4 || (aliveCount >= 4 && effectiveHp <= 5)) shouldYield = true;
+        else if (effectiveHp <= 6 && Math.random() < 0.35) shouldYield = true;
       }
       this.decideYield(bot.id, shouldYield);
       return true;
@@ -981,12 +985,14 @@ export class KingOfTokyoGame {
           }
           // Never keep hearts inside Tokyo!
           if (inTokyo && d.face === 'heart') keep = false;
+          if (diff === 'easy' && Math.random() < 0.22) keep = !keep;
+          if (inTokyo && d.face === 'heart') keep = false;
 
           d.kept = keep;
           if (!keep) anyUnkept = true;
         }
 
-        if (anyUnkept) {
+        if (anyUnkept && (diff !== 'easy' || Math.random() < 0.78)) {
           this.rollDice(active.id);
           return true;
         }
@@ -1065,7 +1071,9 @@ export class KingOfTokyoGame {
         }
 
         score -= selfDmg * 10;
-        if (score > 25 && score > bestScore) {
+        const minThreshold = diff === 'hard' ? 18 : diff === 'easy' ? 40 : 25;
+        if (diff === 'easy') score += (Math.random() - 0.5) * 45;
+        if (score > minThreshold && score > bestScore) {
           bestScore = score;
           bestIdx = idx;
         }
@@ -1077,7 +1085,9 @@ export class KingOfTokyoGame {
       }
 
       // Sweep market if rich in energy and nothing worth buying
-      if (active.energy >= 8 && Math.random() < 0.45) {
+      const sweepMin = diff === 'hard' ? 6 : 8;
+      const sweepChance = diff === 'hard' ? 0.75 : diff === 'easy' ? 0.15 : 0.45;
+      if (active.energy >= sweepMin && Math.random() < sweepChance) {
         this.sweepMarket(active.id);
         return true;
       }

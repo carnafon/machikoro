@@ -865,6 +865,7 @@ export class MachiKoroGame {
     if (this.phase === 'lobby' || this.phase === 'finished') return false;
     const active = this.currentPlayer();
     if (!active || !active.isAI) return false;
+    const diff = this.aiDifficulty || 'normal';
 
     if (this.phase === 'setup_buy') {
       // Buy best affordable 1-6 starter card (prefer variety & cheap engines)
@@ -872,11 +873,13 @@ export class MachiKoroGame {
         .map((s) => ({ ...s, card: ESTABLISHMENTS[s.cardId], rowKey: ESTABLISHMENTS[s.cardId].deck }))
         .filter((s) => s.card.cost <= active.coins)
         .sort((a, b) => {
-          const score = (c) => (c.deck === 'low' ? 10 : 3) + (c.rolls.length * 4) - c.cost;
+          if (diff === 'hard') return this.scoreCardForAI(active, b.card) - this.scoreCardForAI(active, a.card);
+          const score = (c) => (c.deck === 'low' ? 10 : 3) + c.rolls.length * 4 - c.cost;
           return score(b.card) - score(a.card);
         });
       if (candidates.length > 0) {
-        this.buyCard(active.id, candidates[0].rowKey, candidates[0].cardId);
+        const pick = diff === 'easy' ? candidates[Math.floor(Math.random() * Math.min(3, candidates.length))] : candidates[0];
+        this.buyCard(active.id, pick.rowKey, pick.cardId);
       } else {
         this.passBuy(active.id);
       }
@@ -890,13 +893,21 @@ export class MachiKoroGame {
     }
 
     if (this.phase === 'reroll_decision') {
-      // Reroll if roll doesn't trigger any of our cards
       const sum = this.lastRoll.sum;
+      if (diff === 'hard') {
+        const net = this.estimateRollNetForAI(active, sum);
+        if (net < 2) {
+          this.rollDice(active.id, this.chooseBestDiceCount(active));
+        } else {
+          this.keepRoll(active.id);
+        }
+        return true;
+      }
       const triggersMine = Object.keys(active.establishments).some((id) => {
         const c = ESTABLISHMENTS[id];
         return c && c.color !== 'red' && c.rolls.includes(sum);
       });
-      if (!triggersMine) {
+      if (!triggersMine && (diff !== 'easy' || Math.random() < 0.6)) {
         this.rollDice(active.id, this.chooseBestDiceCount(active));
       } else {
         this.keepRoll(active.id);
@@ -905,21 +916,37 @@ export class MachiKoroGame {
     }
 
     if (this.phase === 'swap_decision') {
-      // Swap cheapest non-purple card for rival's most expensive non-purple card
+      if (diff === 'easy' && Math.random() < 0.45) {
+        this.performSwap(active.id, null, null, null, true);
+        return true;
+      }
       const myIds = Object.keys(active.establishments)
         .filter((id) => ESTABLISHMENTS[id]?.color !== 'purple')
-        .sort((a, b) => ESTABLISHMENTS[a].cost - ESTABLISHMENTS[b].cost);
+        .sort((a, b) =>
+          diff === 'hard'
+            ? this.scoreCardForAI(active, ESTABLISHMENTS[a]) - this.scoreCardForAI(active, ESTABLISHMENTS[b])
+            : ESTABLISHMENTS[a].cost - ESTABLISHMENTS[b].cost
+        );
       let bestTarget = null;
+      let bestTargetVal = -Infinity;
       for (const r of this.players) {
         if (r.seatIndex === active.seatIndex) continue;
+        const leaderBias = diff === 'hard' ? r.landmarks.length * 4 + (r.coins >= 10 ? 2 : 0) : 0;
         for (const id of Object.keys(r.establishments)) {
           if (ESTABLISHMENTS[id]?.color === 'purple') continue;
-          if (!bestTarget || ESTABLISHMENTS[id].cost > ESTABLISHMENTS[bestTarget.cardId].cost) {
+          const val = (diff === 'hard' ? this.scoreCardForAI(active, ESTABLISHMENTS[id]) : ESTABLISHMENTS[id].cost) + leaderBias;
+          if (val > bestTargetVal) {
+            bestTargetVal = val;
             bestTarget = { seat: r.seatIndex, cardId: id };
           }
         }
       }
-      if (myIds[0] && bestTarget && ESTABLISHMENTS[bestTarget.cardId].cost > ESTABLISHMENTS[myIds[0]].cost) {
+      const myWorstVal = myIds[0]
+        ? diff === 'hard'
+          ? this.scoreCardForAI(active, ESTABLISHMENTS[myIds[0]])
+          : ESTABLISHMENTS[myIds[0]].cost
+        : Infinity;
+      if (myIds[0] && bestTarget && bestTargetVal > myWorstVal) {
         this.performSwap(active.id, myIds[0], bestTarget.seat, bestTarget.cardId, false);
       } else {
         this.performSwap(active.id, null, null, null, true);
@@ -928,35 +955,46 @@ export class MachiKoroGame {
     }
 
     if (this.phase === 'buy') {
-      // 1. Check if Launch Pad or any Landmark is affordable!
+      const lmPriority = { launch_pad: 100, amusement_park: 40, airport: 34, radio_tower: 28, harbor: 22, city_hall: 18 };
       const affordableLM = this.market.landmarks
         .map((s) => ({ id: s.cardId, cost: getLandmarkCost(s.cardId, active.landmarks.length) }))
         .filter((s) => s.cost <= active.coins)
-        .sort((a, b) => (a.id === 'launch_pad' ? -999 : a.cost - b.cost));
+        .sort((a, b) => {
+          if (a.id === 'launch_pad') return -1;
+          if (b.id === 'launch_pad') return 1;
+          if (diff === 'hard') return (lmPriority[b.id] || 10) - (lmPriority[a.id] || 10) || a.cost - b.cost;
+          return a.cost - b.cost;
+        });
 
-      if (affordableLM.length > 0) {
+      // On easy, occasionally buy an establishment instead of rushing a landmark
+      if (affordableLM.length > 0 && (diff !== 'easy' || active.landmarks.length >= 2 || Math.random() < 0.72)) {
         this.buyCard(active.id, 'landmarks', affordableLM[0].id);
         return true;
       }
 
-      // 2. If close to buying a landmark (within 3 coins) and Airport is active, save!
       const cheapestLM = Math.min(
         ...this.market.landmarks.map((s) => getLandmarkCost(s.cardId, active.landmarks.length))
       );
-      if (active.coins >= cheapestLM - 4 && this.hasGlobalLandmark('airport')) {
+      const estCount = Object.values(active.establishments).reduce((a, b) => a + b, 0);
+      if (diff === 'hard') {
+        if ((active.coins >= cheapestLM - 5 && this.hasGlobalLandmark('airport')) || (active.coins >= cheapestLM - 4 && estCount >= 5)) {
+          this.passBuy(active.id);
+          return true;
+        }
+      } else if (diff === 'normal' && active.coins >= cheapestLM - 4 && this.hasGlobalLandmark('airport')) {
         this.passBuy(active.id);
         return true;
       }
 
-      // 3. Otherwise buy strongest synergistic establishment
       const pool = [
         ...this.market.low.map((s) => ({ rowKey: 'low', cardId: s.cardId, card: ESTABLISHMENTS[s.cardId] })),
         ...this.market.high.map((s) => ({ rowKey: 'high', cardId: s.cardId, card: ESTABLISHMENTS[s.cardId] }))
       ].filter((s) => s.card.cost <= active.coins);
 
-      if (pool.length > 0 && (active.coins < cheapestLM - 3 || Object.keys(active.establishments).length < 5)) {
+      if (pool.length > 0 && (diff === 'easy' || active.coins < cheapestLM - 3 || estCount < 5)) {
         pool.sort((a, b) => this.scoreCardForAI(active, b.card) - this.scoreCardForAI(active, a.card));
-        this.buyCard(active.id, pool[0].rowKey, pool[0].cardId);
+        const pick = diff === 'easy' ? pool[Math.floor(Math.random() * Math.min(4, pool.length))] : pool[0];
+        this.buyCard(active.id, pick.rowKey, pick.cardId);
       } else {
         this.passBuy(active.id);
       }
@@ -966,43 +1004,50 @@ export class MachiKoroGame {
     return false;
   }
 
+  estimateRollNetForAI(player, n) {
+    let v = 0;
+    for (const [id, qty] of Object.entries(player.establishments)) {
+      const c = ESTABLISHMENTS[id];
+      if (!c || c.color === 'red' || !c.rolls.includes(n)) continue;
+      v += (c.effect.amount || 3) * qty;
+    }
+    for (const r of this.players) {
+      if (r.seatIndex === player.seatIndex) continue;
+      for (const [id, qty] of Object.entries(r.establishments)) {
+        const c = ESTABLISHMENTS[id];
+        if (c?.color === 'red' && c.rolls.includes(n)) v -= c.effect.amount * qty;
+      }
+    }
+    return v;
+  }
+
   chooseBestDiceCount(player) {
+    const diff = this.aiDifficulty || 'normal';
     let ev1 = 0;
     let ev2 = 0;
     const prob2 = { 2: 1 / 36, 3: 2 / 36, 4: 3 / 36, 5: 4 / 36, 6: 5 / 36, 7: 6 / 36, 8: 5 / 36, 9: 4 / 36, 10: 3 / 36, 11: 2 / 36, 12: 1 / 36 };
 
-    const rollValue = (n) => {
-      let v = 0;
-      for (const [id, qty] of Object.entries(player.establishments)) {
-        const c = ESTABLISHMENTS[id];
-        if (!c || c.color === 'red' || !c.rolls.includes(n)) continue;
-        v += (c.effect.amount || 3) * qty;
-      }
-      for (const r of this.players) {
-        if (r.seatIndex === player.seatIndex) continue;
-        for (const [id, qty] of Object.entries(r.establishments)) {
-          const c = ESTABLISHMENTS[id];
-          if (c?.color === 'red' && c.rolls.includes(n)) v -= c.effect.amount * qty;
-        }
-      }
-      return v;
-    };
-
-    for (let r = 1; r <= 6; r++) ev1 += rollValue(r) / 6;
-    for (let r = 2; r <= 12; r++) ev2 += rollValue(r) * prob2[r];
-    if (this.hasGlobalLandmark('amusement_park')) ev2 += 0.8;
-    return ev2 > ev1 + 0.15 ? 2 : 1;
+    for (let r = 1; r <= 6; r++) ev1 += this.estimateRollNetForAI(player, r) / 6;
+    for (let r = 2; r <= 12; r++) ev2 += this.estimateRollNetForAI(player, r) * prob2[r];
+    if (this.hasGlobalLandmark('amusement_park')) ev2 += diff === 'hard' ? 1.2 : 0.8;
+    const optimal = ev2 > ev1 + 0.15 ? 2 : 1;
+    if (diff === 'easy' && Math.random() < 0.22) return optimal === 2 ? 1 : 2;
+    return optimal;
   }
 
   scoreCardForAI(player, card) {
+    const diff = this.aiDifficulty || 'normal';
+    const playerCount = Math.max(2, this.players.length);
     let s = (card.effect.amount || 3) * card.rolls.length - card.cost * 0.45;
-    if (card.color === 'blue') s += 2.2;
+    if (card.color === 'blue') s += diff === 'hard' ? 1.4 * playerCount : 2.2;
+    if (card.color === 'red' && diff === 'hard') s += 0.9 * (playerCount - 1);
     if (card.id === 'winery') s += ((player.establishments.vineyard || 0) + (player.establishments.apple_orchard || 0)) * 4;
     if (card.id === 'furniture_factory') s += this.countIcon(player, 'gear') * 4.5;
     if (card.id === 'flower_shop') s += (player.establishments.flower_garden || 0) * 4;
     if (card.id === 'fruit_market') s += this.countIcon(player, 'wheat') * 2.5;
     if (card.id === 'food_warehouse') s += this.countIcon(player, 'cup') * 2.5;
-    return s + Math.random() * 1.2;
+    const noise = diff === 'hard' ? 0.15 : diff === 'easy' ? 4.5 : 1.2;
+    return s + Math.random() * noise;
   }
 
   // === LOGGING, CHAT & SERIALIZATION ===

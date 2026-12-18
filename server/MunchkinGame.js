@@ -708,10 +708,13 @@ export class MunchkinGame extends BaseTableGame {
     if (this.phase === 'lobby' || this.phase === 'finished') return false;
     const active = this.currentPlayer();
     if (!active || !active.isAI) return false;
+    const diff = this.aiDifficulty || 'normal';
 
     // Equip useful items/races/classes/steeds/GUAL first!
     if (this.phase !== 'combat') {
-      if (this.aiTryImproveGear(active)) return true;
+      if (diff !== 'easy' || Math.random() < 0.78) {
+        if (this.aiTryImproveGear(active)) return true;
+      }
     }
 
     if (this.phase === 'kick_door') {
@@ -724,11 +727,27 @@ export class MunchkinGame extends BaseTableGame {
         this.resolveCombat(active.id);
         return true;
       }
-      // Try playing a combat potion if it makes us win
-      const potion = active.hand.find((c) => c.kind === 'oneshot' && c.bonus > 0);
-      if (potion && this.getHeroSideStrength() + potion.bonus > this.getMonsterStrength()) {
-        this.playCard(active.id, potion.uid, 'hero');
-        return true;
+      const gap = this.getMonsterStrength() - this.getHeroSideStrength() + 1;
+      const potions = active.hand
+        .filter((c) => c.kind === 'oneshot' && (c.bonus || 0) > 0)
+        .sort((a, b) => (a.bonus || 0) - (b.bonus || 0));
+
+      if (potions.length > 0 && (diff !== 'easy' || Math.random() < 0.55)) {
+        // Hard AI picks the smallest single potion that beats the monster (saving big potions for tough fights!)
+        const singleWin = potions.find((c) => (c.bonus || 0) >= gap);
+        if (singleWin) {
+          this.playCard(active.id, singleWin.uid, 'hero');
+          return true;
+        }
+        // On hard, also check if chaining 2+ potions in hand wins (especially crucial at Level 9 or big treasure!)
+        if (diff === 'hard') {
+          const totalPotionPower = potions.reduce((s, c) => s + (c.bonus || 0), 0);
+          const isWinningFight = active.level + (this.combat?.monster?.levels || 1) >= 10;
+          if (totalPotionPower >= gap && (isWinningFight || (this.combat?.monster?.treasures || 1) >= 2)) {
+            this.playCard(active.id, potions[potions.length - 1].uid, 'hero');
+            return true;
+          }
+        }
       }
       const wall = active.hand.find((c) => c.kind === 'oneshot' && c.autoEscape);
       if (wall) {
@@ -742,9 +761,12 @@ export class MunchkinGame extends BaseTableGame {
     if (this.phase === 'loot_or_trouble') {
       // Look for trouble if we have a beatable monster in hand!
       const myStr = this.getCombatStrength(active);
-      const beatable = active.hand.find((c) => c.kind === 'monster' && c.level < myStr);
-      if (beatable) {
-        this.playCard(active.id, beatable.uid);
+      const beatable = active.hand
+        .filter((c) => c.kind === 'monster' && c.level < myStr)
+        .sort((a, b) => (b.levels || 1) * 10 + (b.treasures || 1) - ((a.levels || 1) * 10 + (a.treasures || 1)));
+      if (beatable.length > 0 && (diff !== 'easy' || Math.random() < 0.6)) {
+        const chosen = diff === 'hard' ? beatable[0] : beatable[beatable.length - 1];
+        this.playCard(active.id, chosen.uid);
         return true;
       }
       this.lootRoom(active.id);

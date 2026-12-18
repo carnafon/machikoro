@@ -475,6 +475,7 @@ export class VirusGame extends BaseTableGame {
     if (this.phase !== 'playing') return false;
     const active = this.currentPlayer();
     if (!active || !active.isAI) return false;
+    const diff = this.aiDifficulty || 'normal';
 
     // Safety guard: never freeze if AI somehow has 0 cards
     if (active.hand.length === 0) {
@@ -483,7 +484,44 @@ export class VirusGame extends BaseTableGame {
       return true;
     }
 
-    // 1. Play an organ we don't have yet (especially if it wins!)
+    const myHealthy = this.countHealthyDistinctOrgans(active);
+    const rivalsByLead = this.players
+      .filter((p) => p.seatIndex !== active.seatIndex)
+      .sort((a, b) => this.countHealthyDistinctOrgans(b) - this.countHealthyDistinctOrgans(a));
+    if (diff === 'easy' && rivalsByLead.length > 1 && Math.random() < 0.65) {
+      rivalsByLead.sort(() => Math.random() - 0.5);
+    }
+    const leader = rivalsByLead[0];
+    const leaderHealthy = leader ? this.countHealthyDistinctOrgans(leader) : 0;
+
+    // 1. Play an organ we don't have yet (ALWAYS play 4th winning organ immediately!)
+    for (const c of active.hand) {
+      if (c.kind === 'organ' && !this.hasOrganColor(active, c.color)) {
+        if (myHealthy >= 3 || diff !== 'hard' || leaderHealthy < 3) {
+          if (this.playCard(active.id, c.uid).ok) return true;
+        }
+      }
+    }
+
+    // 1b. Hard AI Emergency Stop: if a rival has 3 healthy organs (1 turn from winning!), disrupt them immediately!
+    if (diff === 'hard' && leader && leaderHealthy >= 3) {
+      for (const c of active.hand) {
+        if (c.kind === 'treatment' && c.treatmentId === 'medical_error' && leaderHealthy > myHealthy) {
+          if (this.playCard(active.id, c.uid, { targetSeat: leader.seatIndex }).ok) return true;
+        }
+        if (c.kind === 'treatment' && c.treatmentId === 'organ_thief') {
+          const steal = leader.body.find((o) => !o.immune && !this.hasOrganColor(active, o.color) && o.viruses.length === 0);
+          if (steal && this.playCard(active.id, c.uid, { targetSeat: leader.seatIndex, organUid: steal.uid }).ok) return true;
+        }
+        if (c.kind === 'virus') {
+          const vuln = leader.body.find((o) => !o.immune && o.viruses.length === 0 && o.medicines.length === 0 && this.colorMatches(c.color, o.color))
+            || leader.body.find((o) => !o.immune && this.colorMatches(c.color, o.color));
+          if (vuln && this.playCard(active.id, c.uid, { targetSeat: leader.seatIndex, organUid: vuln.uid }).ok) return true;
+        }
+      }
+    }
+
+    // Fallback: still play new organ if Hard AI couldn't stop leader
     for (const c of active.hand) {
       if (c.kind === 'organ' && !this.hasOrganColor(active, c.color)) {
         if (this.playCard(active.id, c.uid).ok) return true;
@@ -509,44 +547,40 @@ export class VirusGame extends BaseTableGame {
     }
 
     // 3. Play strong treatment (Medical Error, Organ Thief, Transplant, Contagion, Latex Glove)
-    const rivalsByLead = this.players
-      .filter((p) => p.seatIndex !== active.seatIndex)
-      .sort((a, b) => this.countHealthyDistinctOrgans(b) - this.countHealthyDistinctOrgans(a));
-    const leader = rivalsByLead[0];
-
-    for (const c of active.hand) {
-      if (c.kind === 'treatment') {
-        if (c.treatmentId === 'medical_error' && leader && this.countHealthyDistinctOrgans(leader) > this.countHealthyDistinctOrgans(active)) {
-          if (this.playCard(active.id, c.uid, { targetSeat: leader.seatIndex }).ok) return true;
-        }
-        if (c.treatmentId === 'organ_thief') {
-          for (const r of rivalsByLead) {
-            const steal = r.body.find((o) => !o.immune && !this.hasOrganColor(active, o.color) && o.viruses.length === 0);
-            if (steal && this.playCard(active.id, c.uid, { targetSeat: r.seatIndex, organUid: steal.uid }).ok) return true;
+    if (diff !== 'easy' || Math.random() < 0.65) {
+      for (const c of active.hand) {
+        if (c.kind === 'treatment') {
+          if (c.treatmentId === 'medical_error' && leader && this.countHealthyDistinctOrgans(leader) > this.countHealthyDistinctOrgans(active)) {
+            if (this.playCard(active.id, c.uid, { targetSeat: leader.seatIndex }).ok) return true;
           }
-        }
-        if (c.treatmentId === 'transplant') {
-          // Swap an infected organ we own for a rival's healthy/vaccinated organ
-          const myInfected = active.body.find((o) => !o.immune && o.viruses.length > 0);
-          if (myInfected) {
+          if (c.treatmentId === 'organ_thief') {
             for (const r of rivalsByLead) {
-              const good = r.body.find((o) => !o.immune && o.viruses.length === 0);
-              if (
-                good &&
-                this.playCard(active.id, c.uid, {
-                  seatA: active.seatIndex,
-                  organUidA: myInfected.uid,
-                  seatB: r.seatIndex,
-                  organUidB: good.uid
-                }).ok
-              ) {
-                return true;
+              const steal = r.body.find((o) => !o.immune && !this.hasOrganColor(active, o.color) && o.viruses.length === 0);
+              if (steal && this.playCard(active.id, c.uid, { targetSeat: r.seatIndex, organUid: steal.uid }).ok) return true;
+            }
+          }
+          if (c.treatmentId === 'transplant') {
+            const myInfected = active.body.find((o) => !o.immune && o.viruses.length > 0);
+            if (myInfected) {
+              for (const r of rivalsByLead) {
+                const good = r.body.find((o) => !o.immune && o.viruses.length === 0);
+                if (
+                  good &&
+                  this.playCard(active.id, c.uid, {
+                    seatA: active.seatIndex,
+                    organUidA: myInfected.uid,
+                    seatB: r.seatIndex,
+                    organUidB: good.uid
+                  }).ok
+                ) {
+                  return true;
+                }
               }
             }
           }
+          if (c.treatmentId === 'contagion' && this.playCard(active.id, c.uid).ok) return true;
+          if (c.treatmentId === 'latex_glove' && this.playCard(active.id, c.uid).ok) return true;
         }
-        if (c.treatmentId === 'contagion' && this.playCard(active.id, c.uid).ok) return true;
-        if (c.treatmentId === 'latex_glove' && this.playCard(active.id, c.uid).ok) return true;
       }
     }
 

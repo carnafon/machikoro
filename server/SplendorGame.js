@@ -265,42 +265,90 @@ export class SplendorGame extends BaseTableGame {
     if (this.phase !== 'playing') return false;
     const active = this.currentPlayer();
     if (!active || !active.isAI) return false;
+    const diff = this.aiDifficulty || 'normal';
 
-    // 1. Buy best affordable card (prefer higher VP, then reserved, then tier 2/1)
-    let bestBuy = null;
+    const nobleNeedScore = (bonusCol) => {
+      if (diff !== 'hard' || !bonusCol) return 0;
+      let sc = 0;
+      for (const n of this.nobles || []) {
+        const req = n.req?.[bonusCol] || 0;
+        if (req > (active.bonuses[bonusCol] || 0)) {
+          sc += 12;
+        }
+      }
+      return sc;
+    };
+
+    const missingGemsFor = (card) =>
+      Object.entries(card.cost || {}).reduce(
+        (s, [col, req]) => s + Math.max(0, req - (active.bonuses[col] || 0) - (active.tokens[col] || 0)),
+        0
+      );
+
+    // 1. Buy best affordable card (hard weights Noble synergy + VP efficiency; easy picks more casually)
+    const affordable = [];
     for (const c of active.reserved) {
       if (this.canAffordCard(active, c)) {
-        const sc = c.vp * 10 + 3;
-        if (!bestBuy || sc > bestBuy.sc) bestBuy = { fromReserved: true, uid: c.uid, sc };
+        const sc = c.vp * 14 + nobleNeedScore(c.bonus) + 4;
+        affordable.push({ fromReserved: true, uid: c.uid, sc });
       }
     }
     for (const tier of [3, 2, 1]) {
       this.rows[tier].forEach((c, idx) => {
         if (this.canAffordCard(active, c)) {
-          const sc = c.vp * 10 + (4 - tier);
-          if (!bestBuy || sc > bestBuy.sc) bestBuy = { fromReserved: false, tier, idx, sc };
+          const sc = c.vp * 14 + nobleNeedScore(c.bonus) + (4 - tier) * 2;
+          affordable.push({ fromReserved: false, tier, idx, sc });
         }
       });
     }
-    if (bestBuy) {
-      if (bestBuy.fromReserved) this.buyCard(active.id, 0, bestBuy.uid, true);
-      else this.buyCard(active.id, bestBuy.tier, bestBuy.idx, false);
+    if (affordable.length > 0) {
+      affordable.sort((a, b) => b.sc - a.sc);
+      const chosen = diff === 'easy' ? affordable[Math.floor(Math.random() * affordable.length)] : affordable[0];
+      if (chosen.fromReserved) this.buyCard(active.id, 0, chosen.uid, true);
+      else this.buyCard(active.id, chosen.tier, chosen.idx, false);
       return true;
     }
 
-    // 2. Pick 3 distinct gems aimed at the cheapest Tier 1/2 card we are closest to buying!
-    const allOpen = [...this.rows[1], ...this.rows[2], ...this.rows[3]];
-    allOpen.sort((a, b) => {
-      const miss = (card) =>
-        Object.entries(card.cost || {}).reduce(
-          (s, [col, req]) => s + Math.max(0, req - (active.bonuses[col] || 0) - (active.tokens[col] || 0)),
-          0
-        );
-      return miss(a) - miss(b);
-    });
-    const goal = allOpen[0];
+    // 1b. On hard, proactively reserve a high-VP (3+ VP) card when almost affordable or blocking a rival!
+    if (diff === 'hard' && active.reserved.length < 3 && this.bank.gold > 0) {
+      for (const tier of [3, 2]) {
+        for (let idx = 0; idx < this.rows[tier].length; idx++) {
+          const c = this.rows[tier][idx];
+          if ((c.vp || 0) >= 3 && missingGemsFor(c) <= 2) {
+            if (this.reserveCard(active.id, tier, idx).ok) return true;
+          }
+        }
+      }
+    }
+
+    // 2. Pick gems aimed at best target card (hard weights VP + Noble progress / missing gems!)
+    const allOpen = [...active.reserved, ...this.rows[1], ...this.rows[2], ...this.rows[3]];
+    if (diff === 'hard') {
+      allOpen.sort((a, b) => {
+        const val = (card) => {
+          const miss = Math.max(1, missingGemsFor(card));
+          return ((card.vp || 0) * 6 + nobleNeedScore(card.bonus) + 5) / miss;
+        };
+        return val(b) - val(a);
+      });
+    } else {
+      allOpen.sort((a, b) => missingGemsFor(a) - missingGemsFor(b));
+    }
+
+    const goal = diff === 'easy' ? allOpen[Math.floor(Math.random() * Math.min(4, allOpen.length))] : allOpen[0];
+
+    // On hard, take 2 of the same color if goal needs >=2 of it and bank >=4
+    if (diff === 'hard' && goal) {
+      for (const [col, req] of Object.entries(goal.cost || {})) {
+        const need = req - (active.bonuses[col] || 0) - (active.tokens[col] || 0);
+        if (need >= 2 && (this.bank[col] || 0) >= 4) {
+          if (this.takeGems(active.id, [col, col]).ok) return true;
+        }
+      }
+    }
+
     const desired = [];
-    if (goal) {
+    if (goal && diff !== 'easy') {
       for (const [col, req] of Object.entries(goal.cost || {})) {
         const need = req - (active.bonuses[col] || 0) - (active.tokens[col] || 0);
         if (need > 0 && this.bank[col] > 0) desired.push(col);

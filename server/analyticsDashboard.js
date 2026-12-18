@@ -167,7 +167,13 @@ export function renderAnalyticsDashboardHTML() {
       font-size: 12.5px;
     }
     .ev-item.game { border-left-color: var(--green); }
+    .ev-item.finish { border-left-color: #facc15; }
     .ev-item.room { border-left-color: var(--amber); }
+    .range-pills { display: inline-flex; gap: 4px; background: rgba(15, 23, 42, 0.7); padding: 3px; border-radius: 10px; border: 1px solid var(--border); }
+    .range-pill { border: none; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 7px; cursor: pointer; }
+    .range-pill.active { background: rgba(56, 189, 248, 0.24); color: #e0f2fe; }
+    .rank-row { display: grid; grid-template-columns: 168px 1fr 148px; align-items: center; gap: 10px; font-size: 12.5px; }
+    .rank-sub { font-size: 11px; color: var(--muted); font-weight: 500; }
     .ev-time { color: var(--muted); font-size: 11px; white-space: nowrap; }
 
     .footer-note {
@@ -217,8 +223,19 @@ export function renderAnalyticsDashboardHTML() {
       </div>
       <div class="panel">
         <div class="panel-head">
-          <h2>📅 Evolución diaria (últimos 14 días)</h2>
-          <span class="panel-sub">Morado = visitas · Ámbar = únicos</span>
+          <h2 id="daily-title">📅 Evolución diaria (últimos 14 días)</h2>
+          <div class="range-pills" id="range-pills">
+            <button type="button" class="range-pill" data-days="7">7 días</button>
+            <button type="button" class="range-pill active" data-days="14">14 días</button>
+            <button type="button" class="range-pill" data-days="30">30 días</button>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:-6px 0 8px;">
+          <span class="panel-sub" id="daily-legend">Morado = visitas · Ámbar = únicos</span>
+          <div class="range-pills" id="daily-metric-pills">
+            <button type="button" class="range-pill active" data-metric="traffic">Visitas</button>
+            <button type="button" class="range-pill" data-metric="games">Partidas</button>
+          </div>
         </div>
         <div class="chart-box" id="chart-daily"></div>
       </div>
@@ -227,8 +244,11 @@ export function renderAnalyticsDashboardHTML() {
     <section class="grid-2">
       <div class="panel">
         <div class="panel-head">
-          <h2>🏆 Popularidad por Juego (30 juegos)</h2>
-          <span class="panel-sub" id="games-summary"></span>
+          <h2>🏆 Top Juegos más Jugados (30 juegos)</h2>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="panel-sub" id="games-summary"></span>
+            <button type="button" class="range-pill active" id="btn-toggle-all-games">Solo jugados</button>
+          </div>
         </div>
         <div class="bar-list games-table" id="games-ranking"></div>
       </div>
@@ -270,6 +290,9 @@ export function renderAnalyticsDashboardHTML() {
 
   <script>
     let lastData = null;
+    let selectedDays = 14;
+    let selectedDailyMetric = 'traffic'; // 'traffic' | 'games'
+    let showOnlyPlayedGames = false;
 
     function fmtUptime(sec) {
       const d = Math.floor(sec / 86400);
@@ -278,6 +301,13 @@ export function renderAnalyticsDashboardHTML() {
       if (d > 0) return d + 'd ' + h + 'h ' + m + 'm';
       if (h > 0) return h + 'h ' + m + 'm';
       return m + 'm ' + (sec % 60) + 's';
+    }
+
+    function fmtDuration(sec) {
+      if (!sec || sec < 5) return '—';
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return m > 0 ? m + 'm ' + s + 's' : s + 's';
     }
 
     function esc(s) {
@@ -365,9 +395,11 @@ export function renderAnalyticsDashboardHTML() {
 
       document.getElementById('kpi-grid').innerHTML = [
         { label: 'Usuarios online ahora', val: d.live.onlineSockets, sub: d.live.playersInRooms + ' en mesas · pico: ' + d.live.peakConcurrentUsers, color: '#4ade80' },
-        { label: 'Visitas hoy', val: d.today.views, sub: d.today.uniqueVisitors + ' visitantes únicos hoy', color: '#38bdf8' },
-        { label: 'Visitas totales', val: d.totals.pageViews, sub: d.totals.uniqueVisitors + ' únicos · ' + d.periods.views7d + ' en 7d', color: '#a855f7' },
-        { label: 'Partidas iniciadas', val: d.totals.gamesStarted, sub: d.today.gamesStarted + ' hoy · ' + d.periods.games7d + ' en 7 días', color: '#f59e0b' },
+        { label: 'Visitas hoy', val: d.today.views, sub: d.today.uniqueVisitors + ' únicos · ' + d.periods.views7d + ' (7d) · ' + d.periods.views30d + ' (30d)', color: '#38bdf8' },
+        { label: 'Visitas totales', val: d.totals.pageViews, sub: d.totals.uniqueVisitors + ' visitantes únicos acumulados', color: '#a855f7' },
+        { label: 'Partidas iniciadas', val: d.totals.gamesStarted, sub: d.today.gamesStarted + ' hoy · ' + d.periods.games7d + ' (7d) · ' + (d.periods.games30d || 0) + ' (30d)', color: '#f59e0b' },
+        { label: 'Partidas completadas', val: d.totals.gamesCompleted || 0, sub: 'Finalización: ' + (d.totals.completionRatePct || 0) + '% · ' + (d.today.gamesCompleted || 0) + ' hoy', color: '#facc15' },
+        { label: 'Humanos / mesa', val: d.totals.avgHumansPerMatch ? d.totals.avgHumansPerMatch.toFixed(1) : '—', sub: 'Duración media: ' + fmtDuration(d.totals.avgMatchDurationSec), color: '#fb7185' },
         { label: 'Salas creadas', val: d.totals.roomsCreated, sub: d.live.activeRooms + ' salas activas ahora', color: '#ec4899' },
         { label: 'Salud del servidor', val: fmtUptime(d.uptimeSec), sub: 'RAM ' + d.memoryRssMb + ' MB · ' + d.totalRegisteredGames + ' juegos', color: '#22d3ee' }
       ].map((k) =>
@@ -377,18 +409,31 @@ export function renderAnalyticsDashboardHTML() {
       ).join('');
 
       renderDualBarChart('chart-hourly', d.hourlySeries, 'views', 'gamesStarted', '#38bdf8', '#4ade80');
-      renderDualBarChart('chart-daily', d.dailySeries, 'views', 'uniqueVisitors', '#a855f7', '#f59e0b');
+      const fullDaily = d.dailySeries30d || d.dailySeries || [];
+      const sliceDaily = fullDaily.slice(-selectedDays);
+      document.getElementById('daily-title').textContent = '📅 Evolución diaria (últimos ' + selectedDays + ' días)';
+      if (selectedDailyMetric === 'games') {
+        document.getElementById('daily-legend').textContent = 'Verde = iniciadas · Amarillo = completadas';
+        renderDualBarChart('chart-daily', sliceDaily, 'gamesStarted', 'gamesCompleted', '#4ade80', '#facc15');
+      } else {
+        document.getElementById('daily-legend').textContent = 'Morado = visitas · Ámbar = únicos';
+        renderDualBarChart('chart-daily', sliceDaily, 'views', 'uniqueVisitors', '#a855f7', '#f59e0b');
+      }
 
       const maxG = Math.max(1, ...d.gamesRanking.map((g) => g.gamesStarted));
       const playedCount = d.gamesRanking.filter((g) => g.gamesStarted > 0).length;
       document.getElementById('games-summary').textContent = playedCount + ' de ' + d.totalRegisteredGames + ' jugados';
-      document.getElementById('games-ranking').innerHTML = d.gamesRanking.map((g) => {
+      const visibleGames = showOnlyPlayedGames ? d.gamesRanking.filter((g) => g.gamesStarted > 0 || g.livePlayers > 0) : d.gamesRanking;
+      const listToShow = visibleGames.length ? visibleGames : d.gamesRanking;
+      document.getElementById('games-ranking').innerHTML = listToShow.map((g, idx) => {
         const pct = Math.max(g.gamesStarted > 0 ? 6 : 0, Math.round((g.gamesStarted / maxG) * 100));
         const liveBadge = g.livePlayers > 0 ? ' · 🟢' + g.livePlayers : '';
-        return '<div class="bar-row">' +
-          '<div class="bar-name">' + esc(g.icon + ' ' + g.name) + '</div>' +
+        const compInfo = g.gamesStarted > 0 ? (g.gamesCompleted || 0) + ' fin (' + (g.completionPct || 0) + '%)' : '0 fin';
+        const medal = idx === 0 && g.gamesStarted > 0 ? '🥇 ' : idx === 1 && g.gamesStarted > 0 ? '🥈 ' : idx === 2 && g.gamesStarted > 0 ? '🥉 ' : '';
+        return '<div class="rank-row">' +
+          '<div class="bar-name">' + esc(medal + g.icon + ' ' + g.name) + '</div>' +
           '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%;background:' + esc(g.accent || '#38bdf8') + '"></div></div>' +
-          '<div class="bar-num">' + g.gamesStarted + ' part.' + liveBadge + '</div>' +
+          '<div class="bar-num">' + g.gamesStarted + ' ini · <span class="rank-sub">' + esc(compInfo + liveBadge) + '</span></div>' +
         '</div>';
       }).join('');
 
@@ -406,11 +451,37 @@ export function renderAnalyticsDashboardHTML() {
         evEl.innerHTML = '<div style="font-size:13px;color:#64748b;">Aún no hay eventos recientes. ¡Abre el portal o inicia una partida!</div>';
       } else {
         evEl.innerHTML = d.recentEvents.map((ev) => {
-          const icon = ev.type === 'game' ? '🎮' : ev.type === 'room' ? '🪑' : '👁️';
+          const icon = ev.type === 'finish' ? '🏆' : ev.type === 'game' ? '🎮' : ev.type === 'room' ? '🪑' : '👁️';
           const t = new Date(ev.ts).toLocaleString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit' });
           return '<div class="ev-item ' + esc(ev.type) + '"><span>' + icon + ' ' + esc(ev.detail) + '</span><span class="ev-time">' + esc(t) + '</span></div>';
         }).join('');
       }
+    }
+
+    document.querySelectorAll('#range-pills .range-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedDays = Number(btn.dataset.days) || 14;
+        document.querySelectorAll('#range-pills .range-pill').forEach((b) => b.classList.toggle('active', b === btn));
+        if (lastData) renderAll(lastData);
+      });
+    });
+    document.querySelectorAll('#daily-metric-pills .range-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedDailyMetric = btn.dataset.metric || 'traffic';
+        document.querySelectorAll('#daily-metric-pills .range-pill').forEach((b) => b.classList.toggle('active', b === btn));
+        if (lastData) renderAll(lastData);
+      });
+    });
+    const btnToggleGames = document.getElementById('btn-toggle-all-games');
+    if (btnToggleGames) {
+      btnToggleGames.classList.remove('active');
+      btnToggleGames.textContent = 'Todos (30)';
+      btnToggleGames.addEventListener('click', () => {
+        showOnlyPlayedGames = !showOnlyPlayedGames;
+        btnToggleGames.classList.toggle('active', showOnlyPlayedGames);
+        btnToggleGames.textContent = showOnlyPlayedGames ? 'Solo jugados' : 'Todos (30)';
+        if (lastData) renderAll(lastData);
+      });
     }
 
     async function loadAnalytics() {

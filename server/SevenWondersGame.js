@@ -251,21 +251,70 @@ export class SevenWondersGame extends BaseTableGame {
     if (this.phase !== 'draft') return false;
     const pending = this.players.find((p) => p.isAI && !this.pendingPicks[p.seatIndex]);
     if (!pending || !pending.hand.length) return false;
+    const diff = this.aiDifficulty || 'normal';
 
-    // Prefer wonder stage if affordable, else highest-value buildable card, else sell!
+    const n = this.players.length;
+    const leftN = this.players[(pending.seatIndex + n - 1) % n];
+    const rightN = this.players[(pending.seatIndex + 1) % n];
+    const neighborMaxShields = Math.max(leftN?.shields || 0, rightN?.shields || 0);
+    const needMilitary = (pending.shields || 0) <= neighborMaxShields;
+
+    const scoreCard = (c) => {
+      const costCoins = this.tradeCostFor(pending, c.cost);
+      let s = (c.effect?.vp || 0) * 3.5 + (c.effect?.coins || 0) * 0.9 - costCoins * 1.1;
+      if (c.effect?.shields) {
+        s += c.effect.shields * (diff === 'hard' ? (needMilitary ? 5.5 : 1.5) : 2.5);
+      }
+      if (c.effect?.science) {
+        const cur = pending.science?.[c.effect.science] || 0;
+        const distinct = Object.keys(pending.science || {}).filter((k) => (pending.science[k] || 0) > 0).length;
+        // Completing a 3-symbol set (+7) or squaring an existing symbol gets huge value on hard!
+        s += diff === 'hard' ? (cur === 0 && distinct >= 2 ? 18 : (cur + 1) * 6.5) : 5;
+      }
+      if (c.effect?.res && this.age === 1) {
+        s += diff === 'hard' ? 11 : 4;
+      }
+      if (c.color === 'purple') s += diff === 'hard' ? 14 : 6;
+      return s;
+    };
+
+    const buildable = pending.hand.filter(
+      (c) => !pending.built.some((b) => b.id === c.id) && this.tradeCostFor(pending, c.cost) <= pending.coins
+    );
+    buildable.sort((a, b) => scoreCard(b) - scoreCard(a));
+
+    // Check Wonder stage
     if (pending.wonderStage < 3) {
-      const wCost = this.tradeCostFor(pending, pending.wonder.stages[pending.wonderStage].cost);
-      if (wCost <= pending.coins && Math.random() < 0.45) {
-        this.pickCard(pending.id, pending.hand[0].uid, 'wonder');
-        return true;
+      const st = pending.wonder.stages[pending.wonderStage];
+      const wCost = this.tradeCostFor(pending, st.cost);
+      if (wCost <= pending.coins) {
+        const stageVal = (st.vp || 3) * 3.5 + (st.shields || 0) * 4 + (st.coins || 0) - wCost;
+        const bestCardVal = buildable[0] ? scoreCard(buildable[0]) : -99;
+        const shouldBuildWonder =
+          diff === 'hard'
+            ? stageVal >= bestCardVal - 2
+            : diff === 'easy'
+              ? Math.random() < 0.25
+              : Math.random() < 0.45;
+        if (shouldBuildWonder) {
+          // On hard, sacrifice the weakest card in hand under the Wonder!
+          const sacrifice = diff === 'hard'
+            ? [...pending.hand].sort((a, b) => scoreCard(a) - scoreCard(b))[0]
+            : pending.hand[0];
+          this.pickCard(pending.id, sacrifice.uid, 'wonder');
+          return true;
+        }
       }
     }
-    const buildable = pending.hand.filter((c) => !pending.built.some((b) => b.id === c.id) && this.tradeCostFor(pending, c.cost) <= pending.coins);
-    if (buildable.length > 0) {
-      buildable.sort((a, b) => (b.effect?.vp || 2) + (b.effect?.shields || 0) * 2 - ((a.effect?.vp || 2) + (a.effect?.shields || 0) * 2));
-      this.pickCard(pending.id, buildable[0].uid, 'build');
+
+    if (buildable.length > 0 && (diff !== 'easy' || Math.random() < 0.85)) {
+      const pick = diff === 'easy' ? buildable[Math.floor(Math.random() * buildable.length)] : buildable[0];
+      this.pickCard(pending.id, pick.uid, 'build');
     } else {
-      this.pickCard(pending.id, pending.hand[0].uid, 'sell');
+      const dump = diff === 'hard'
+        ? [...pending.hand].sort((a, b) => scoreCard(a) - scoreCard(b))[0]
+        : pending.hand[0];
+      this.pickCard(pending.id, dump.uid, 'sell');
     }
     return true;
   }

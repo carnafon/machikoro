@@ -29,6 +29,17 @@ import { TOKYO_FACE_INFO, TOKYO_TARGET_VP } from '@shared/tokyoCards.js';
 import { TabletopScene } from './graphics/TabletopScene.js';
 import { EXTRA_GAME_TYPES, ensureScene } from './graphics/sceneLoader.js';
 import { renderInviteQR } from './utils/qrHelper.js';
+import {
+  PROFILE_AVATARS,
+  ACHIEVEMENTS,
+  loadProfile,
+  setProfileAvatar,
+  recordMatchOutcome,
+  exportProfileCode,
+  importProfileCode,
+  resetProfile,
+  didLocalPlayerWin
+} from './profile/PlayerProfile.js';
 import { HITSTER_PACKS } from '@shared/hitsterSongs.js';
 import { hitsterAudio } from './audio/HitsterAudio.js';
 import { sfx } from './audio/TabletopSFX.js';
@@ -205,6 +216,9 @@ const appState = {
   previewGame: 'machikoro2',
   qrOpen: false,
   deferredInstallPrompt: null,
+  profileTab: 'achievements',
+  lastProfileRecordedSig: '',
+  profileResetArmedAt: 0,
   victoryConfettiFired: false,
   homeQuery: '',
   homeCategory: 'all',
@@ -229,7 +243,14 @@ const homeSearchInput = document.getElementById('home-search-input');
 const homeSearchClear = document.getElementById('home-search-clear');
 const homeSortSelect = document.getElementById('home-sort-select');
 const btnHomeRandom = document.getElementById('btn-home-random');
+const btnOpenProfile = document.getElementById('btn-open-profile');
 const btnInstallPwa = document.getElementById('btn-install-pwa');
+const profileModal = document.getElementById('profile-modal');
+const profileModalTitle = document.getElementById('profile-modal-title');
+const profileAvatarRow = document.getElementById('profile-avatar-row');
+const profileKpiGrid = document.getElementById('profile-kpi-grid');
+const profileAchCount = document.getElementById('profile-ach-count');
+const profileModalBody = document.getElementById('profile-modal-body');
 const homeFilterPills = document.getElementById('home-filter-pills');
 const homeResultsCount = document.getElementById('home-results-count');
 const gamesGrid = document.getElementById('games-grid');
@@ -549,10 +570,228 @@ try {
 
 function showToast(text, level = 'info') {
   const el = document.createElement('div');
-  el.className = `toast ${level === 'error' ? 'error' : ''}`;
+  el.className = `toast ${level === 'error' ? 'error' : level === 'achievement' ? 'achievement' : ''}`;
   el.textContent = text;
   toastContainer.appendChild(el);
-  setTimeout(() => el.remove(), 3200);
+  setTimeout(() => el.remove(), level === 'achievement' ? 4800 : 3200);
+}
+
+// === LOCAL PLAYER PROFILE, HISTORY & ACHIEVEMENTS UI ===
+function syncProfileButtonUI() {
+  if (!btnOpenProfile) return;
+  const p = loadProfile();
+  const unlocked = Object.keys(p.achievements || {}).length;
+  btnOpenProfile.textContent = `${p.avatar || '🎲'} Perfil · ${unlocked}/${ACHIEVEMENTS.length}`;
+}
+
+function renderProfileModal() {
+  const p = loadProfile();
+  const playerName = (inputName?.value || safeGet('tag_name', 'Jugador')).trim() || 'Jugador';
+  const unlockedCount = Object.keys(p.achievements || {}).length;
+  const winRate = p.totalGames > 0 ? Math.round((p.totalWins / p.totalGames) * 100) : 0;
+
+  let favGameName = '—';
+  let favCount = 0;
+  for (const [gid, rec] of Object.entries(p.gamesById || {})) {
+    if ((rec.played || 0) > favCount) {
+      favCount = rec.played;
+      const def = GAMES_REGISTRY[gid];
+      favGameName = def ? `${def.icon} ${def.name}` : gid;
+    }
+  }
+
+  if (profileModalTitle) {
+    profileModalTitle.innerHTML = `${p.avatar || '🎲'} <span>${playerName}</span>`;
+  }
+  if (profileAchCount) {
+    profileAchCount.textContent = `(${unlockedCount}/${ACHIEVEMENTS.length})`;
+  }
+
+  if (profileAvatarRow) {
+    profileAvatarRow.innerHTML = '';
+    for (const av of PROFILE_AVATARS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `profile-avatar-btn ${p.avatar === av ? 'active' : ''}`;
+      b.textContent = av;
+      b.title = `Elegir avatar ${av}`;
+      b.addEventListener('click', () => {
+        setProfileAvatar(av);
+        sfx.playClick();
+        syncProfileButtonUI();
+        renderProfileModal();
+      });
+      profileAvatarRow.appendChild(b);
+    }
+  }
+
+  if (profileKpiGrid) {
+    profileKpiGrid.innerHTML = `
+      <div class="profile-kpi">
+        <div class="profile-kpi-val">${p.totalGames}</div>
+        <div class="profile-kpi-lbl">Partidas</div>
+      </div>
+      <div class="profile-kpi">
+        <div class="profile-kpi-val" style="color:#4ade80;">${p.totalWins} <small style="font-size:12px;">(${winRate}%)</small></div>
+        <div class="profile-kpi-lbl">Victorias</div>
+      </div>
+      <div class="profile-kpi">
+        <div class="profile-kpi-val" style="color:#fb923c;">🔥 ${p.currentStreak} <small style="font-size:11px;color:#94a3b8;">/ máx ${p.bestStreak}</small></div>
+        <div class="profile-kpi-lbl">Racha</div>
+      </div>
+      <div class="profile-kpi">
+        <div class="profile-kpi-val" style="font-size:13px;color:#38bdf8;" title="${favGameName}">${favGameName}</div>
+        <div class="profile-kpi-lbl">Favorito${favCount ? ` (${favCount})` : ''}</div>
+      </div>
+    `;
+  }
+
+  document.querySelectorAll('.profile-tab').forEach((t) => {
+    t.classList.toggle('active', t.dataset.profileTab === appState.profileTab);
+  });
+
+  if (!profileModalBody) return;
+  profileModalBody.innerHTML = '';
+
+  if (appState.profileTab === 'achievements') {
+    const grid = document.createElement('div');
+    grid.className = 'ach-grid';
+    const sorted = [...ACHIEVEMENTS].sort(
+      (a, b) => Number(Boolean(p.achievements[b.id])) - Number(Boolean(p.achievements[a.id]))
+    );
+    for (const ach of sorted) {
+      const unlocked = Boolean(p.achievements[ach.id]);
+      const card = document.createElement('div');
+      card.className = `ach-card ${unlocked ? 'unlocked' : 'locked'}`;
+      card.innerHTML = `
+        <span class="ach-icon">${unlocked ? ach.icon : '🔒'}</span>
+        <div>
+          <div class="ach-title">${ach.name}</div>
+          <div class="ach-desc">${ach.desc}</div>
+        </div>
+      `;
+      grid.appendChild(card);
+    }
+    profileModalBody.appendChild(grid);
+  } else if (appState.profileTab === 'history') {
+    if (!p.history || p.history.length === 0) {
+      profileModalBody.innerHTML =
+        '<div style="padding:20px;text-align:center;color:#94a3b8;font-size:13px;">Todavía no has completado partidas en este dispositivo. ¡Juega tu primera mesa para ver tu historial aquí!</div>';
+      return;
+    }
+    const list = document.createElement('div');
+    list.className = 'history-list';
+    const diffNames = { easy: 'IA Relajada', normal: 'IA Normal', hard: 'IA Estratégica' };
+    for (const h of p.history) {
+      const def = GAMES_REGISTRY[h.gameId];
+      const dateStr = new Date(h.ts).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      const row = document.createElement('div');
+      row.className = `history-row ${h.won ? 'won' : 'lost'}`;
+      row.innerHTML = `
+        <div>
+          <div style="font-weight:800;color:#f8fafc;">${def?.icon || '🎲'} ${h.gameName} · <span style="color:${h.won ? '#4ade80' : '#94a3b8'}">${h.won ? '🏆 Victoria' : 'Partida completada'}</span></div>
+          <div style="font-size:11px;color:#94a3b8;margin-top:2px;">👥 ${h.playersCount} jug. · ${diffNames[h.aiDifficulty] || 'IA Normal'}${h.summary ? ` · ${h.summary.slice(0, 52)}` : ''}</div>
+        </div>
+        <div style="font-size:11px;color:#94a3b8;white-space:nowrap;">${dateStr}</div>
+      `;
+      list.appendChild(row);
+    }
+    profileModalBody.appendChild(list);
+  } else {
+    const code = exportProfileCode();
+    const box = document.createElement('div');
+    box.className = 'profile-sync-box';
+    box.innerHTML = `
+      <div style="font-size:12px;color:#cbd5e1;">
+        Tu perfil se guarda localmente sin crear cuentas. Copia este código corto para llevarte tu historial y logros a otro móvil o navegador:
+      </div>
+      <textarea id="profile-export-text" readonly>${code}</textarea>
+      <button type="button" id="btn-copy-profile-code" class="btn-secondary">📋 Copiar mi código de perfil</button>
+      <div style="font-size:12px;color:#cbd5e1;margin-top:6px;">¿Tienes un código de respaldo? Pégalo aquí para restaurarlo:</div>
+      <textarea id="profile-import-text" placeholder="Pega aquí tu código TAGP1-..."></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="btn-import-profile-code" class="btn-accent" style="flex:1;padding:10px;">📥 Restaurar Perfil</button>
+        <button type="button" id="btn-reset-profile" class="btn-secondary" style="border-color:rgba(248,113,113,0.45);color:#fca5a5;">🗑️ Reiniciar</button>
+      </div>
+    `;
+    box.querySelector('#btn-copy-profile-code')?.addEventListener('click', async () => {
+      sfx.playClick();
+      try {
+        await navigator.clipboard.writeText(code);
+        showToast('📋 Código de perfil copiado');
+      } catch {
+        box.querySelector('#profile-export-text')?.select();
+        showToast('Selecciona y copia el código manualmente.');
+      }
+    });
+    box.querySelector('#btn-import-profile-code')?.addEventListener('click', () => {
+      const raw = box.querySelector('#profile-import-text')?.value || '';
+      const res = importProfileCode(raw, GAMES_REGISTRY);
+      if (!res.ok) {
+        showToast(res.error, 'error');
+        return;
+      }
+      sfx.playWin();
+      syncProfileButtonUI();
+      renderProfileModal();
+      showToast('✅ ¡Perfil, historial y logros restaurados!');
+    });
+    const resetBtn = box.querySelector('#btn-reset-profile');
+    resetBtn?.addEventListener('click', () => {
+      const now = Date.now();
+      if (!appState.profileResetArmedAt || now - appState.profileResetArmedAt > 4500) {
+        appState.profileResetArmedAt = now;
+        resetBtn.textContent = '⚠️ Toca otra vez para borrar';
+        resetBtn.classList.add('confirm-armed');
+        return;
+      }
+      appState.profileResetArmedAt = 0;
+      resetProfile();
+      syncProfileButtonUI();
+      renderProfileModal();
+      showToast('🗑️ Perfil local reiniciado.');
+    });
+    profileModalBody.appendChild(box);
+  }
+}
+
+function openProfileModal() {
+  if (!profileModal) return;
+  appState.profileResetArmedAt = 0;
+  renderProfileModal();
+  profileModal.classList.remove('hidden');
+}
+
+function closeProfileModal() {
+  profileModal?.classList.add('hidden');
+}
+
+function recordVictoryIntoProfile(g) {
+  if (!g || g.phase !== 'finished' || appState.isSpectator || g.isSpectator) return;
+  const sig = `${g.roomId}|${g.gameType}|${g.winReason || ''}|${g.turnNumber || 0}|${g.round || 0}`;
+  if (sig === appState.lastProfileRecordedSig) return;
+  appState.lastProfileRecordedSig = sig;
+
+  const def = GAMES_REGISTRY[g.gameType || appState.selectedGame] || GAMES_REGISTRY.machikoro2;
+  const won = didLocalPlayerWin(g, appState.myPlayerId, appState.mySeatIndex);
+  const rivals = (g.players || []).filter((p) => p.id !== appState.myPlayerId).map((p) => p.name);
+  const { newlyUnlocked } = recordMatchOutcome({
+    gameId: def.id,
+    gameName: def.name,
+    won,
+    place: won ? 1 : 2,
+    playersCount: (g.players || []).length || 2,
+    aiDifficulty: g.roomConfig?.aiDifficulty || appState.aiDifficulty || 'normal',
+    summary: g.winReason || '',
+    rivals
+  });
+  syncProfileButtonUI();
+  newlyUnlocked.forEach((ach, idx) => {
+    setTimeout(() => {
+      sfx.playWin();
+      showToast(`🏅 ¡Logro desbloqueado: ${ach.icon} ${ach.name}! — ${ach.desc}`, 'achievement');
+    }, 550 + idx * 1100);
+  });
 }
 
 function getMe() {
@@ -5303,6 +5542,7 @@ function renderVictoryModal() {
     appState.victoryConfettiFired = true;
     sfx.playWin();
     spawnVictoryConfetti();
+    recordVictoryIntoProfile(g);
   }
   victoryModal.classList.remove('hidden');
   const isTrio = g.gameType === 'trio';
@@ -6036,6 +6276,24 @@ function initUI() {
     }
   }
 
+  // Player Local Profile, History & Achievements modal
+  syncProfileButtonUI();
+  btnOpenProfile?.addEventListener('click', () => {
+    sfx.playClick();
+    openProfileModal();
+  });
+  document.getElementById('btn-close-profile')?.addEventListener('click', closeProfileModal);
+  profileModal?.addEventListener('click', (e) => {
+    if (e.target === profileModal) closeProfileModal();
+  });
+  document.querySelectorAll('.profile-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      appState.profileTab = tab.dataset.profileTab || 'achievements';
+      sfx.playClick();
+      renderProfileModal();
+    });
+  });
+
   // PWA Service Worker & Install App Prompt
   if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
     const regSw = () => navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -6176,6 +6434,7 @@ function initUI() {
       closeRulesModal();
       closeCardPreviewModal();
       closeSwitchGameModal();
+      closeProfileModal();
       reactionTray?.classList.add('hidden');
     }
   });

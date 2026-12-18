@@ -22,8 +22,12 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json());
 
-const roomManager = new RoomManager();
 const analytics = new AnalyticsTracker();
+const roomManager = new RoomManager({
+  onGameCompleted: (gameType, humans, totalPlayers, durationSec) => {
+    analytics.recordGameCompleted(gameType, humans, totalPlayers, durationSec);
+  }
+});
 
 // === HITSTER REAL AUDIO PREVIEW RESOLVER (Apple iTunes Search API + Deezer API Fallback) ===
 const hitsterPreviewCache = new Map(); // songId -> { previewUrl, source, expiresAt }
@@ -398,6 +402,10 @@ wss.on('connection', (ws) => {
       if (msg.mode === 'create' && !res.rejoined) {
         analytics.recordRoomCreated(currentRoom.gameType);
       }
+      if ((msg.mode === 'solo' || msg.mode === 'local') && !res.rejoined && currentRoom.game.phase !== 'lobby') {
+        const humans = (currentRoom.game.players || []).filter((p) => !p.isAI).length;
+        analytics.recordGameStarted(currentRoom.gameType, Math.max(1, humans), (currentRoom.game.players || []).length);
+      }
 
       ws.send(
         JSON.stringify({
@@ -514,6 +522,7 @@ wss.on('connection', (ws) => {
       if (res && res.ok) {
         currentRoom.turnKey = '';
         currentRoom.turnDeadlineAt = null;
+        currentRoom.matchStartedAt = Date.now();
         const humans = (game.players || []).filter((p) => !p.isAI).length;
         analytics.recordGameStarted(currentRoom.gameType, humans, (game.players || []).length || totalSeats);
       }

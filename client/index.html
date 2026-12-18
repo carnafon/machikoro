@@ -81,6 +81,9 @@
                 <button type="button" id="btn-home-random" class="home-random-btn" title="Elegir un juego al azar de la lista actual">
                   🎲 Aleatorio
                 </button>
+                <button type="button" id="btn-open-profile" class="home-profile-btn" title="Tu perfil, historial de partidas y logros">
+                  🏆 Perfil
+                </button>
                 <button type="button" id="btn-install-pwa" class="home-install-btn hidden" title="Instalar Tabletop Ander Games como aplicación">
                   📲 Instalar App
                 </button>
@@ -711,6 +714,27 @@
           <div class="lobby-actions" style="margin-top:12px;">
             <button type="button" id="btn-close-rules" class="btn-primary">✅ ¡Entendido, a jugar!</button>
           </div>
+        </div>
+      </div>
+
+      <!-- PLAYER LOCAL PROFILE, MATCH HISTORY & ACHIEVEMENTS MODAL -->
+      <div id="profile-modal" class="overlay-screen hidden">
+        <div class="lobby-card profile-modal-card">
+          <div class="rules-modal-top" style="margin-bottom:8px;">
+            <div>
+              <div class="lobby-badge" style="margin:0 0 4px;">🏆 PERFIL LOCAL · SIN REGISTRO</div>
+              <h2 id="profile-modal-title" class="lobby-title" style="font-size:22px;margin:0;">🎲 <span>Mi Perfil</span></h2>
+            </div>
+            <button type="button" id="btn-close-profile" class="icon-btn" title="Cerrar perfil">✕</button>
+          </div>
+          <div id="profile-avatar-row" class="profile-avatar-row"></div>
+          <div id="profile-kpi-grid" class="profile-kpi-grid"></div>
+          <div class="profile-tabs" role="tablist">
+            <button type="button" class="profile-tab active" data-profile-tab="achievements">🏅 Logros <span id="profile-ach-count"></span></button>
+            <button type="button" class="profile-tab" data-profile-tab="history">📜 Historial</button>
+            <button type="button" class="profile-tab" data-profile-tab="sync">💾 Respaldo</button>
+          </div>
+          <div id="profile-modal-body" class="profile-modal-body"></div>
         </div>
       </div>
 

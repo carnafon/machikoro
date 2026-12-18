@@ -119,13 +119,17 @@ export class AnalyticsTracker {
       totalPageViews: 0,
       totalWsConnections: 0,
       totalGamesStarted: 0,
+      totalGamesCompleted: 0,
+      totalHumanPlayersStarted: 0,
+      totalMatchDurationSec: 0,
+      completedWithDuration: 0,
       totalRoomsCreated: 0,
       peakConcurrentUsers: 0,
       // Keep hashed unique visitor IDs (capped to 10,000 recent distinct hashes)
       allTimeVisitorHashes: [],
-      daily: {}, // 'YYYY-MM-DD' -> { views, gamesStarted, roomsCreated, uniqueHashes: [] }
+      daily: {}, // 'YYYY-MM-DD' -> { views, gamesStarted, gamesCompleted, roomsCreated, uniqueHashes: [] }
       hourly: {}, // 'YYYY-MM-DD HH:00' -> { views, gamesStarted }
-      byGame: {}, // gameType -> { roomsCreated, gamesStarted, totalPlayers }
+      byGame: {}, // gameType -> { roomsCreated, gamesStarted, gamesCompleted, totalPlayers, totalDurationSec }
       devices: { mobile: 0, tablet: 0, desktop: 0 },
       os: {},
       referrers: {},
@@ -184,6 +188,10 @@ export class AnalyticsTracker {
       totalPageViews: Number(raw.totalPageViews) || 0,
       totalWsConnections: Number(raw.totalWsConnections) || 0,
       totalGamesStarted: Number(raw.totalGamesStarted) || 0,
+      totalGamesCompleted: Number(raw.totalGamesCompleted) || 0,
+      totalHumanPlayersStarted: Number(raw.totalHumanPlayersStarted) || 0,
+      totalMatchDurationSec: Number(raw.totalMatchDurationSec) || 0,
+      completedWithDuration: Number(raw.completedWithDuration) || 0,
       totalRoomsCreated: Number(raw.totalRoomsCreated) || 0,
       peakConcurrentUsers: Number(raw.peakConcurrentUsers) || 0,
       devices: { mobile: 0, tablet: 0, desktop: 0, ...(raw.devices || {}) },
@@ -240,6 +248,7 @@ export class AnalyticsTracker {
         daily[k] = {
           views: (daily[k].views || 0) + (b.views || 0),
           gamesStarted: (daily[k].gamesStarted || 0) + (b.gamesStarted || 0),
+          gamesCompleted: (daily[k].gamesCompleted || 0) + (b.gamesCompleted || 0),
           roomsCreated: (daily[k].roomsCreated || 0) + (b.roomsCreated || 0),
           uniqueHashes: mergedHashes
         };
@@ -264,7 +273,9 @@ export class AnalyticsTracker {
         byGame[k] = {
           roomsCreated: (byGame[k].roomsCreated || 0) + (g.roomsCreated || 0),
           gamesStarted: (byGame[k].gamesStarted || 0) + (g.gamesStarted || 0),
-          totalPlayers: (byGame[k].totalPlayers || 0) + (g.totalPlayers || 0)
+          gamesCompleted: (byGame[k].gamesCompleted || 0) + (g.gamesCompleted || 0),
+          totalPlayers: (byGame[k].totalPlayers || 0) + (g.totalPlayers || 0),
+          totalDurationSec: (byGame[k].totalDurationSec || 0) + (g.totalDurationSec || 0)
         };
       }
     }
@@ -285,6 +296,10 @@ export class AnalyticsTracker {
       totalPageViews: remote.totalPageViews + local.totalPageViews,
       totalWsConnections: remote.totalWsConnections + local.totalWsConnections,
       totalGamesStarted: remote.totalGamesStarted + local.totalGamesStarted,
+      totalGamesCompleted: (remote.totalGamesCompleted || 0) + (local.totalGamesCompleted || 0),
+      totalHumanPlayersStarted: (remote.totalHumanPlayersStarted || 0) + (local.totalHumanPlayersStarted || 0),
+      totalMatchDurationSec: (remote.totalMatchDurationSec || 0) + (local.totalMatchDurationSec || 0),
+      completedWithDuration: (remote.completedWithDuration || 0) + (local.completedWithDuration || 0),
       totalRoomsCreated: remote.totalRoomsCreated + local.totalRoomsCreated,
       peakConcurrentUsers: Math.max(remote.peakConcurrentUsers, local.peakConcurrentUsers),
       allTimeVisitorHashes,
@@ -573,7 +588,9 @@ export class AnalyticsTracker {
     const dKey = getDayKey(now);
     const hKey = getHourKey(now);
     if (!this.state.daily[dKey]) {
-      this.state.daily[dKey] = { views: 0, gamesStarted: 0, roomsCreated: 0, uniqueHashes: [] };
+      this.state.daily[dKey] = { views: 0, gamesStarted: 0, gamesCompleted: 0, roomsCreated: 0, uniqueHashes: [] };
+    } else if (typeof this.state.daily[dKey].gamesCompleted !== 'number') {
+      this.state.daily[dKey].gamesCompleted = 0;
     }
     if (!this.state.hourly[hKey]) {
       this.state.hourly[hKey] = { views: 0, gamesStarted: 0 };
@@ -663,16 +680,38 @@ export class AnalyticsTracker {
 
   recordGameStarted(gameType, humanCount = 1, totalSeats = 4) {
     const { dKey, hKey } = this._ensureBuckets();
+    const humans = Math.max(1, Number(humanCount) || 1);
     this.state.totalGamesStarted += 1;
+    this.state.totalHumanPlayersStarted = (this.state.totalHumanPlayersStarted || 0) + humans;
     this.state.daily[dKey].gamesStarted += 1;
     this.state.hourly[hKey].gamesStarted += 1;
     if (!this.state.byGame[gameType]) {
-      this.state.byGame[gameType] = { roomsCreated: 0, gamesStarted: 0, totalPlayers: 0 };
+      this.state.byGame[gameType] = { roomsCreated: 0, gamesStarted: 0, gamesCompleted: 0, totalPlayers: 0, totalDurationSec: 0 };
     }
     this.state.byGame[gameType].gamesStarted += 1;
-    this.state.byGame[gameType].totalPlayers += Math.max(1, Number(humanCount) || 1);
+    this.state.byGame[gameType].totalPlayers += humans;
     const gName = GAMES_REGISTRY[gameType]?.name || gameType;
-    this._pushEvent('game', `Partida iniciada: ${gName} (${humanCount} humano${humanCount === 1 ? '' : 's'} / ${totalSeats} asientos)`);
+    this._pushEvent('game', `Partida iniciada: ${gName} (${humans} humano${humans === 1 ? '' : 's'} / ${totalSeats} asientos)`);
+    this._scheduleSave();
+  }
+
+  recordGameCompleted(gameType, humanCount = 1, totalSeats = 4, durationSec = 0) {
+    const { dKey } = this._ensureBuckets();
+    this.state.totalGamesCompleted = (this.state.totalGamesCompleted || 0) + 1;
+    this.state.daily[dKey].gamesCompleted = (this.state.daily[dKey].gamesCompleted || 0) + 1;
+    if (!this.state.byGame[gameType]) {
+      this.state.byGame[gameType] = { roomsCreated: 0, gamesStarted: 0, gamesCompleted: 0, totalPlayers: 0, totalDurationSec: 0 };
+    }
+    this.state.byGame[gameType].gamesCompleted = (this.state.byGame[gameType].gamesCompleted || 0) + 1;
+    const dur = Math.round(Number(durationSec) || 0);
+    if (dur >= 5 && dur <= 14400) {
+      this.state.totalMatchDurationSec = (this.state.totalMatchDurationSec || 0) + dur;
+      this.state.completedWithDuration = (this.state.completedWithDuration || 0) + 1;
+      this.state.byGame[gameType].totalDurationSec = (this.state.byGame[gameType].totalDurationSec || 0) + dur;
+    }
+    const gName = GAMES_REGISTRY[gameType]?.name || gameType;
+    const durTxt = dur >= 60 ? ` · ${Math.floor(dur / 60)}m ${dur % 60}s` : dur >= 5 ? ` · ${dur}s` : '';
+    this._pushEvent('finish', `Partida completada: ${gName} (${totalSeats} jug.${durTxt})`);
     this._scheduleSave();
   }
 
@@ -695,30 +734,36 @@ export class AnalyticsTracker {
       });
     }
 
-    // Last 14 days continuous series + 7d/30d sums
-    const dailySeries = [];
+    // Last 30 days continuous series (plus 7d/14d/30d sums)
+    const dailySeries30d = [];
     let views7d = 0;
     let views30d = 0;
     let games7d = 0;
+    let games30d = 0;
+    let completed7d = 0;
+    let completed30d = 0;
     for (let i = 29; i >= 0; i--) {
       const d = new Date(now.getTime() - i * 86400 * 1000);
       const k = getDayKey(d);
-      const b = this.state.daily[k] || { views: 0, gamesStarted: 0, roomsCreated: 0, uniqueHashes: [] };
+      const b = this.state.daily[k] || { views: 0, gamesStarted: 0, gamesCompleted: 0, roomsCreated: 0, uniqueHashes: [] };
       views30d += b.views || 0;
+      games30d += b.gamesStarted || 0;
+      completed30d += b.gamesCompleted || 0;
       if (i < 7) {
         views7d += b.views || 0;
         games7d += b.gamesStarted || 0;
+        completed7d += b.gamesCompleted || 0;
       }
-      if (i < 14) {
-        dailySeries.push({
-          key: k,
-          label: `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}`,
-          views: b.views || 0,
-          uniqueVisitors: (b.uniqueHashes || []).length,
-          gamesStarted: b.gamesStarted || 0
-        });
-      }
+      dailySeries30d.push({
+        key: k,
+        label: `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}`,
+        views: b.views || 0,
+        uniqueVisitors: (b.uniqueHashes || []).length,
+        gamesStarted: b.gamesStarted || 0,
+        gamesCompleted: b.gamesCompleted || 0
+      });
     }
+    const dailySeries = dailySeries30d.slice(-14);
 
     const roomStats = roomManager ? roomManager.getStats() : { totalPlayers: 0, byGame: {}, activeRooms: 0, publicRooms: [] };
     const liveSockets = wss ? wss.clients.size : this.activeWsCount;
@@ -726,22 +771,39 @@ export class AnalyticsTracker {
     // Combine registered games with recorded traffic stats
     const gamesRanking = Object.values(GAMES_REGISTRY)
       .map((def) => {
-        const rec = this.state.byGame[def.id] || { roomsCreated: 0, gamesStarted: 0, totalPlayers: 0 };
+        const rec = this.state.byGame[def.id] || { roomsCreated: 0, gamesStarted: 0, gamesCompleted: 0, totalPlayers: 0, totalDurationSec: 0 };
         const livePlayers = roomStats.byGame?.[def.id] || 0;
+        const started = rec.gamesStarted || 0;
+        const completed = rec.gamesCompleted || 0;
+        const completionPct = started > 0 ? Math.min(100, Math.round((completed / started) * 100)) : 0;
+        const avgHumans = started > 0 ? Math.round(((rec.totalPlayers || 0) / started) * 10) / 10 : 0;
         return {
           id: def.id,
           name: def.name,
           icon: def.icon,
           accent: def.accent,
-          gamesStarted: rec.gamesStarted || 0,
+          gamesStarted: started,
+          gamesCompleted: completed,
+          completionPct,
+          avgHumans,
           roomsCreated: rec.roomsCreated || 0,
           totalPlayers: rec.totalPlayers || 0,
           livePlayers
         };
       })
-      .sort((a, b) => b.gamesStarted - a.gamesStarted || b.livePlayers - a.livePlayers || b.roomsCreated - a.roomsCreated);
+      .sort((a, b) => b.gamesStarted - a.gamesStarted || b.gamesCompleted - a.gamesCompleted || b.livePlayers - a.livePlayers || b.roomsCreated - a.roomsCreated);
 
     const memMb = Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10;
+    const totalStarted = this.state.totalGamesStarted || 0;
+    const totalCompleted = this.state.totalGamesCompleted || 0;
+    const sumHumansFromGames = gamesRanking.reduce((acc, g) => acc + (g.totalPlayers || 0), 0);
+    const totalHumans = Math.max(this.state.totalHumanPlayersStarted || 0, sumHumansFromGames);
+    const avgHumansPerMatch = totalStarted > 0 ? Math.round((totalHumans / totalStarted) * 10) / 10 : 0;
+    const completionRatePct = totalStarted > 0 ? Math.min(100, Math.round((totalCompleted / totalStarted) * 100)) : 0;
+    const avgMatchDurationSec =
+      (this.state.completedWithDuration || 0) > 0
+        ? Math.round((this.state.totalMatchDurationSec || 0) / this.state.completedWithDuration)
+        : 0;
 
     return {
       ok: true,
@@ -762,7 +824,11 @@ export class AnalyticsTracker {
         pageViews: this.state.totalPageViews,
         uniqueVisitors: this.state.allTimeVisitorHashes.length,
         wsConnections: this.state.totalWsConnections,
-        gamesStarted: this.state.totalGamesStarted,
+        gamesStarted: totalStarted,
+        gamesCompleted: totalCompleted,
+        completionRatePct,
+        avgHumansPerMatch,
+        avgMatchDurationSec,
         roomsCreated: this.state.totalRoomsCreated
       },
       today: {
@@ -770,15 +836,20 @@ export class AnalyticsTracker {
         views: todayBucket.views || 0,
         uniqueVisitors: (todayBucket.uniqueHashes || []).length,
         gamesStarted: todayBucket.gamesStarted || 0,
+        gamesCompleted: todayBucket.gamesCompleted || 0,
         roomsCreated: todayBucket.roomsCreated || 0
       },
       periods: {
         views7d,
         views30d,
-        games7d
+        games7d,
+        games30d,
+        completed7d,
+        completed30d
       },
       hourlySeries,
       dailySeries,
+      dailySeries30d,
       gamesRanking,
       devices: this.state.devices,
       os: this.state.os,

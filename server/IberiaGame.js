@@ -543,60 +543,97 @@ export class IberiaGame {
     if (this.phase === 'lobby' || this.phase === 'finished') return false;
     const active = this.currentPlayer();
     if (!active || !active.isAI) return false;
+    const diff = this.aiDifficulty || 'normal';
 
     if (this.phase === 'choose_tickets') {
       const sorted = [...this.pendingTickets].sort((a, b) => a.points - b.points);
-      this.keepTickets(active.id, [sorted[0].id]);
+      if (diff === 'hard' && sorted.length >= 2 && active.trainsLeft >= 20 && sorted[1].points <= 10) {
+        this.keepTickets(active.id, [sorted[0].id, sorted[1].id]);
+      } else {
+        this.keepTickets(active.id, [sorted[0].id]);
+      }
       return true;
     }
 
-    if (this.drawsLeftThisTurn === 2) {
-      // Try to claim an affordable route (prefer routes near our tickets or longer routes!)
-      const ticketCities = new Set();
-      for (const t of active.tickets) {
-        if (!this.isTicketConnected(active.seatIndex, t.from, t.to)) {
-          ticketCities.add(t.from);
-          ticketCities.add(t.to);
-        }
+    const ticketCities = new Set();
+    const myOwnedCities = new Set();
+    for (const r of IBERIA_ROUTES) {
+      if (this.claimedRoutes[r.id] === active.seatIndex) {
+        myOwnedCities.add(r.from);
+        myOwnedCities.add(r.to);
       }
+    }
+    for (const t of active.tickets) {
+      if (!this.isTicketConnected(active.seatIndex, t.from, t.to)) {
+        ticketCities.add(t.from);
+        ticketCities.add(t.to);
+      }
+    }
+
+    if (this.drawsLeftThisTurn === 2) {
       const claimable = IBERIA_ROUTES.filter(
         (r) =>
           this.claimedRoutes[r.id] === undefined &&
           active.trainsLeft >= r.length &&
           this.findPaymentForRoute(active, r) !== null
       );
-      if (claimable.length > 0) {
+      if (claimable.length > 0 && (diff !== 'easy' || Math.random() < 0.72)) {
         claimable.sort((a, b) => {
-          const score = (r) =>
-            (ticketCities.has(r.from) ? 8 : 0) + (ticketCities.has(r.to) ? 8 : 0) + r.length * 3;
+          const score = (r) => {
+            const hitFrom = ticketCities.has(r.from) ? 1 : 0;
+            const hitTo = ticketCities.has(r.to) ? 1 : 0;
+            const extNet = myOwnedCities.has(r.from) || myOwnedCities.has(r.to) ? 1 : 0;
+            if (diff === 'hard') {
+              return (hitFrom + hitTo) * 14 + (hitFrom && hitTo ? 18 : 0) + extNet * 6 + (ROUTE_POINTS[r.length] || r.length * 2) * 2.5;
+            }
+            return (hitFrom + hitTo) * 8 + r.length * 3;
+          };
           return score(b) - score(a);
         });
-        this.claimRoute(active.id, claimable[0].id);
+        const pick = diff === 'easy' ? claimable[Math.floor(Math.random() * Math.min(3, claimable.length))] : claimable[0];
+        this.claimRoute(active.id, pick.id);
         return true;
       }
     }
 
-    // Otherwise draw train cards (prefer face-up color we already collect, or rainbow loco on first draw)
+    // Draw train cards (on hard, prioritize colors needed by open routes touching incomplete tickets!)
     if (this.drawsLeftThisTurn === 2) {
       const locoIdx = this.faceUpCards.indexOf('loco');
-      if (locoIdx !== -1 && Math.random() < 0.4) {
+      const locoProb = diff === 'hard' ? 0.65 : diff === 'easy' ? 0.2 : 0.4;
+      if (locoIdx !== -1 && Math.random() < locoProb) {
         this.drawTrainCard(active.id, locoIdx);
         return true;
       }
     }
+
+    if (diff === 'easy' && Math.random() < 0.55) {
+      this.drawTrainCard(active.id, -1);
+      return true;
+    }
+
     const counts = {};
     for (const c of active.hand) counts[c] = (counts[c] || 0) + 1;
+
+    const neededColors = new Set();
+    if (diff === 'hard') {
+      for (const r of IBERIA_ROUTES) {
+        if (this.claimedRoutes[r.id] !== undefined || r.color === 'gray') continue;
+        if (ticketCities.has(r.from) || ticketCities.has(r.to)) neededColors.add(r.color);
+      }
+    }
+
     let bestSlot = -1;
-    let bestCount = -1;
+    let bestScore = -1;
     this.faceUpCards.forEach((c, idx) => {
       if (c === 'loco') return;
       const cnt = counts[c] || 0;
-      if (cnt > bestCount) {
-        bestCount = cnt;
+      const sc = cnt * 2 + (neededColors.has(c) ? 5 : 0);
+      if (sc > bestScore) {
+        bestScore = sc;
         bestSlot = idx;
       }
     });
-    this.drawTrainCard(active.id, bestCount > 0 ? bestSlot : -1);
+    this.drawTrainCard(active.id, bestScore > 0 ? bestSlot : -1);
     return true;
   }
 

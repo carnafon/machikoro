@@ -78,8 +78,9 @@ function createGameInstance(gameType, roomId, isPublic) {
 }
 
 export class RoomManager {
-  constructor() {
+  constructor(options = {}) {
     this.rooms = new Map(); // roomId -> { id, gameType, game, clients: Map<playerId, ws>, emptySince }
+    this.onGameCompleted = typeof options.onGameCompleted === 'function' ? options.onGameCompleted : null;
     for (const gameId of Object.keys(GAMES_REGISTRY)) {
       this.ensurePublicRoom(gameId);
     }
@@ -102,6 +103,7 @@ export class RoomManager {
       turnDeadlineAt: null,
       lastAiStepAt: 0,
       emptySince: null,
+      matchStartedAt: null,
       sessionScores: {},       // key -> { key, name, color, isAI, wins, gamesPlayed }
       sessionGamesPlayed: 0,
       lastFinishedSig: ''
@@ -325,6 +327,18 @@ export class RoomManager {
       room.sessionScores[key].gamesPlayed += 1;
       if (winners.has(p.seatIndex)) {
         room.sessionScores[key].wins += 1;
+      }
+    }
+
+    if (this.onGameCompleted) {
+      const humans = (g.players || []).filter((p) => !p.isAI).length;
+      const total = (g.players || []).length;
+      const durSec = room.matchStartedAt ? Math.round((Date.now() - room.matchStartedAt) / 1000) : 0;
+      room.matchStartedAt = null;
+      try {
+        this.onGameCompleted(room.gameType, Math.max(1, humans), total, durSec);
+      } catch {
+        // Never fail game state broadcast on analytics error
       }
     }
   }
@@ -577,12 +591,14 @@ export class RoomManager {
     if (mode === 'local' && resolvedType === 'hitster') {
       room.game.playMode = 'local';
       room.game.startGame(playerId, false, room.game.targetPlayers || 4);
+      room.matchStartedAt = Date.now();
     } else if (mode === 'solo') {
       const chosenTotal = resolvedType === 'hitster'
         ? room.game.targetPlayers || 4
         : room.targetSeats || GAMES_REGISTRY[room.gameType]?.defaultBotsTotal || 4;
       if (resolvedType === 'hitster') room.game.playMode = 'online';
       room.game.startGame(playerId, true, chosenTotal);
+      room.matchStartedAt = Date.now();
     }
 
     return { ok: true, room, seatIndex: res.seatIndex, rejoined: Boolean(res.rejoined), spectator: false };
