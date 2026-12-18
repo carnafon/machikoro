@@ -395,10 +395,14 @@ function renderDomino(g, me, mine, els, send, setTabs) {
         ? `<strong>🁣 ¡Tu turno en El Dominó!</strong> · Coloca una ficha en un extremo (${g.leftEnd ?? 'libre'} — ${g.rightEnd ?? 'libre'})`
         : `<span>⏳ Turno de <strong>${active?.name}</strong>...</span>`;
 
-  const chainStr = (g.chain || []).slice(-10).map((t) => `[${t.a}|${t.b}]`).join(' ');
+  const chainArr = g.chain || [];
+  const chainStr =
+    chainArr.length <= 8
+      ? chainArr.map((t) => `[${t.a}|${t.b}]`).join(' ')
+      : `${chainArr.slice(0, 3).map((t) => `[${t.a}|${t.b}]`).join(' ')} ⋯ (${chainArr.length} fichas) ⋯ ${chainArr.slice(-3).map((t) => `[${t.a}|${t.b}]`).join(' ')}`;
   fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#14b8a6;gap:10px;flex-wrap:wrap;">
     <span>Ronda ${g.roundNumber} · Pozo: <b>${g.boneyardCount}</b></span>
-    <span>| Extremos: <b style="color:#fde047">${g.leftEnd ?? '—'}</b> ⋯ <b style="color:#fde047">${g.rightEnd ?? '—'}</b></span>
+    <span>| ⬅️ Izq: <b style="color:#2dd4bf">${g.leftEnd ?? '—'}</b> · Der ➡️: <b style="color:#fde047">${g.rightEnd ?? '—'}</b></span>
     ${chainStr ? `<span style="font-size:11px;color:#cbd5e1;">${chainStr}</span>` : ''}
   </div>`;
 
@@ -410,22 +414,43 @@ function renderDomino(g, me, mine, els, send, setTabs) {
     actionBar.classList.add('hidden');
   }
 
+  const domPips = {
+    0: [],
+    1: [[15, 15]],
+    2: [[8, 8], [22, 22]],
+    3: [[8, 8], [15, 15], [22, 22]],
+    4: [[8, 8], [22, 8], [8, 22], [22, 22]],
+    5: [[8, 8], [22, 8], [15, 15], [8, 22], [22, 22]],
+    6: [[8, 7], [22, 7], [8, 15], [22, 15], [8, 23], [22, 23]]
+  };
+  const renderMiniHalf = (val) =>
+    `<svg width="30" height="30" viewBox="0 0 30 30" style="display:block;">${(domPips[val] || [])
+      .map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="3.1" fill="#0f172a"/>`)
+      .join('')}</svg>`;
+
   setTabs([{ id: 'main', label: `🁣 Tus Fichas (${me?.hand?.length || 0})` }]);
   (me?.hand || []).forEach((t) => {
     const fitL = g.chain.length === 0 || t.a === g.leftEnd || t.b === g.leftEnd;
     const fitR = g.chain.length === 0 || t.a === g.rightEnd || t.b === g.rightEnd;
     const box = document.createElement('div');
     box.className = 'mk-card';
-    box.style.cssText = `width:120px;border:2px solid ${mine && (fitL || fitR) ? '#14b8a6' : '#334155'};text-align:center;padding:8px;`;
-    box.innerHTML = `<div style="font-size:20px;font-weight:900;color:#f8fafc;margin-bottom:6px;">${t.a} │ ${t.b}</div>`;
+    box.style.cssText = `width:136px;border:2px solid ${mine && (fitL || fitR) ? '#14b8a6' : '#334155'};text-align:center;padding:8px;`;
+    box.innerHTML = `
+      <div style="display:inline-flex;align-items:center;background:#fdfbf7;border:2px solid #334155;border-radius:7px;padding:3px 5px;gap:4px;margin-bottom:6px;box-shadow:0 2px 6px rgba(0,0,0,0.35);">
+        ${renderMiniHalf(t.a)}
+        <div style="width:2px;height:24px;background:#334155;"></div>
+        ${renderMiniHalf(t.b)}
+      </div>
+      <div style="font-size:11px;color:#94a3b8;font-weight:700;margin-bottom:5px;">${t.a} │ ${t.b}</div>
+    `;
     if (mine && g.phase === 'playing' && (fitL || fitR)) {
       const row = document.createElement('div');
       row.style.cssText = 'display:flex;gap:4px;justify-content:center;';
       if (g.chain.length === 0) {
-        row.appendChild(mkBtn('Colocar', 'var-btn active', () => send({ type: 'domino_play', tileUid: t.uid, side: 'right' }), 'padding:3px 8px;font-size:11px;'));
+        row.appendChild(mkBtn('Colocar', 'var-btn active', () => send({ type: 'domino_play', tileUid: t.uid, side: 'right' }), 'padding:3px 9px;font-size:11px;'));
       } else {
-        if (fitL) row.appendChild(mkBtn('⬅️ Izq', 'var-btn active', () => send({ type: 'domino_play', tileUid: t.uid, side: 'left' }), 'padding:3px 7px;font-size:10.5px;'));
-        if (fitR) row.appendChild(mkBtn('Der ➡️', 'var-btn active', () => send({ type: 'domino_play', tileUid: t.uid, side: 'right' }), 'padding:3px 7px;font-size:10.5px;'));
+        if (fitL) row.appendChild(mkBtn(`⬅️ Izq (${g.leftEnd})`, 'var-btn active', () => send({ type: 'domino_play', tileUid: t.uid, side: 'left' }), 'padding:3px 6px;font-size:10.5px;border-color:#14b8a6;'));
+        if (fitR) row.appendChild(mkBtn(`Der (${g.rightEnd}) ➡️`, 'var-btn active', () => send({ type: 'domino_play', tileUid: t.uid, side: 'right' }), 'padding:3px 6px;font-size:10.5px;border-color:#eab308;'));
       }
       box.appendChild(row);
     }

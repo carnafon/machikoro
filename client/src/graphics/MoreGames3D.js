@@ -339,21 +339,58 @@ function makeOcaSquareMaterial(sq, info, isSpecial, isGoose, special) {
   return mat;
 }
 
-function makeDominoMat(a, b) {
+const dominoMatCache = new Map();
+
+function makeDominoMat(a, b, endHighlight = 'none') {
+  const key = `${a}_${b}_${endHighlight}`;
+  if (dominoMatCache.has(key)) return dominoMatCache.get(key);
+
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 128;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#f8fafc';
+
+  // Warm tactile ivory tile face
+  ctx.fillStyle = '#fdfbf7';
   ctx.fillRect(0, 0, 256, 128);
+
+  // Subtle highlight on the open playable end half (left = teal, right = gold)
+  if (endHighlight === 'left' || endHighlight === 'both') {
+    ctx.fillStyle = 'rgba(20, 184, 166, 0.16)';
+    ctx.fillRect(6, 6, 120, 116);
+  }
+  if (endHighlight === 'right' || endHighlight === 'both') {
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
+    ctx.fillRect(130, 6, 120, 116);
+  }
+
+  // Outer bezel + center divider + classic brass domino pin
   ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(4, 4, 248, 120);
+  ctx.lineWidth = 7;
+  ctx.strokeRect(3.5, 3.5, 249, 121);
+
+  if (endHighlight === 'left' || endHighlight === 'both') {
+    ctx.strokeStyle = '#14b8a6';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(5, 5, 120, 118);
+  }
+  if (endHighlight === 'right' || endHighlight === 'both') {
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(131, 5, 120, 118);
+  }
+
+  ctx.strokeStyle = '#334155';
   ctx.beginPath();
   ctx.moveTo(128, 12);
   ctx.lineTo(128, 116);
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 4;
   ctx.stroke();
+
+  ctx.fillStyle = '#d97706';
+  ctx.beginPath();
+  ctx.arc(128, 64, 5.5, 0, Math.PI * 2);
+  ctx.fill();
 
   const pipLayouts = {
     0: [],
@@ -368,15 +405,61 @@ function makeDominoMat(a, b) {
   const drawHalf = (val, ox) => {
     for (const [px, py] of pipLayouts[val] || []) {
       ctx.beginPath();
-      ctx.arc(ox + px * 112 + 8, py * 112 + 8, 10, 0, Math.PI * 2);
+      ctx.arc(ox + px * 112 + 8, py * 112 + 8, 10.5, 0, Math.PI * 2);
       ctx.fill();
     }
   };
   drawHalf(a, 0);
   drawHalf(b, 128);
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.28, metalness: 0.1 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.26, metalness: 0.08 });
+  dominoMatCache.set(key, mat);
+  return mat;
+}
+
+/**
+ * Pure half-tile grid layout for a continuous, pip-to-pip connected snaking domino chain.
+ * Every tile i occupies two adjacent cells (cellA -> cellB) where cellB[i] is always
+ * orthogonally adjacent (Manhattan distance 1) to cellA[i+1], with exact Y-rotation so
+ * tile[i].b physically touches tile[i+1].a on ALL rows (including reversed 2nd/4th rows
+ * and vertical 90° corner turns) for all 28 double-six dominoes.
+ */
+export function computeDominoSnakeLayout(count) {
+  const slots = [];
+  for (let idx = 0; idx < count; idx++) {
+    const cycle = Math.floor(idx / 7);
+    const step = idx % 7;
+    const r = cycle * 2;
+    let a, b;
+    if (cycle % 2 === 0) {
+      // Going RIGHT along row r, then turning DOWN at col 12
+      if (step < 6) {
+        a = { c: step * 2, r };
+        b = { c: step * 2 + 1, r };
+      } else {
+        a = { c: 12, r };
+        b = { c: 12, r: r + 1 };
+      }
+    } else {
+      // Going LEFT along row r, then turning DOWN at col 0
+      if (step < 6) {
+        a = { c: 12 - step * 2, r };
+        b = { c: 11 - step * 2, r };
+      } else {
+        a = { c: 0, r };
+        b = { c: 0, r: r + 1 };
+      }
+    }
+    const dx = b.c - a.c;
+    const dz = b.r - a.r;
+    // Half 'a' is on local -X and half 'b' is on local +X;
+    // Three.js Y-rotation sends (+1, 0) -> (cos(ry), -sin(ry)), so ry = atan2(-dz, dx).
+    const rotY = Math.atan2(-dz, dx);
+    slots.push({ a, b, dx, dz, rotY });
+  }
+  return slots;
 }
 
 export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
@@ -626,22 +709,64 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
     }
 
     case 'domino': {
-      // Live Snaking 3D Ivory Domino Chain with Real Pips!
+      // Live Connected Pip-to-Pip 3D Ivory Domino Snake (all 28 tiles, true corners & proper 180° flip on even/odd rows!)
       const chain = g.chain?.length ? g.chain : [{ a: 6, b: 6 }, { a: 6, b: 3 }, { a: 3, b: 5 }, { a: 5, b: 2 }];
+      const CELL = 1.65;
+      const TILE_W = CELL * 2 - 0.12; // 3.18
+      const TILE_D = CELL - 0.12;     // 1.53
+      const TILE_H = 0.44;
       const sideMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 });
-      chain.slice(0, 24).forEach((t, idx) => {
-        const row = Math.floor(idx / 8);
-        const col = row % 2 === 0 ? idx % 8 : 7 - (idx % 8);
-        const x = (col - 3.5) * 3.5;
-        const z = (row - 1) * 4.2;
-        const topMat = makeDominoMat(t.a, t.b);
-        const mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(3.1, 0.42, 1.6),
-          [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]
-        );
-        mesh.position.set(x, 0.65, z);
+      const tileGeo = new THREE.BoxGeometry(TILE_W, TILE_H, TILE_D);
+
+      const layout = computeDominoSnakeLayout(chain.length);
+      let minC = Infinity, maxC = -Infinity, minR = Infinity, maxR = -Infinity;
+      for (const s of layout) {
+        minC = Math.min(minC, s.a.c, s.b.c);
+        maxC = Math.max(maxC, s.a.c, s.b.c);
+        minR = Math.min(minR, s.a.r, s.b.r);
+        maxR = Math.max(maxR, s.a.r, s.b.r);
+      }
+      const centerC = (minC + maxC) / 2;
+      const centerR = (minR + maxR) / 2;
+      const toWorld = (col, row) => ({
+        x: (col - centerC) * CELL,
+        z: (row - centerR) * CELL
+      });
+
+      chain.forEach((t, idx) => {
+        const s = layout[idx];
+        const isFirst = idx === 0;
+        const isLast = idx === chain.length - 1;
+        const endHl = isFirst && isLast ? 'both' : isFirst ? 'left' : isLast ? 'right' : 'none';
+        const topMat = makeDominoMat(t.a, t.b, endHl);
+        const mesh = new THREE.Mesh(tileGeo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+        const pos = toWorld((s.a.c + s.b.c) / 2, (s.a.r + s.b.r) / 2);
+        mesh.position.set(pos.x, 0.36 + TILE_H / 2, pos.z);
+        mesh.rotation.y = s.rotY;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
         dynamicGroup.add(mesh);
       });
+
+      // Clear glowing 3D end-markers so Left (IZQ) and Right (DER) playable ends are unmistakable!
+      if (g.chain?.length > 0 && layout.length > 0) {
+        const first = layout[0];
+        const last = layout[layout.length - 1];
+        const leftVal = chain[0].a;
+        const rightVal = chain[chain.length - 1].b;
+
+        const leftPos = toWorld(first.a.c - first.dx * 1.45, first.a.r - first.dz * 1.45);
+        const leftMat = makeLabelMaterial('⬅️ IZQ', `${leftVal}`, '#0f292e', '#14b8a6');
+        const leftBadge = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.22, 1.3), leftMat);
+        leftBadge.position.set(leftPos.x, 0.56, leftPos.z);
+        dynamicGroup.add(leftBadge);
+
+        const rightPos = toWorld(last.b.c + last.dx * 1.45, last.b.r + last.dz * 1.45);
+        const rightMat = makeLabelMaterial('DER ➡️', `${rightVal}`, '#29200b', '#eab308');
+        const rightBadge = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.22, 1.3), rightMat);
+        rightBadge.position.set(rightPos.x, 0.56, rightPos.z);
+        dynamicGroup.add(rightBadge);
+      }
       break;
     }
 
