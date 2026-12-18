@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { VIRUS_COLORS } from '@shared/virusCards.js';
-import { ISLAND_TREASURES } from '@shared/islandCards.js';
+import { ISLAND_TREASURES, ISLAND_GRID_SLOTS, ISLAND_TILES_DEF } from '@shared/islandCards.js';
+import { getGameArtUrl } from '@shared/gameArtRegistry.js';
 import { GUESTS_ROOMS, GUESTS_SUSPECTS } from '@shared/guestsCards.js';
 import { SPLENDOR_GEMS, SPLENDOR_COLOR_IDS } from '@shared/splendorCards.js';
 import { createSkyDome, AmbientParticleField, SparkleBurstSystem } from './SceneAtmosphere.js';
@@ -11,6 +12,237 @@ function makeCanvas(w, h) {
   c.width = w;
   c.height = h;
   return { canvas: c, ctx: c.getContext('2d') };
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function wrapTileTitle(text, maxChars = 15) {
+  if (!text || text.length <= maxChars) return [text || ''];
+  const words = text.split(' ');
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    if (!cur) {
+      cur = w;
+    } else if ((cur + ' ' + w).length <= maxChars) {
+      cur += ' ' + w;
+    } else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length <= 2) return lines;
+  return [lines[0], lines.slice(1).join(' ')];
+}
+
+const islandImageCache = new Map();
+const islandTileMaterialCache = new Map();
+
+function loadIslandImage(url, onReady) {
+  if (!url || typeof Image === 'undefined') return;
+  const cached = islandImageCache.get(url);
+  if (cached) {
+    if (cached.loaded) onReady(cached.img);
+    else cached.callbacks.push(onReady);
+    return;
+  }
+  const entry = { img: new Image(), loaded: false, callbacks: [onReady] };
+  entry.img.crossOrigin = 'anonymous';
+  entry.img.onload = () => {
+    entry.loaded = true;
+    for (const cb of entry.callbacks) cb(entry.img);
+    entry.callbacks.length = 0;
+  };
+  islandImageCache.set(url, entry);
+  entry.img.src = url;
+}
+
+function makeIslandTileMaterial(tile) {
+  const isFlooded = tile.state === 'flooded';
+  const cacheKey = `${tile.id}:${isFlooded ? 'flooded' : 'dry'}`;
+  const cached = islandTileMaterialCache.get(cacheKey);
+  if (cached) return cached;
+
+  const size = 384;
+  const pad = 12;
+  const inner = size - pad * 2;
+  const radius = 18;
+  const { canvas, ctx } = makeCanvas(size, size);
+
+  const treasureDef = tile.treasure ? ISLAND_TREASURES[tile.treasure] : null;
+  const baseBg = tile.isHelipad ? '#1e3a8a' : isFlooded ? '#0369a1' : '#14532d';
+  const borderColor = tile.isHelipad
+    ? '#facc15'
+    : treasureDef
+      ? treasureDef.color
+      : isFlooded
+        ? '#38bdf8'
+        : '#22c55e';
+
+  const paint = (img) => {
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = isFlooded ? '#082f49' : '#0f172a';
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.save();
+    drawRoundedRect(ctx, pad, pad, inner, inner, radius);
+    ctx.clip();
+
+    if (img) {
+      // Center-crop 3:2 tile artwork cleanly onto square 3D tile
+      const srcAspect = img.width / Math.max(1, img.height);
+      let sx = 0;
+      let sy = 0;
+      let sw = img.width;
+      let sh = img.height;
+      if (srcAspect > 1) {
+        sw = img.height;
+        sx = (img.width - sw) / 2;
+      } else {
+        sh = img.width;
+        sy = (img.height - sh) / 2;
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, pad, pad, inner, inner);
+
+      if (isFlooded) {
+        // Translucent oceanic water wash so the illustration stays visible under rising waves
+        const waterGrad = ctx.createLinearGradient(0, pad, 0, size - pad);
+        waterGrad.addColorStop(0, 'rgba(3, 105, 161, 0.36)');
+        waterGrad.addColorStop(0.55, 'rgba(2, 132, 199, 0.48)');
+        waterGrad.addColorStop(1, 'rgba(8, 47, 73, 0.72)');
+        ctx.fillStyle = waterGrad;
+        ctx.fillRect(pad, pad, inner, inner);
+
+        // Subtle animated-style translucent water wave lines
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.32)';
+        ctx.lineWidth = 4;
+        for (let row = 0; row < 3; row++) {
+          const wy = 105 + row * 72;
+          ctx.beginPath();
+          for (let wx = pad; wx <= size - pad; wx += 12) {
+            const dy = Math.sin((wx + row * 38) * 0.045) * 6;
+            if (wx === pad) ctx.moveTo(wx, wy + dy);
+            else ctx.lineTo(wx, wy + dy);
+          }
+          ctx.stroke();
+        }
+      }
+    } else {
+      ctx.fillStyle = baseBg;
+      ctx.fillRect(pad, pad, inner, inner);
+      ctx.font = '104px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tile.emoji || '🏝️', size / 2, size / 2 - 24);
+    }
+
+    // Bottom dark gradient scrim for crisp legibility of tile name
+    const scrim = ctx.createLinearGradient(0, size - 134, 0, size - pad);
+    scrim.addColorStop(0, 'rgba(4, 12, 24, 0)');
+    scrim.addColorStop(0.42, 'rgba(4, 12, 24, 0.68)');
+    scrim.addColorStop(1, 'rgba(4, 12, 24, 0.92)');
+    ctx.fillStyle = scrim;
+    ctx.fillRect(pad, size - 134, inner, 134);
+
+    // Tile full Spanish name (1-2 lines)
+    const lines = wrapTileTitle(tile.name, 16);
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+    ctx.shadowBlur = 8;
+    if (lines.length === 1) {
+      ctx.font = '800 25px "Space Grotesk", sans-serif';
+      ctx.fillText(lines[0], size / 2, size - 44, inner - 26);
+    } else {
+      ctx.font = '800 22px "Space Grotesk", sans-serif';
+      ctx.fillText(lines[0], size / 2, size - 60, inner - 26);
+      ctx.fillText(lines[1], size / 2, size - 32, inner - 26);
+    }
+    ctx.shadowBlur = 0;
+
+    // Flooded status pill in top-left corner
+    if (isFlooded) {
+      drawRoundedRect(ctx, pad + 12, pad + 12, 164, 38, 19);
+      ctx.fillStyle = 'rgba(3, 105, 161, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = '#f0f9ff';
+      ctx.font = '800 17px "Space Grotesk", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🌊 INUNDADA', pad + 94, pad + 32);
+    }
+
+    // Helipad or Treasure emblem badge in top-right corner
+    if (tile.isHelipad || treasureDef) {
+      const bx = size - pad - 38;
+      const by = pad + 38;
+      ctx.beginPath();
+      ctx.arc(bx, by, 28, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(8, 17, 31, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.font = '30px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tile.isHelipad ? '🚁' : treasureDef.emoji, bx, by + 2);
+    }
+
+    ctx.restore();
+
+    // Ornate outer frame stroke matching tile role/state
+    drawRoundedRect(ctx, pad, pad, inner, inner, radius);
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = isFlooded || tile.isHelipad || treasureDef ? 10 : 8;
+    ctx.stroke();
+
+    drawRoundedRect(ctx, pad + 5, pad + 5, inner - 10, inner - 10, Math.max(8, radius - 4));
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  };
+
+  paint(null);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: isFlooded ? 0.22 : 0.42,
+    metalness: isFlooded ? 0.2 : 0.08
+  });
+
+  const artUrl = getGameArtUrl('island', tile.id);
+  if (artUrl) {
+    loadIslandImage(artUrl, (img) => {
+      paint(img);
+      tex.needsUpdate = true;
+    });
+  }
+
+  islandTileMaterialCache.set(cacheKey, mat);
+  return mat;
 }
 
 function makeLabelMaterial(text, sub = '', bg = '#0f172a', border = '#38bdf8', textColor = '#f8fafc') {
@@ -200,13 +432,11 @@ export class ExtraGamesScene {
     } else if (type === 'forbiddenisland') {
       this.syncState({
         gameType: 'forbiddenisland',
-        tiles: Array.from({ length: 24 }, (_, i) => ({
-          id: `t${i}`,
-          name: i === 0 ? 'Helipuerto' : `Zona ${i + 1}`,
-          row: Math.floor(i / 6),
-          col: i % 6,
-          state: i % 5 === 0 ? 'flooded' : 'dry',
-          isHelipad: i === 0
+        tiles: ISLAND_TILES_DEF.map((def, i) => ({
+          ...def,
+          row: ISLAND_GRID_SLOTS[i][0],
+          col: ISLAND_GRID_SLOTS[i][1],
+          state: i % 6 === 3 ? 'flooded' : 'dry'
         })),
         capturedTreasures: { earth: false, wind: false, fire: false, ocean: false },
         players: []
@@ -232,7 +462,7 @@ export class ExtraGamesScene {
       p: gameState.phase,
       t: gameState.turnIndex,
       b: gameState.board?.map((c) => [c.revealed, c.team]),
-      tl: gameState.tiles?.map((t) => t.state),
+      tl: gameState.tiles?.map((t) => [t.id, t.state]),
       pl: (gameState.players || []).map((p) => [
         p.seatIndex, p.level, p.hp, p.alive, p.tileId,
         p.body?.map((o) => [o.color, o.viruses?.length || 0, o.medicines?.length || 0, o.immune ? 1 : 0]),
@@ -408,39 +638,42 @@ export class ExtraGamesScene {
       if (t.state === 'sunk') continue;
 
       const isFlooded = t.state === 'flooded';
-      const bg = t.isHelipad ? '#1e3a8a' : isFlooded ? '#0369a1' : '#14532d';
-      const border = t.isHelipad ? '#facc15' : t.treasure ? ISLAND_TREASURES[t.treasure].color : isFlooded ? '#38bdf8' : '#22c55e';
-      const topMat = makeLabelMaterial(t.name.split(' ')[0], isFlooded ? '🌊 INUNDADA' : t.emoji || '🏝️', bg, border);
-      const sideMat = new THREE.MeshStandardMaterial({ color: isFlooded ? 0x0284c7 : 0x713f12, roughness: 0.7 });
+      const topMat = makeIslandTileMaterial(t);
+      const sideMat = new THREE.MeshStandardMaterial({
+        color: isFlooded ? 0x0284c7 : t.isHelipad ? 0xca8a04 : 0x713f12,
+        roughness: isFlooded ? 0.45 : 0.72
+      });
 
       const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(3.8, isFlooded ? 0.35 : 0.78, 3.8),
+        new THREE.BoxGeometry(4.02, isFlooded ? 0.34 : 0.76, 4.02),
         [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]
       );
-      mesh.position.set(x, isFlooded ? 0.05 : 0.35, z);
+      mesh.position.set(x, isFlooded ? 0.04 : 0.34, z);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.userData = { action: 'island_tile', tileId: t.id, state: t.state };
       this.dynamicGroup.add(mesh);
       this.pickMeshes.push(mesh);
 
-      // Helicopter on Fools' Landing!
+      // Hovering rescue helicopter above Fools' Landing so the tile illustration remains clearly visible
       if (t.isHelipad) {
         const heli = new THREE.Group();
         const body = new THREE.Mesh(
-          new THREE.BoxGeometry(1.3, 0.7, 2.0),
+          new THREE.BoxGeometry(1.15, 0.58, 1.75),
           new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.3 })
         );
-        body.position.y = 1.4;
+        body.position.y = 1.45;
         const rotor = new THREE.Mesh(
-          new THREE.BoxGeometry(2.6, 0.08, 0.2),
+          new THREE.BoxGeometry(2.3, 0.08, 0.18),
           new THREE.MeshBasicMaterial({ color: 0xf8fafc })
         );
-        rotor.position.y = 1.95;
+        rotor.position.y = 1.92;
         heli.add(body, rotor);
-        heli.position.set(x, 0.4, z);
+        heli.scale.setScalar(0.75);
+        heli.position.set(x - 0.85, 0.68, z - 0.85);
         this.dynamicGroup.add(heli);
         this.spinners.push(rotor);
+        this.floaters.push({ mesh: heli, baseY: 0.68, phase: 0.5 });
       }
     }
 
