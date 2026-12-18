@@ -793,7 +793,7 @@ const HOME_GAME_META = {
   munchkin: { cats: ['estrategia', 'cartas', 'party'], kw: 'mazmorra rol monstruos tesoros expansiones nivel 10' },
   bang: { cats: ['cartas', 'party', 'deduccion'], kw: 'oeste sheriff forajidos renegado cartas dados roles', cover: '/cards/bang/bang.jpg' },
   sushigo: { cats: ['cartas'], kw: 'draft comida japonesa maki nigiri sashimi tempura wasabi pudin', cover: '/cards/sushi/maki3.jpg' },
-  forbiddenisland: { cats: ['estrategia', 'coop'], kw: 'isla tesoros cooperativo inundacion helicoptero' },
+  forbiddenisland: { cats: ['estrategia', 'coop'], kw: 'isla tesoros cooperativo inundacion helicoptero', cover: '/cards/island/fools_landing.jpg' },
   hitster: { cats: ['party', 'coop'], kw: 'musica canciones anos timeline equipos tablet fiesta' },
   awkwardguests: { cats: ['deduccion'], kw: 'cluedo mansion misterio pistas asesino detective' },
   splendor: { cats: ['estrategia'], kw: 'gemas diamantes zafiros esmeraldas rubies nobles renacimiento', cover: '/cards/splendor/t1_white.jpg' },

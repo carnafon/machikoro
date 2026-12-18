@@ -29,8 +29,14 @@ export const GAME_ART_SETS = {
     't1_white', 't1_blue'
   ]),
 
-  // 31 unique artworks covering 7 Treasure/Action cards + 24 Forbidden Island tiles
-  island: new Set([]),
+  // 31 unique artworks covering 7 Treasure/Action cards + 24 Forbidden Island tiles (31/31 complete)
+  island: new Set([
+    'earth', 'wind', 'fire', 'ocean', 'waters_rise', 'helicopter', 'sandbags',
+    'fools_landing', 'bronze_gate', 'copper_gate', 'iron_gate', 'silver_gate', 'gold_gate',
+    'temple_moon', 'temple_sun', 'whispering_garden', 'howling_garden', 'cave_embers', 'cave_shadows',
+    'coral_palace', 'tidal_palace', 'breakers_bridge', 'cliffs_abandon', 'crimson_forest',
+    'dunes_deception', 'lost_lagoon', 'misty_marsh', 'observatory', 'phantom_rock', 'twilight_hollow', 'watchtower'
+  ]),
 
   // 25 unique artworks covering 18 Bang! cards + 7 Gunslinger character portraits (25/25 complete)
   bang: new Set([
