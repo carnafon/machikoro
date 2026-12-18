@@ -4,6 +4,8 @@ import {
   BANG_CHARACTERS,
   BANG_DICE_FACES,
   getBangRolesForCount,
+  getBangCharacterForMode,
+  getBangRoleForMode,
   buildBangCardDeck
 } from '../shared/bangCards.js';
 
@@ -23,6 +25,7 @@ export class BangGame extends BaseTableGame {
     this.dice = [];
     this.rollsUsed = 0;
     this.pendingDiceActions = []; // [{ type: 'bull1'|'bull2'|'beer' }]
+    this.slabDoubleUsedThisTurn = false;
   }
 
   setMode(requesterId, mode) {
@@ -62,8 +65,8 @@ export class BangGame extends BaseTableGame {
     this.players = [];
     humans.forEach((h, i) => {
       const role = roles[i];
-      const char = chars[i % chars.length];
-      const baseHp = this.mode === 'dice' ? char.hp + 4 : char.hp;
+      const char = getBangCharacterForMode(chars[i % chars.length], this.mode);
+      const baseHp = char.hp;
       const maxHp = baseHp + (role === 'sheriff' ? (this.mode === 'dice' ? 2 : 1) : 0);
       this.players.push({
         ...h,
@@ -79,7 +82,8 @@ export class BangGame extends BaseTableGame {
         barrel: false,
         mustang: false,
         scope: false,
-        arrows: 0
+        arrows: 0,
+        bartArrowShield: true
       });
     });
 
@@ -87,8 +91,8 @@ export class BangGame extends BaseTableGame {
     while (this.players.length < targetCount) {
       const seatIndex = this.players.length;
       const role = roles[seatIndex];
-      const char = chars[seatIndex % chars.length];
-      const baseHp = this.mode === 'dice' ? char.hp + 4 : char.hp;
+      const char = getBangCharacterForMode(chars[seatIndex % chars.length], this.mode);
+      const baseHp = char.hp;
       const maxHp = baseHp + (role === 'sheriff' ? (this.mode === 'dice' ? 2 : 1) : 0);
       this.players.push({
         id: `bng-ai-${seatIndex}-${Math.random().toString(36).slice(2, 6)}`,
@@ -109,7 +113,8 @@ export class BangGame extends BaseTableGame {
         barrel: false,
         mustang: false,
         scope: false,
-        arrows: 0
+        arrows: 0,
+        bartArrowShield: true
       });
     }
 
@@ -203,8 +208,41 @@ export class BangGame extends BaseTableGame {
     return false;
   }
 
-  damagePlayer(victim, amount, attacker = null) {
+  damagePlayer(victim, amount, attacker = null, source = 'card') {
     if (!victim.alive || amount <= 0) return;
+
+    // Official BANG! The Dice Game: Paul Regret never loses life points to the Gatling Gun!
+    if (this.mode === 'dice' && source === 'gatling' && victim.character?.id === 'paul') {
+      this.pushLog(`🛡️ Paul Regret (${victim.name}) es inmune a la Ametralladora Gatling.`, '#38bdf8');
+      return;
+    }
+
+    // Official BANG! The Dice Game: Bart Cassidy may take an arrow instead of losing a life point
+    // (only vs shots or Gatling; NEVER vs Indians or Dynamite; NEVER takes the very last arrow!)
+    if (
+      this.mode === 'dice' &&
+      (source === 'shot' || source === 'gatling') &&
+      victim.character?.id === 'bart' &&
+      this.arrowsPool > 1
+    ) {
+      const useShield = victim.isAI
+        ? victim.hp <= 3 || (victim.arrows < 2 && this.arrowsPool >= 3)
+        : victim.bartArrowShield !== false;
+      if (useShield) {
+        const absorbed = Math.min(amount, this.arrowsPool - 1);
+        if (absorbed > 0) {
+          this.arrowsPool -= absorbed;
+          victim.arrows += absorbed;
+          amount -= absorbed;
+          this.pushLog(
+            `🏹 Bart Cassidy (${victim.name}) coge ${absorbed} ${absorbed === 1 ? 'Flecha' : 'Flechas'} en lugar de perder ${absorbed}❤️.`,
+            '#fb923c'
+          );
+          if (amount <= 0) return;
+        }
+      }
+    }
+
     victim.hp = Math.max(0, victim.hp - amount);
     this.emitEvent('bang_hit', { seat: victim.seatIndex, amount });
 
@@ -254,6 +292,7 @@ export class BangGame extends BaseTableGame {
       this.dice = [];
       this.rollsUsed = 0;
       this.pendingDiceActions = [];
+      this.slabDoubleUsedThisTurn = false;
       this.pushLog(`🎲 Turno de ${active.name} (${active.character.name}) · Tira los 5 dados.`, active.color);
     }
   }
@@ -470,7 +509,7 @@ export class BangGame extends BaseTableGame {
             const a = p.arrows;
             p.arrows = 0;
             this.arrowsPool += a;
-            if (a > 0) this.damagePlayer(p, a, null);
+            if (a > 0) this.damagePlayer(p, a, null, 'indians');
           }
           if (this.checkVictory() || !active.alive) {
             if (!active.alive && this.phase !== 'finished') this.advanceTurn();
@@ -484,7 +523,7 @@ export class BangGame extends BaseTableGame {
     const dynCount = this.dice.filter((d) => d.face === 'dynamite').length;
     if (dynCount >= 3) {
       this.pushLog(`🧨 ¡BUM! ${active.name} sacó ${dynCount} dinamitas (-1❤️) y no puede relanzar.`, '#ef4444');
-      this.damagePlayer(active, 1, null);
+      this.damagePlayer(active, 1, null, 'dynamite');
       if (this.phase === 'finished') return { ok: true };
       if (!active.alive) {
         this.advanceTurn();
@@ -495,6 +534,23 @@ export class BangGame extends BaseTableGame {
       return { ok: true };
     }
 
+    this.lastActivity = Date.now();
+    return { ok: true };
+  }
+
+  toggleBartShield(playerId) {
+    if (this.mode !== 'dice' || this.phase === 'lobby' || this.phase === 'finished') {
+      return { ok: false, error: 'Solo disponible durante Bang! Dados.' };
+    }
+    const p = this.players.find((pl) => pl.id === playerId);
+    if (!p || !p.alive || p.character?.id !== 'bart') {
+      return { ok: false, error: 'Solo Bart Cassidy puede usar este escudo de Flechas.' };
+    }
+    p.bartArrowShield = p.bartArrowShield === false;
+    this.pushLog(
+      `🏹 Bart Cassidy (${p.name}) ${p.bartArrowShield ? 'ACTIVA' : 'DESACTIVA'} su escudo de Flechas ante disparos/Gatling.`,
+      '#fb923c'
+    );
     this.lastActivity = Date.now();
     return { ok: true };
   }
@@ -517,24 +573,40 @@ export class BangGame extends BaseTableGame {
     if (!active || active.id !== playerId) return { ok: false, error: 'No es tu turno.' };
     if (this.mode !== 'dice' || this.phase !== 'dice_roll' || this.rollsUsed === 0) return { ok: false, error: 'Tira primero.' };
 
-    // 3+ Gatling -> 1 damage to everyone else + drop all arrows!
+    // Gatling: 3+ normally, or ONLY 2+ for Willy el Niño (once per turn)!
     const gatlings = this.dice.filter((d) => d.face === 'gatling').length;
-    if (gatlings >= 3) {
+    const gatlingNeeded = active.character?.id === 'willy' ? 2 : 3;
+    if (gatlings >= gatlingNeeded) {
       this.arrowsPool += active.arrows;
       active.arrows = 0;
-      this.pushLog(`💥 ¡${active.name} activa GATLING (×${gatlings})! Todos los demás -1❤️ y suelta sus flechas.`, '#38bdf8');
+      const willyTag = active.character?.id === 'willy' && gatlings === 2 ? ' (poder de Willy el Niño)' : '';
+      this.pushLog(`💥 ¡${active.name} activa GATLING (×${gatlings})${willyTag}! Todos los demás -1❤️ y suelta sus flechas.`, '#38bdf8');
       for (const p of this.getAlivePlayers()) {
-        if (p.seatIndex !== active.seatIndex) this.damagePlayer(p, 1, active);
+        if (p.seatIndex !== active.seatIndex) this.damagePlayer(p, 1, active, 'gatling');
       }
       if (this.checkVictory()) return { ok: true };
     }
 
-    this.pendingDiceActions = [];
-    for (const d of this.dice) {
-      if (d.face === 'bull1' || d.face === 'bull2' || d.face === 'beer') {
-        this.pendingDiceActions.push({ type: d.face });
-      }
+    // Official BANG! The Dice Game: Suzy Lafayette heals +2 HP if she rolled ZERO Bull's-eye 1 or 2!
+    const rolledAnyShot = this.dice.some((d) => d.face === 'bull1' || d.face === 'bull2');
+    if (active.alive && active.character?.id === 'suzy' && !rolledAnyShot) {
+      const before = active.hp;
+      active.hp = Math.min(active.maxHp, active.hp + 2);
+      const gained = active.hp - before;
+      this.pushLog(
+        `💃 ¡Suzy Lafayette (${active.name}) no sacó ningún disparo (🎯1/🎯2) y recupera +${gained > 0 ? gained : 0}❤️ (${active.hp}/${active.maxHp})!`,
+        '#4ade80'
+      );
     }
+
+    // Put shots (bull1/bull2) BEFORE beer so Slab el Asesino can spend a pending Beer to double a shot!
+    const shots = [];
+    const beers = [];
+    for (const d of this.dice) {
+      if (d.face === 'bull1' || d.face === 'bull2') shots.push({ type: d.face });
+      else if (d.face === 'beer') beers.push({ type: 'beer' });
+    }
+    this.pendingDiceActions = [...shots, ...beers];
 
     if (this.pendingDiceActions.length === 0) {
       this.advanceTurn();
@@ -545,20 +617,47 @@ export class BangGame extends BaseTableGame {
     return { ok: true };
   }
 
+  canSlabDoubleNow() {
+    if (this.mode !== 'dice' || this.phase !== 'dice_assign' || this.slabDoubleUsedThisTurn) return false;
+    const active = this.currentPlayer();
+    const act = this.pendingDiceActions[0];
+    if (!active || active.character?.id !== 'slab' || !act) return false;
+    if (act.type !== 'bull1' && act.type !== 'bull2') return false;
+    return this.pendingDiceActions.some((a) => a.type === 'beer');
+  }
+
   getValidDiceTargets(activeSeat, actionType) {
     const alive = this.getAlivePlayers();
     if (actionType === 'beer') return alive.map((p) => p.seatIndex);
     const idx = alive.findIndex((p) => p.seatIndex === activeSeat);
     if (idx === -1 || alive.length <= 1) return [];
-    const step = actionType === 'bull1' ? 1 : Math.min(2, alive.length - 1);
+
+    const shooter = this.players[activeSeat];
+    const maxDist = alive.length - 1;
+    let steps = actionType === 'bull1' ? [1] : [Math.min(2, maxDist)];
+
+    // Official BANG! The Dice Game: Calamity Janet uses [1] as [2] and [2] as [1]
+    if (shooter?.character?.id === 'calamity') {
+      steps = [1, Math.min(2, maxDist)];
+    }
+    // Official BANG! The Dice Game: Rose Doolan uses [1] or [2] for players sitting 1 place further
+    else if (shooter?.character?.id === 'rose') {
+      steps =
+        actionType === 'bull1'
+          ? [1, Math.min(2, maxDist)]
+          : [Math.min(2, maxDist), Math.min(3, maxDist)];
+    }
+
     const targets = new Set();
-    targets.add(alive[(idx + step) % alive.length].seatIndex);
-    targets.add(alive[(idx - step + alive.length) % alive.length].seatIndex);
+    for (const step of steps) {
+      targets.add(alive[(idx + step) % alive.length].seatIndex);
+      targets.add(alive[(idx - step + alive.length) % alive.length].seatIndex);
+    }
     targets.delete(activeSeat);
     return Array.from(targets);
   }
 
-  assignBangDieTarget(playerId, targetSeat) {
+  assignBangDieTarget(playerId, targetSeat, doubleWithBeer = false) {
     const active = this.currentPlayer();
     if (!active || active.id !== playerId) return { ok: false, error: 'No es tu turno.' };
     if (this.mode !== 'dice' || this.phase !== 'dice_assign' || this.pendingDiceActions.length === 0) {
@@ -570,14 +669,32 @@ export class BangGame extends BaseTableGame {
     const tSeat = Number(targetSeat);
     if (!valid.includes(tSeat)) return { ok: false, error: 'Objetivo no válido para este dado.' };
 
+    const useDouble = Boolean(doubleWithBeer);
+    if (useDouble && !this.canSlabDoubleNow()) {
+      return { ok: false, error: 'Solo Slab el Asesino puede gastar 1 Cerveza para doblar 1 disparo por turno.' };
+    }
+
     this.pendingDiceActions.shift();
+    if (useDouble) {
+      const beerIdx = this.pendingDiceActions.findIndex((a) => a.type === 'beer');
+      if (beerIdx >= 0) this.pendingDiceActions.splice(beerIdx, 1);
+      this.slabDoubleUsedThisTurn = true;
+    }
+
     const target = this.players[tSeat];
     if (act.type === 'beer') {
       target.hp = Math.min(target.maxHp, target.hp + 1);
       this.pushLog(`🍺 ${active.name} da Cerveza a ${target.name} (+1❤️).`, '#4ade80');
+    } else if (useDouble) {
+      this.pushLog(
+        `💀🍺 ¡Slab el Asesino (${active.name}) gasta 1 Cerveza para DOBLAR su disparo sobre ${target.name} (-2❤️)!`,
+        '#ef4444'
+      );
+      this.damagePlayer(target, 2, active, 'shot');
     } else {
-      this.pushLog(`🎯 ${active.name} dispara (${act.type === 'bull1' ? 'Dist.1' : 'Dist.2'}) a ${target.name}!`, '#ef4444');
-      this.damagePlayer(target, 1, active);
+      const label = act.type === 'bull1' ? 'Dist.1' : 'Dist.2';
+      this.pushLog(`🎯 ${active.name} dispara (${label}) a ${target.name}!`, '#ef4444');
+      this.damagePlayer(target, 1, active, 'shot');
     }
 
     if (this.checkVictory()) return { ok: true };
@@ -650,11 +767,20 @@ export class BangGame extends BaseTableGame {
           this.rollBangDice(active.id);
           return true;
         }
+        // Suzy AI: if hurt and currently has 0 shots, resolve immediately to heal +2!
+        const isSuzy = active.character?.id === 'suzy';
+        const hasNoShots = !this.dice.some((d) => d.face === 'bull1' || d.face === 'bull2');
+        if (isSuzy && hasNoShots && active.hp <= active.maxHp - 2) {
+          this.resolveBangDice(active.id);
+          return true;
+        }
         if (this.rollsUsed < 3) {
           let anyFree = false;
+          const isSlab = active.character?.id === 'slab';
           for (const d of this.dice) {
             if (d.face === 'dynamite') continue;
-            d.kept = (d.face === 'beer' && active.hp < active.maxHp) || d.face === 'bull1' || d.face === 'bull2' || d.face === 'gatling';
+            const keepBeer = d.face === 'beer' && (active.hp < active.maxHp || isSlab);
+            d.kept = keepBeer || d.face === 'bull1' || d.face === 'bull2' || d.face === 'gatling';
             if (!d.kept) anyFree = true;
           }
           if (anyFree) {
@@ -669,6 +795,7 @@ export class BangGame extends BaseTableGame {
         const act = this.pendingDiceActions[0];
         const valid = this.getValidDiceTargets(active.seatIndex, act.type);
         let tSeat = valid[0];
+        let doubleWithBeer = false;
         if (act.type === 'beer') {
           const sheriff = this.players.find((p) => p.alive && p.role === 'sheriff');
           if (active.hp < active.maxHp) tSeat = active.seatIndex;
@@ -676,8 +803,12 @@ export class BangGame extends BaseTableGame {
           else tSeat = active.seatIndex;
         } else {
           tSeat = this.pickAITarget(active, valid) ?? valid[0];
+          const targetObj = this.players[tSeat];
+          if (this.canSlabDoubleNow() && (active.hp >= active.maxHp - 1 || (targetObj && targetObj.hp <= 2))) {
+            doubleWithBeer = true;
+          }
         }
-        this.assignBangDieTarget(active.id, tSeat);
+        this.assignBangDieTarget(active.id, tSeat, doubleWithBeer);
         return true;
       }
     }
@@ -706,8 +837,11 @@ export class BangGame extends BaseTableGame {
       dice: this.dice,
       rollsUsed: this.rollsUsed,
       pendingDiceAction: nextDiceAct,
+      pendingDiceCount: this.pendingDiceActions.length,
+      canSlabDouble: this.canSlabDoubleNow(),
+      slabDoubleUsed: this.slabDoubleUsedThisTurn,
       validDiceTargets: nextDiceAct && active ? this.getValidDiceTargets(active.seatIndex, nextDiceAct.type) : [],
-      myRole: viewer?.role ? BANG_ROLES[viewer.role] : null,
+      myRole: viewer?.role ? getBangRoleForMode(viewer.role, this.mode) : null,
       myHand: viewer?.hand || [],
       players: this.players.map((p) => {
         const revealRole = Boolean(p.role) && (p.role === 'sheriff' || !p.alive || this.phase === 'finished' || p.id === viewerPlayerId);
@@ -718,7 +852,7 @@ export class BangGame extends BaseTableGame {
           color: p.color,
           isAI: p.isAI,
           connected: p.connected,
-          role: revealRole ? BANG_ROLES[p.role] : null,
+          role: revealRole ? getBangRoleForMode(p.role, this.mode) : null,
           character: p.character || null,
           hp: p.hp || 0,
           maxHp: p.maxHp || 0,
@@ -729,6 +863,7 @@ export class BangGame extends BaseTableGame {
           mustang: Boolean(p.mustang),
           scope: Boolean(p.scope),
           arrows: p.arrows || 0,
+          bartArrowShield: p.bartArrowShield !== false,
           distanceFromMe: this.phase !== 'lobby' && viewer && viewer.seatIndex !== p.seatIndex ? this.getDistance(viewer.seatIndex, p.seatIndex) : 0
         };
       }),

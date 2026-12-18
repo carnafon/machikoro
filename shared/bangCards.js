@@ -4,21 +4,124 @@
  */
 
 export const BANG_ROLES = {
-  sheriff: { id: 'sheriff', name: 'Sheriff', emoji: '⭐', color: '#facc15', goal: 'Elimina a todos los Forajidos y al Renegado.' },
-  deputy: { id: 'deputy', name: 'Alguacil', emoji: '🛡️', color: '#38bdf8', goal: 'Protege al Sheriff y elimina a Forajidos y Renegado.' },
-  outlaw: { id: 'outlaw', name: 'Forajido', emoji: '🤠', color: '#ef4444', goal: '¡Elimina al Sheriff! (+3 cartas al matar a otro Forajido).' },
-  renegade: { id: 'renegade', name: 'Renegado', emoji: '🦂', color: '#a855f7', goal: 'Sé el último pistolero con vida en pie.' }
+  sheriff: {
+    id: 'sheriff',
+    name: 'Sheriff',
+    emoji: '⭐',
+    color: '#facc15',
+    goal: 'Elimina a todos los Forajidos y al Renegado.',
+    diceGoal: 'Elimina a todos los Forajidos y al Renegado.'
+  },
+  deputy: {
+    id: 'deputy',
+    name: 'Alguacil',
+    emoji: '🛡️',
+    color: '#38bdf8',
+    goal: 'Protege al Sheriff y elimina a Forajidos y Renegado.',
+    diceGoal: 'Protege al Sheriff y elimina a Forajidos y Renegado.'
+  },
+  outlaw: {
+    id: 'outlaw',
+    name: 'Forajido',
+    emoji: '🤠',
+    color: '#ef4444',
+    goal: '¡Elimina al Sheriff! (+3 cartas al matar a otro Forajido).',
+    diceGoal: '¡Elimina al Sheriff para ganar con los Forajidos!'
+  },
+  renegade: {
+    id: 'renegade',
+    name: 'Renegado',
+    emoji: '🦂',
+    color: '#a855f7',
+    goal: 'Sé el último pistolero con vida en pie.',
+    diceGoal: 'Sé el último pistolero con vida en pie.'
+  }
 };
 
 export const BANG_CHARACTERS = [
-  { id: 'willy', name: 'Willy el Niño', hp: 4, emoji: '🔫', power: 'Puede jugar cualquier número de cartas ¡BANG! por turno.' },
-  { id: 'bart', name: 'Bart Cassidy', hp: 4, emoji: '🃏', power: 'Cada vez que pierde 1 vida, roba 1 carta (o +1 curación en dados).' },
-  { id: 'calamity', name: 'Calamity Janet', hp: 4, emoji: '🎯', power: 'Puede usar ¡Fallaste! como ¡BANG! y viceversa.' },
-  { id: 'paul', name: 'Paul Regret', hp: 3, emoji: '🐎', power: 'Los demás te ven siempre a +1 de distancia.' },
-  { id: 'rose', name: 'Rose Doolan', hp: 4, emoji: '🔭', power: 'Ves a todos los demás a -1 de distancia.' },
-  { id: 'slab', name: 'Slab el Asesino', hp: 4, emoji: '💀', power: 'Sus disparos hacen 2 de daño si el rival no esquiva.' },
-  { id: 'suzy', name: 'Suzy Lafayette', hp: 4, emoji: '💃', power: 'Cuando se queda sin cartas en mano, roba 1 carta al instante.' }
+  {
+    id: 'willy',
+    name: 'Willy el Niño',
+    hp: 4,
+    diceHp: 8,
+    emoji: '🔫',
+    power: 'Puede jugar cualquier número de cartas ¡BANG! por turno.',
+    dicePower: 'Solo necesitas 2 dados de Gatling (en lugar de 3) para activar la Ametralladora Gatling (1 vez por turno).'
+  },
+  {
+    id: 'bart',
+    name: 'Bart Cassidy',
+    hp: 4,
+    diceHp: 8,
+    emoji: '🃏',
+    power: 'Cada vez que pierde 1 vida, roba 1 carta del mazo.',
+    dicePower: 'Cuando recibes daño por disparos o Gatling, puedes coger 1 Flecha en vez de perder 1❤️ (nunca la última flecha ni contra Indios o Dinamita).'
+  },
+  {
+    id: 'calamity',
+    name: 'Calamity Janet',
+    hp: 4,
+    diceHp: 8,
+    emoji: '🎯',
+    power: 'Puede usar ¡Fallaste! como ¡BANG! y viceversa.',
+    dicePower: 'Puedes usar los dados de Disparo 🎯1 como 🎯2 y viceversa.'
+  },
+  {
+    id: 'paul',
+    name: 'Paul Regret',
+    hp: 3,
+    diceHp: 9,
+    emoji: '🐎',
+    power: 'Los demás te ven siempre a +1 de distancia.',
+    dicePower: 'Nunca pierdes puntos de vida por la Ametralladora Gatling de otros jugadores.'
+  },
+  {
+    id: 'rose',
+    name: 'Rose Doolan',
+    hp: 4,
+    diceHp: 9,
+    emoji: '🔭',
+    power: 'Ves a todos los demás a -1 de distancia.',
+    dicePower: 'Puedes disparar con 🎯1 y 🎯2 a un jugador sentado 1 posición más lejos (🎯1 alcanza dist. 1 o 2; 🎯2 alcanza dist. 2 o 3).'
+  },
+  {
+    id: 'slab',
+    name: 'Slab el Asesino',
+    hp: 4,
+    diceHp: 8,
+    emoji: '💀',
+    power: 'Sus disparos hacen 2 de daño si el rival no esquiva.',
+    dicePower: 'Una vez por turno, puedes gastar 1 dado de Cerveza 🍺 para doblar el daño (2❤️) de un disparo 🎯1 o 🎯2 (esa Cerveza no cura).'
+  },
+  {
+    id: 'suzy',
+    name: 'Suzy Lafayette',
+    hp: 4,
+    diceHp: 8,
+    emoji: '💃',
+    power: 'Cuando se queda sin cartas en mano, roba 1 carta al instante.',
+    dicePower: 'Si terminas tus tiradas sin ningún dado de disparo (🎯1 ni 🎯2), recuperas +2❤️.'
+  }
 ];
+
+export function getBangCharacterForMode(char, mode = 'cards') {
+  if (!char) return null;
+  const isDice = mode === 'dice';
+  return {
+    ...char,
+    hp: isDice ? char.diceHp ?? char.hp + 4 : char.hp,
+    power: isDice ? char.dicePower ?? char.power : char.power
+  };
+}
+
+export function getBangRoleForMode(roleId, mode = 'cards') {
+  const r = BANG_ROLES[roleId];
+  if (!r) return null;
+  return {
+    ...r,
+    goal: mode === 'dice' ? r.diceGoal || r.goal : r.goal
+  };
+}
 
 export const BANG_DICE_FACES = ['arrow', 'dynamite', 'bull1', 'bull2', 'beer', 'gatling'];
 

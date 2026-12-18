@@ -452,7 +452,8 @@ wss.on('connection', (ws) => {
       else if (msg.type === 'bang_roll') res = game.rollBangDice(playerId);
       else if (msg.type === 'bang_toggle_die') res = game.toggleBangDie(playerId, msg.dieIndex);
       else if (msg.type === 'bang_resolve_dice') res = game.resolveBangDice(playerId);
-      else if (msg.type === 'bang_assign_die') res = game.assignBangDieTarget(playerId, msg.targetSeat);
+      else if (msg.type === 'bang_assign_die') res = game.assignBangDieTarget(playerId, msg.targetSeat, Boolean(msg.doubleWithBeer));
+      else if (msg.type === 'bang_toggle_bart') res = game.toggleBartShield(playerId);
       else return;
     } else if (currentRoom.gameType === 'sushigo') {
       if (msg.type === 'sushi_pick') res = game.pickCard(playerId, msg.cardUid, msg.secondCardUid || null);

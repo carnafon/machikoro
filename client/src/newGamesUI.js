@@ -36,6 +36,7 @@ export const extraUIState = {
   virusDiscardMode: false,
   virusSelectedDiscards: [],
   bangTargetSeat: null,
+  bangSlabDouble: false,
   sushiSecondUid: null,
   islandMode: 'move', // 'move' | 'shore'
   hitsterShowAnswerHint: false,
@@ -55,6 +56,7 @@ export function resetExtraUI() {
   extraUIState.virusDiscardMode = false;
   extraUIState.virusSelectedDiscards = [];
   extraUIState.bangTargetSeat = null;
+  extraUIState.bangSlabDouble = false;
   extraUIState.sushiSecondUid = null;
   extraUIState.islandMode = 'move';
   extraUIState.splendorSelectedGems = [];
@@ -1019,11 +1021,28 @@ function renderBang(g, me, mine, els, send, _toast, setTabs, rerender, openCardP
         : `<span>🤠 Turno de <strong>${active?.name}</strong> (${g.mode === 'dice' ? 'Dados' : 'Cartas'})...</span>`;
 
   const myRole = g.myRole;
-  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#eab308;gap:9px;">
+  const myChar = me?.character;
+  fujiStatusStrip.innerHTML = '';
+  const pill = document.createElement('div');
+  pill.className = 'trio-reveal-pill';
+  pill.style.cssText = 'border-color:#eab308;gap:9px;flex-wrap:wrap;align-items:center;';
+  pill.innerHTML = `
     <span>🎭 Tu Rol: <b style="color:${myRole?.color || '#fff'}">${myRole?.emoji || ''} ${myRole?.name || '-'}</b> (${myRole?.goal || ''})</span>
+    ${myChar ? `<span>|</span><span>${myChar.emoji || '🤠'} <b>${myChar.name}</b>: ${myChar.power}</span>` : ''}
     <span>|</span>
     <span>${g.mode === 'dice' ? `🏹 Flechas restantes: <b>${g.arrowsPool}/9</b>` : `🃏 Mazo: ${g.deckCount}`}</span>
-  </div>`;
+  `;
+  if (g.mode === 'dice' && myChar?.id === 'bart' && me?.alive && g.phase !== 'finished') {
+    const bBart = document.createElement('button');
+    bBart.type = 'button';
+    bBart.className = me.bartArrowShield !== false ? 'btn-accent' : 'btn-secondary';
+    bBart.style.cssText = 'padding:3px 9px;font-size:11px;margin-left:4px;';
+    bBart.textContent = me.bartArrowShield !== false ? '🏹 Escudo Flecha: SÍ' : '🏹 Escudo Flecha: NO';
+    bBart.title = 'Cuando recibas daño de disparos o Gatling, coge 1 Flecha en vez de perder 1 vida (si queda >1 flecha).';
+    bBart.addEventListener('click', () => send({ type: 'bang_toggle_bart' }));
+    pill.appendChild(bBart);
+  }
+  fujiStatusStrip.appendChild(pill);
 
   const aliveRivals = g.players.filter((p) => p.alive && p.id !== me?.id);
   if (extraUIState.bangTargetSeat === null || !g.players[extraUIState.bangTargetSeat]?.alive || extraUIState.bangTargetSeat === me?.seatIndex) {
@@ -1066,12 +1085,34 @@ function renderBang(g, me, mine, els, send, _toast, setTabs, rerender, openCardP
     } else if (g.phase === 'dice_assign' && g.pendingDiceAction) {
       const act = g.pendingDiceAction;
       const info = BANG_DICE_INFO[act.type];
+      if (!g.canSlabDouble) extraUIState.bangSlabDouble = false;
+
+      if (g.canSlabDouble) {
+        const bSlab = document.createElement('button');
+        bSlab.className = `act-btn ${extraUIState.bangSlabDouble ? 'act-roll-2' : 'act-pass'}`;
+        bSlab.textContent = extraUIState.bangSlabDouble
+          ? '💀🍺 Doble Daño (2❤️, gasta 🍺): SÍ'
+          : '💀🍺 Doblar disparo con 🍺 (2❤️)';
+        bSlab.addEventListener('click', () => {
+          extraUIState.bangSlabDouble = !extraUIState.bangSlabDouble;
+          rerender();
+        });
+        actionBar.appendChild(bSlab);
+      }
+
       for (const s of g.validDiceTargets || []) {
         const p = g.players[s];
         const b = document.createElement('button');
         b.className = 'act-btn act-roll-2';
-        b.textContent = `${info.icon} -> ${p.name} (❤️${p.hp}/${p.maxHp})`;
-        b.addEventListener('click', () => send({ type: 'bang_assign_die', targetSeat: s }));
+        const doubleOn = Boolean(g.canSlabDouble && extraUIState.bangSlabDouble);
+        b.textContent = doubleOn
+          ? `💀${info.icon} (2❤️) -> ${p.name} (❤️${p.hp}/${p.maxHp})`
+          : `${info.icon} -> ${p.name} (❤️${p.hp}/${p.maxHp})`;
+        b.addEventListener('click', () => {
+          const useDbl = Boolean(g.canSlabDouble && extraUIState.bangSlabDouble);
+          extraUIState.bangSlabDouble = false;
+          send({ type: 'bang_assign_die', targetSeat: s, doubleWithBeer: useDbl });
+        });
         actionBar.appendChild(b);
       }
     }
@@ -1163,7 +1204,7 @@ function renderBang(g, me, mine, els, send, _toast, setTabs, rerender, openCardP
           <div style="font-size:11px;color:#cbd5e1;margin-top:3px;">${p.character?.power}</div>
         </div>`;
       attachArtZoom(box, openCardPreview, {
-        badge: 'BANG! · PISTOLERO',
+        badge: g.mode === 'dice' ? 'BANG! DADOS · PISTOLERO' : 'BANG! CARTAS · PISTOLERO',
         pill: `❤️ ${p.maxHp}`,
         title: `${p.character?.emoji || '🤠'} ${p.character?.name || p.name}`,
         desc: p.character?.power || '',

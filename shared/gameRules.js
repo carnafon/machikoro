@@ -208,8 +208,9 @@ export const GAME_RULES = {
       'En Modo Dados: tiras los 5 dados hasta 3 veces resolviendo disparos a distancia 1 o 2, Cervezas, Dinamita, Flechas indias y Ametralladora.'
     ],
     specialRules: [
-      'En Modo Cartas solo puedes jugar 1 carta de ¡BANG! por turno (salvo con Volcanic) y necesitas Fallaste! para esquivar.',
-      'Si un Forajido es eliminado, quien le dio el golpe final roba 3 cartas de recompensa.'
+      'Cada pistolero tiene su vida y habilidad oficial adaptada al modo elegido (Cartas o Dados): por ejemplo, en Dados Willy activa Gatling con 2 dados, Calamity intercambia 🎯1 y 🎯2, Paul es inmune a Gatling, Rose dispara +1 más lejos, Bart cambia daño por Flechas, Slab dobla 1 disparo gastando 🍺 y Suzy cura +2❤️ si no saca disparos.',
+      'En Modo Cartas solo puedes jugar 1 carta de ¡BANG! por turno (salvo con Volcanic o Willy) y necesitas ¡Fallaste! para esquivar.',
+      'En Modo Cartas, si eliminas a un Forajido robas 3 cartas de recompensa.'
     ],
     victory: 'Gana el bando cuyo objetivo se cumpla primero (Sheriff + Alguaciles, Forajidos o Renegado en solitario).',
     tip: 'Si eres Renegado, ayuda sutilmente al Sheriff al principio para que no ganen los Forajidos demasiado pronto.'
