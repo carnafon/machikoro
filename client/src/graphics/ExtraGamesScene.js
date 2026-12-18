@@ -214,6 +214,29 @@ export class ExtraGamesScene {
       const railRight = railLeft.clone();
       railRight.position.x = 20.48;
       this.envGroup.add(railTop, railBot, railLeft, railRight);
+    } else if (gameType === 'parchis') {
+      // Deluxe Spanish wooden square Parchís board slab with golden frame rails!
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.58, metalness: 0.1 });
+      const boardFelt = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.06 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xca8a04, roughness: 0.34, metalness: 0.62 });
+
+      const slab = new THREE.Mesh(
+        new THREE.BoxGeometry(36.8, 1.1, 36.8),
+        [woodMat, woodMat, boardFelt, woodMat, woodMat, woodMat]
+      );
+      slab.position.y = -0.22;
+      slab.receiveShadow = true;
+      this.envGroup.add(slab);
+
+      const railTop = new THREE.Mesh(new THREE.BoxGeometry(37.4, 0.55, 0.9), goldMat);
+      railTop.position.set(0, 0.44, -18.05);
+      const railBot = railTop.clone();
+      railBot.position.z = 18.05;
+      const railLeft = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 37.0), goldMat);
+      railLeft.position.set(-18.05, 0.44, 0);
+      const railRight = railLeft.clone();
+      railRight.position.x = 18.05;
+      this.envGroup.add(railTop, railBot, railLeft, railRight);
     } else {
       const matPair = TABLE_MAT_ART[gameType];
       const matArtUrl = matPair ? getGameArtUrl(matPair[0], matPair[1]) : null;
@@ -1095,7 +1118,7 @@ export class ExtraGamesScene {
       s.rotation.y += dt * 0.9;
     }
     for (const f of this.floaters) {
-      f.mesh.position.y = f.baseY + Math.sin(this.elapsed * 2.8 + f.phase) * 0.22;
+      f.mesh.position.y = (f.baseY || 0) + Math.sin(this.elapsed * 2.8 + (f.phase || 0)) * 0.22;
     }
 
     this.renderer.render(this.scene, this.camera);

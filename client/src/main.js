@@ -390,6 +390,10 @@ try {
           } else {
             client.send({ type: 'island_move', tileId: pick.tileId });
           }
+        } else if (pick?.action === 'parchis_move' && typeof pick.pawnIdx === 'number') {
+          if (isMyTurn() && appState.game?.phase === 'move') {
+            client.send({ type: 'parchis_move', pawnIdx: pick.pawnIdx });
+          }
         } else if (pick?.action === 'oca_square' && pick.square) {
           const sq = pick.square;
           const isGoose = OCA_GEESE.includes(sq);
@@ -702,8 +706,9 @@ function selectGameForLobby(gameId) {
     cameraCtrl?.focusTable(0);
     if (cameraCtrl) {
       if (def.id === 'domino') cameraCtrl.desiredTarget.set(0, 0, 1.8);
-      cameraCtrl.desiredDistance = def.id === 'domino' ? 40 : def.id === 'oca' ? 42 : def.id === 'iberia' || def.id === 'codenames' ? 50 : 47;
-      cameraCtrl.desiredPhi = def.id === 'oca' ? 0.48 : def.id === 'domino' ? 0.50 : def.id === 'iberia' || def.id === 'catan' || def.id === 'codenames' || def.id === 'forbiddenisland' ? 0.64 : 0.72;
+      if (def.id === 'parchis') cameraCtrl.desiredTarget.set(0, 0, 3.6);
+      cameraCtrl.desiredDistance = def.id === 'domino' ? 40 : def.id === 'oca' ? 42 : def.id === 'parchis' ? 56 : def.id === 'iberia' || def.id === 'codenames' ? 50 : 47;
+      cameraCtrl.desiredPhi = def.id === 'oca' ? 0.48 : def.id === 'parchis' ? 0.36 : def.id === 'domino' ? 0.50 : def.id === 'iberia' || def.id === 'catan' || def.id === 'codenames' || def.id === 'forbiddenisland' ? 0.64 : 0.72;
     }
   } else {
     cameraCtrl?.focusTable(0);
@@ -1217,13 +1222,25 @@ const client = new GameClient({
       syncActive3DScene(msg.state);
       if (appState.selectedGame !== 'machikoro2') {
         if (cameraCtrl) {
-          cameraCtrl.desiredTarget.set(0, 0, 0);
+          cameraCtrl.desiredTarget.set(0, 0, appState.selectedGame === 'domino' ? 1.8 : appState.selectedGame === 'parchis' ? 3.6 : 0);
           cameraCtrl.desiredDistance =
-            appState.selectedGame === 'oca' ? 42 : appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames' ? 50 : 47;
+            appState.selectedGame === 'domino'
+              ? 40
+              : appState.selectedGame === 'oca'
+                ? 42
+                : appState.selectedGame === 'parchis'
+                  ? 56
+                  : appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames'
+                    ? 50
+                    : 47;
           cameraCtrl.desiredPhi =
             appState.selectedGame === 'oca'
               ? 0.48
-              : appState.selectedGame === 'iberia' ||
+              : appState.selectedGame === 'parchis'
+                ? 0.36
+                : appState.selectedGame === 'domino'
+                  ? 0.50
+                  : appState.selectedGame === 'iberia' ||
             appState.selectedGame === 'catan' ||
             appState.selectedGame === 'codenames' ||
             appState.selectedGame === 'forbiddenisland'
@@ -5116,11 +5133,13 @@ function initUI() {
   // Camera buttons
   document.getElementById('btn-cam-table').addEventListener('click', () => {
     if (appState.selectedGame !== 'machikoro2' && cameraCtrl) {
-      cameraCtrl.desiredTarget.set(0, 0, appState.selectedGame === 'domino' ? 1.8 : 0);
-      cameraCtrl.desiredDistance = appState.selectedGame === 'domino' ? 40 : appState.selectedGame === 'oca' ? 42 : appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames' ? 50 : 47;
+      cameraCtrl.desiredTarget.set(0, 0, appState.selectedGame === 'domino' ? 1.8 : appState.selectedGame === 'parchis' ? 3.6 : 0);
+      cameraCtrl.desiredDistance = appState.selectedGame === 'domino' ? 40 : appState.selectedGame === 'oca' ? 42 : appState.selectedGame === 'parchis' ? 56 : appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames' ? 50 : 47;
       cameraCtrl.desiredPhi =
         appState.selectedGame === 'oca'
           ? 0.48
+          : appState.selectedGame === 'parchis'
+            ? 0.36
           : appState.selectedGame === 'domino'
             ? 0.50
           : appState.selectedGame === 'iberia' ||

@@ -129,7 +129,7 @@ export function renderExtraGameHUD(ctx) {
     case 'codenames':
       return renderCodenames(g, me, els, send, showToast, setTabs, rerender);
     default:
-      return renderMoreGamesHUD(ctx, setTabs);
+      return renderMoreGamesHUD({ ...ctx, activeTab: extraUIState.tab }, setTabs);
   }
 }
 

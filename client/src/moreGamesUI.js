@@ -4,7 +4,7 @@
  * El Continental, El Kaboom, El Impostor, 7 Wonders & Ciudadelas.
  */
 
-import { OCA_GEESE, OCA_SPECIALS, SW_RES_ICONS, SW_SCI_ICONS, CITADELS_ROLES, CITADELS_DISTRICT_COLORS } from '@shared/classicGamesData.js';
+import { PARCHIS_SAFE_SQUARES, OCA_GEESE, OCA_SPECIALS, SW_RES_ICONS, SW_SCI_ICONS, CITADELS_ROLES, CITADELS_DISTRICT_COLORS } from '@shared/classicGamesData.js';
 import { getGameArtUrl, getOcaSquareArtInfo } from '@shared/gameArtRegistry.js';
 
 function moreCardArtHtml(artUrl, alt, accent = '#38bdf8', compact = true) {
@@ -67,7 +67,7 @@ export function renderMoreGamesHUD(ctx, setTabs) {
     case 'explodingkittens': return renderEK(g, me, mine, els, send, setTabs, openCardPreview);
     case 'dixit': return renderDixit(g, me, els, send, setTabs, rerender, openCardPreview);
     case 'mus': return renderMus(g, me, mine, els, send, setTabs, rerender);
-    case 'parchis': return renderParchis(g, me, mine, els, send, setTabs);
+    case 'parchis': return renderParchis(g, me, mine, els, send, setTabs, ctx.activeTab || 'main');
     case 'domino': return renderDomino(g, me, mine, els, send, setTabs);
     case 'oca': return renderOca(g, me, mine, els, send, setTabs, openCardPreview);
     case 'continental': return renderContinental(g, me, mine, els, send, setTabs, rerender);
@@ -323,13 +323,26 @@ function renderMus(g, me, mine, els, send, setTabs, rerender) {
 // =========================================================================
 // 4. EL PARCHÍS
 // =========================================================================
-function renderParchis(g, me, mine, els, send, setTabs) {
+function formatParchisPawnPos(p, prog) {
+  if (prog === -1) return '🏠 Casa (Reserva)';
+  if (prog === 71) return '🏆 ¡EN META!';
+  if (prog >= 64) return `🌟 Pasillo ${prog - 63}/7`;
+  const sq = ((p.startSq - 1 + prog) % 68) + 1;
+  const safe = PARCHIS_SAFE_SQUARES.has(sq) ? ' ★' : '';
+  return `📍 Casilla ${sq}${safe}`;
+}
+
+function renderParchis(g, me, mine, els, send, setTabs, activeTab = 'main') {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
 
-  chipBar(playersBar, g, me, (p) =>
-    `<span style="color:${p.color}">${p.colorName}</span><span style="color:#4ade80">🏁 ${p.inGoal}/4</span>`
-  );
+  chipBar(playersBar, g, me, (p) => {
+    const pawns = p.pawns || [];
+    const inHome = pawns.filter((x) => x === -1).length;
+    const onBoard = pawns.filter((x) => x >= 0 && x < 71).length;
+    const inGoal = pawns.filter((x) => x === 71).length;
+    return `<span style="color:${p.color};font-weight:800;">● ${p.colorName}</span><span>🏠${inHome}</span><span>♟️${onBoard}</span><span style="color:#4ade80">🏁${inGoal}/4</span>`;
+  });
 
   turnBanner.innerHTML =
     g.phase === 'finished'
@@ -340,9 +353,16 @@ function renderParchis(g, me, mine, els, send, setTabs) {
           : `<strong>♟️ Elige ficha a mover</strong> · ${g.bonusSteps > 0 ? `¡BONUS +${g.bonusSteps} casillas!` : `Dado: ${g.lastDie}`}`
         : `<span>⏳ Turno de <strong>${active?.name}</strong>...</span>`;
 
-  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#eab308;gap:10px;">
-    <span>🎲 Último dado: <b>${g.lastDie ?? '—'}</b></span>
+  const myPawns = me?.pawns || [];
+  const myHome = myPawns.filter((x) => x === -1).length;
+  const myBoard = myPawns.filter((x) => x >= 0 && x < 71).length;
+  const myGoal = myPawns.filter((x) => x === 71).length;
+
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#eab308;gap:10px;flex-wrap:wrap;">
+    <span>🎲 Dado: <b>${g.lastDie ?? '—'}</b></span>
     ${g.bonusSteps > 0 ? `<span style="color:#4ade80">🔥 BONUS ACTIVO: +${g.bonusSteps}</span>` : ''}
+    <span>| Tus fichas: <b>🏠 ${myHome} Casa · ♟️ ${myBoard} Tablero · 🏁 ${myGoal}/4 Meta</b></span>
+    ${mine && g.phase === 'move' ? '<span style="color:#4ade80">| 👆 Toca una ficha iluminada en el tablero 3D o abajo</span>' : ''}
   </div>`;
 
   if (mine && g.phase === 'roll') {
@@ -352,25 +372,71 @@ function renderParchis(g, me, mine, els, send, setTabs) {
     actionBar.classList.add('hidden');
   }
 
-  setTabs([{ id: 'main', label: `♟️ Tus 4 Fichas (${me?.colorName || ''})` }]);
-  const legalSet = new Set((g.legalMoves || []).map((m) => m.pawnIdx));
-  (me?.pawns || []).forEach((prog, idx) => {
-    const canMove = mine && g.phase === 'move' && legalSet.has(idx);
-    const label =
-      prog === -1
-        ? '🏠 En Casa (sale con 5)'
-        : prog === 71
-          ? '🏆 ¡EN META!'
-          : prog >= 64
-            ? `🌟 Pasillo ${prog - 63}/7`
-            : `📍 Casilla ${((me.startSq - 1 + prog) % 68) + 1} (${prog}/63)`;
+  setTabs([
+    { id: 'main', label: `♟️ Tus 4 Fichas (${me?.colorName || ''})` },
+    { id: 'all', label: '🗺️ Mesa y Reservas' }
+  ]);
+
+  if (activeTab === 'all') {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;gap:8px;width:100%;flex-wrap:nowrap;';
+    (g.players || []).forEach((p) => {
+      const pawns = p.pawns || [];
+      const inHome = pawns.filter((x) => x === -1).length;
+      const onBoard = pawns.filter((x) => x >= 0 && x < 71).length;
+      const inGoal = pawns.filter((x) => x === 71).length;
+      const card = document.createElement('div');
+      card.className = 'mk-card';
+      card.style.cssText = `width:215px;min-width:215px;border:2px solid ${p.color};padding:0;`;
+      card.innerHTML = `
+        <div class="mk-card-head" style="background:#1e293b;border-bottom:2px solid ${p.color};">
+          <span>● ${p.name}</span>
+          <span style="color:${p.color}">${p.colorName}</span>
+        </div>
+        <div style="padding:7px 9px;font-size:11px;display:flex;flex-direction:column;gap:3px;">
+          <div style="color:#fde047;font-weight:700;margin-bottom:2px;">🏠 ${inHome} Casa · ♟️ ${onBoard} Tablero · 🏁 ${inGoal}/4</div>
+          ${pawns.map((pr, idx) => `<div style="display:flex;justify-content:space-between;color:#e2e8f0;"><span><b>#${idx + 1}</b></span><span>${formatParchisPawnPos(p, pr)}</span></div>`).join('')}
+        </div>
+      `;
+      wrap.appendChild(card);
+    });
+    extraDockContent.appendChild(wrap);
+    return true;
+  }
+
+  const moveByPawn = new Map((g.legalMoves || []).map((m) => [m.pawnIdx, m]));
+  myPawns.forEach((prog, idx) => {
+    const move = mine && g.phase === 'move' ? moveByPawn.get(idx) : null;
+    const canMove = Boolean(move);
+    const label = formatParchisPawnPos(me, prog);
+    let destHint = '';
+    if (move) {
+      if (move.type === 'exit') destHint = `→ 🚪 Sale a Casilla ${me.startSq}`;
+      else if (move.type === 'goal') destHint = '→ 🏁 ¡META (+10)!';
+      else if (move.nextProg >= 64) destHint = `→ 🌟 Pasillo ${move.nextProg - 63}/7`;
+      else {
+        const destSq = ((me.startSq - 1 + move.nextProg) % 68) + 1;
+        destHint = `→ Casilla ${destSq}${PARCHIS_SAFE_SQUARES.has(destSq) ? ' ★' : ''}`;
+      }
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `mk-card ${canMove ? 'clickable' : ''}`;
+    btn.className = `mk-card ${canMove ? 'can-buy' : ''}`;
     btn.disabled = !canMove;
-    btn.style.cssText = `width:158px;border:2px solid ${canMove ? '#4ade80' : me?.color || '#eab308'};text-align:center;`;
-    btn.innerHTML = `<div class="mk-card-head" style="background:#1e293b;justify-content:center;">Ficha #${idx + 1}</div>
-      <div class="mk-card-body" style="font-size:12px;color:#f8fafc;">${label}${canMove ? '<div style="color:#4ade80;font-weight:800;margin-top:4px;">👆 TOCA PARA MOVER</div>' : ''}</div>`;
+    btn.style.cssText = `width:176px;min-width:176px;border:2px solid ${canMove ? '#4ade80' : me?.color || '#eab308'};text-align:center;opacity:${canMove || prog === 71 ? 1 : 0.86};`;
+    btn.innerHTML = `
+      <div class="mk-card-head" style="background:#1e293b;justify-content:space-between;">
+        <span style="display:inline-flex;align-items:center;gap:5px;">
+          <span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#fff;color:#0f172a;border:2.5px solid ${me?.color || '#eab308'};font-weight:900;font-size:11px;">${idx + 1}</span>
+          Ficha #${idx + 1}
+        </span>
+        <span style="font-size:10px;color:${me?.color || '#fde047'};">${me?.colorName || ''}</span>
+      </div>
+      <div class="mk-card-body" style="font-size:11.5px;color:#f8fafc;align-items:center;text-align:center;gap:4px;">
+        <div style="font-weight:700;">${label}</div>
+        ${prog === -1 && !canMove ? '<div style="font-size:10px;color:#94a3b8;">Sale con 5</div>' : ''}
+        ${canMove ? `<div style="color:#4ade80;font-weight:800;font-size:11px;">${destHint}</div>` : ''}
+      </div>`;
     if (canMove) btn.addEventListener('click', () => send({ type: 'parchis_move', pawnIdx: idx }));
     extraDockContent.appendChild(btn);
   });

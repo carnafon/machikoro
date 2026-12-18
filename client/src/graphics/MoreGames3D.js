@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PARCHIS_COLORS, OCA_GEESE, OCA_SPECIALS, CITADELS_DISTRICT_COLORS } from '@shared/classicGamesData.js';
+import { PARCHIS_COLORS, PARCHIS_SAFE_SQUARES, OCA_GEESE, OCA_SPECIALS, CITADELS_DISTRICT_COLORS } from '@shared/classicGamesData.js';
 import { getGameArtUrl, getOcaSquareArtInfo } from '@shared/gameArtRegistry.js';
 import { KU_D12_FACES, KU_D12_FACE_TYPES } from '@shared/kaboomUniverseCards.js';
 import {
@@ -339,6 +339,325 @@ function makeOcaSquareMaterial(sq, info, isSpecial, isGoose, special) {
   return mat;
 }
 
+// === AUTHENTIC 68-SQUARE SPANISH CROSS PARCHÍS BOARD HELPERS ===
+const parchisTexCache = new Map();
+const PARCHIS_LANE = 2.6;
+const PARCHIS_HALF_META = 3.9;
+const PARCHIS_STEP = 1.66;
+
+const PARCHIS_PALETTE = {
+  yellow: { hex: '#eab308', dark: '#a16207', light: '#fef9c3', name: 'AMARILLO', startSq: 5, entrySq: 68 },
+  blue: { hex: '#0284c7', dark: '#075985', light: '#e0f2fe', name: 'AZUL', startSq: 22, entrySq: 17 },
+  red: { hex: '#dc2626', dark: '#991b1b', light: '#fee2e2', name: 'ROJO', startSq: 39, entrySq: 34 },
+  green: { hex: '#16a34a', dark: '#166534', light: '#dcfce7', name: 'VERDE', startSq: 56, entrySq: 51 }
+};
+
+const PARCHIS_START_BY_SQ = { 5: 'yellow', 22: 'blue', 39: 'red', 56: 'green' };
+const PARCHIS_ENTRY_BY_SQ = { 68: 'yellow', 17: 'blue', 34: 'red', 51: 'green' };
+
+const PARCHIS_HOME_CENTERS = {
+  yellow: { x: 10.7, z: 10.7 },
+  blue: { x: 10.7, z: -10.7 },
+  red: { x: -10.7, z: -10.7 },
+  green: { x: -10.7, z: 10.7 }
+};
+
+function parchisArmCoord(k) {
+  return PARCHIS_HALF_META + (k + 0.5) * PARCHIS_STEP;
+}
+
+export function getParchisCircuitSlot(sq) {
+  const L = PARCHIS_LANE;
+  if (sq >= 1 && sq <= 8) return { x: L, z: parchisArmCoord(8 - sq), w: 2.48, d: 1.54, axis: 'x' };
+  if (sq >= 9 && sq <= 16) return { x: parchisArmCoord(sq - 9), z: L, w: 1.54, d: 2.48, axis: 'z' };
+  if (sq === 17) return { x: parchisArmCoord(7), z: 0, w: 1.54, d: 2.48, axis: 'z' };
+  if (sq >= 18 && sq <= 25) return { x: parchisArmCoord(25 - sq), z: -L, w: 1.54, d: 2.48, axis: 'z' };
+  if (sq >= 26 && sq <= 33) return { x: L, z: -parchisArmCoord(sq - 26), w: 2.48, d: 1.54, axis: 'x' };
+  if (sq === 34) return { x: 0, z: -parchisArmCoord(7), w: 2.48, d: 1.54, axis: 'x' };
+  if (sq >= 35 && sq <= 42) return { x: -L, z: -parchisArmCoord(42 - sq), w: 2.48, d: 1.54, axis: 'x' };
+  if (sq >= 43 && sq <= 50) return { x: -parchisArmCoord(sq - 43), z: -L, w: 1.54, d: 2.48, axis: 'z' };
+  if (sq === 51) return { x: -parchisArmCoord(7), z: 0, w: 1.54, d: 2.48, axis: 'z' };
+  if (sq >= 52 && sq <= 59) return { x: -parchisArmCoord(59 - sq), z: L, w: 1.54, d: 2.48, axis: 'z' };
+  if (sq >= 60 && sq <= 67) return { x: -L, z: parchisArmCoord(sq - 60), w: 2.48, d: 1.54, axis: 'x' };
+  return { x: 0, z: parchisArmCoord(7), w: 2.48, d: 1.54, axis: 'x' }; // sq === 68
+}
+
+export function getParchisCorridorSlot(colorId, step1to7) {
+  const k = 7 - step1to7; // step 1 -> k=6 (outer), step 7 -> k=0 (next to META)
+  const dist = parchisArmCoord(k);
+  if (colorId === 'yellow') return { x: 0, z: dist, w: 2.48, d: 1.54, axis: 'x' };
+  if (colorId === 'blue') return { x: dist, z: 0, w: 1.54, d: 2.48, axis: 'z' };
+  if (colorId === 'red') return { x: 0, z: -dist, w: 2.48, d: 1.54, axis: 'x' };
+  return { x: -dist, z: 0, w: 1.54, d: 2.48, axis: 'z' }; // green
+}
+
+function resolveParchisColorId(p, fallbackIdx = 0) {
+  if (p?.colorId && PARCHIS_PALETTE[p.colorId]) return p.colorId;
+  if (p?.startSq && PARCHIS_START_BY_SQ[p.startSq]) return PARCHIS_START_BY_SQ[p.startSq];
+  return PARCHIS_COLORS[fallbackIdx % 4]?.id || 'yellow';
+}
+
+function makeParchisSquareMat(sq, w, d) {
+  const key = `psq:${sq}`;
+  if (parchisTexCache.has(key)) return parchisTexCache.get(key);
+
+  const isWide = w >= d;
+  const cw = isWide ? 192 : 128;
+  const ch = isWide ? 128 : 192;
+  const { canvas, ctx } = makeCanvas(cw, ch);
+
+  const startColorId = PARCHIS_START_BY_SQ[sq];
+  const entryColorId = PARCHIS_ENTRY_BY_SQ[sq];
+  const isSafe = PARCHIS_SAFE_SQUARES.has(sq);
+
+  let bg = '#f8fafc';
+  let border = '#475569';
+  let textColor = '#0f172a';
+
+  if (startColorId) {
+    bg = PARCHIS_PALETTE[startColorId].hex;
+    border = '#ffffff';
+    textColor = startColorId === 'yellow' ? '#1e293b' : '#ffffff';
+  } else if (isSafe) {
+    bg = '#fef3c7';
+    border = '#d97706';
+    textColor = '#78350f';
+  }
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, cw, ch);
+  ctx.strokeStyle = border;
+  ctx.lineWidth = startColorId || isSafe ? 8 : 5;
+  ctx.strokeRect(4, 4, cw - 8, ch - 8);
+
+  // Subtle colored arrow hint on corridor entry squares (17, 34, 51, 68)
+  if (entryColorId) {
+    ctx.fillStyle = PARCHIS_PALETTE[entryColorId].hex;
+    ctx.globalAlpha = 0.25;
+    ctx.fillRect(10, 10, cw - 20, ch - 20);
+    ctx.globalAlpha = 1;
+  }
+
+  // Crisp circle badge for safe/start squares
+  if (isSafe) {
+    ctx.fillStyle = startColorId ? 'rgba(255,255,255,0.22)' : 'rgba(217,119,6,0.16)';
+    ctx.beginPath();
+    ctx.arc(cw / 2, ch / 2, Math.min(cw, ch) * 0.37, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Big crisp number!
+  ctx.fillStyle = textColor;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${isSafe ? 46 : 44}px "Space Grotesk", sans-serif`;
+  ctx.fillText(String(sq), cw / 2, ch / 2 + (startColorId ? -10 : isSafe ? -8 : 2));
+
+  if (startColorId) {
+    ctx.font = '800 18px Inter, sans-serif';
+    ctx.fillText('★ SALIDA', cw / 2, ch / 2 + 28);
+  } else if (entryColorId) {
+    const arrow = entryColorId === 'yellow' ? '▲' : entryColorId === 'blue' ? '◀' : entryColorId === 'red' ? '▼' : '▶';
+    ctx.fillStyle = PARCHIS_PALETTE[entryColorId].dark;
+    ctx.font = '900 22px sans-serif';
+    ctx.fillText(`★ ${arrow}`, cw / 2, ch / 2 + 28);
+  } else if (isSafe) {
+    ctx.fillStyle = '#b45309';
+    ctx.font = '900 22px sans-serif';
+    ctx.fillText('★', cw / 2, ch / 2 + 28);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.48, metalness: 0.05 });
+  parchisTexCache.set(key, mat);
+  return mat;
+}
+
+function makeParchisCorridorMat(colorId, step1to7, w, d) {
+  const key = `pcor:${colorId}:${step1to7}`;
+  if (parchisTexCache.has(key)) return parchisTexCache.get(key);
+
+  const pal = PARCHIS_PALETTE[colorId];
+  const isWide = w >= d;
+  const cw = isWide ? 192 : 128;
+  const ch = isWide ? 128 : 192;
+  const { canvas, ctx } = makeCanvas(cw, ch);
+
+  ctx.fillStyle = pal.hex;
+  ctx.fillRect(0, 0, cw, ch);
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, cw - 8, ch - 8);
+
+  const arrow = colorId === 'yellow' ? '▲' : colorId === 'blue' ? '◀' : colorId === 'red' ? '▼' : '▶';
+  ctx.fillStyle = colorId === 'yellow' ? 'rgba(30,41,59,0.92)' : '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 44px "Space Grotesk", sans-serif';
+  ctx.fillText(String(step1to7), cw / 2, ch / 2 - 8);
+  ctx.font = '900 20px sans-serif';
+  ctx.fillText(arrow, cw / 2, ch / 2 + 28);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.44, metalness: 0.08 });
+  parchisTexCache.set(key, mat);
+  return mat;
+}
+
+function makeParchisMetaMat() {
+  const key = 'pmeta:classic';
+  if (parchisTexCache.has(key)) return parchisTexCache.get(key);
+  const { canvas, ctx } = makeCanvas(384, 384);
+  const M = 384;
+  const C = M / 2;
+
+  // 4 authentic Spanish Parchís goal triangles!
+  const drawTri = (pts, fill) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    ctx.lineTo(pts[1][0], pts[1][1]);
+    ctx.lineTo(pts[2][0], pts[2][1]);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  };
+  drawTri([[0, M], [M, M], [C, C]], PARCHIS_PALETTE.yellow.hex); // Bottom = Yellow
+  drawTri([[M, 0], [M, M], [C, C]], PARCHIS_PALETTE.blue.hex);   // Right = Blue
+  drawTri([[0, 0], [M, 0], [C, C]], PARCHIS_PALETTE.red.hex);    // Top = Red
+  drawTri([[0, 0], [0, M], [C, C]], PARCHIS_PALETTE.green.hex);  // Left = Green
+
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, M - 10, M - 10);
+
+  // Central golden META medallion
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(C, C, 62, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+
+  ctx.fillStyle = '#fde047';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 32px "Space Grotesk", sans-serif';
+  ctx.fillText('META', C, C - 8);
+  ctx.font = '700 22px sans-serif';
+  ctx.fillText('🏆', C, C + 24);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.36, metalness: 0.16 });
+  parchisTexCache.set(key, mat);
+  return mat;
+}
+
+function makeParchisHomeMat(colorId, playerName, homeCount, goalCount, isActive) {
+  const labelName = (playerName || PARCHIS_PALETTE[colorId].name).slice(0, 14);
+  const key = `phome:${colorId}:${labelName}:${homeCount}:${goalCount}:${isActive ? 1 : 0}`;
+  if (parchisTexCache.has(key)) return parchisTexCache.get(key);
+
+  const pal = PARCHIS_PALETTE[colorId];
+  const { canvas, ctx } = makeCanvas(384, 384);
+
+  // Colored outer frame
+  ctx.fillStyle = pal.hex;
+  ctx.fillRect(0, 0, 384, 384);
+  ctx.strokeStyle = isActive ? '#ffffff' : pal.dark;
+  ctx.lineWidth = isActive ? 16 : 10;
+  ctx.strokeRect(8, 8, 368, 368);
+
+  // Dark crisp title pill along the top
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  drawRoundedRect(ctx, 22, 18, 340, 56, 14);
+  ctx.fill();
+  ctx.strokeStyle = isActive ? '#fde047' : 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 23px "Space Grotesk", sans-serif';
+  ctx.fillText(`${labelName.toUpperCase()}`, 192, 37);
+  ctx.fillStyle = '#fde047';
+  ctx.font = '700 17px Inter, sans-serif';
+  ctx.fillText(`CASA: ${homeCount}/4 · META: ${goalCount}/4`, 192, 61);
+
+  // High-contrast warm ivory courtyard circle so colored reserve pawns POP unmistakably!
+  const cy = 224;
+  ctx.fillStyle = '#fefce8';
+  ctx.beginPath();
+  ctx.arc(192, cy, 134, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = pal.dark;
+  ctx.lineWidth = 8;
+  ctx.stroke();
+
+  // 4 recessed numbered parking rings matching the exact 3D pawn reserve offsets (±2.15 around cy)
+  const ringOffset = 66;
+  const slots = [
+    [192 - ringOffset, cy - ringOffset, '1'],
+    [192 + ringOffset, cy - ringOffset, '2'],
+    [192 - ringOffset, cy + ringOffset, '3'],
+    [192 + ringOffset, cy + ringOffset, '4']
+  ];
+  for (const [rx, ry, num] of slots) {
+    ctx.fillStyle = pal.light;
+    ctx.beginPath();
+    ctx.arc(rx, ry, 42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = pal.dark;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    ctx.fillStyle = pal.dark;
+    ctx.font = '800 28px "Space Grotesk", sans-serif';
+    ctx.fillText(num, rx, ry + 1);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.06 });
+  parchisTexCache.set(key, mat);
+  return mat;
+}
+
+function makeParchisPawnCapMat(num, hex) {
+  const key = `pcap:${num}:${hex}`;
+  if (parchisTexCache.has(key)) return parchisTexCache.get(key);
+  const { canvas, ctx } = makeCanvas(128, 128);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(64, 64, 60, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = hex;
+  ctx.lineWidth = 12;
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 72px "Space Grotesk", sans-serif';
+  ctx.fillText(String(num), 64, 68);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.05 });
+  parchisTexCache.set(key, mat);
+  return mat;
+}
+
 const dominoMatCache = new Map();
 
 function makeDominoMat(a, b, endHighlight = 'none') {
@@ -636,75 +955,212 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
     }
 
     case 'parchis': {
-      // Authentic 3D Parchís Board: 4 Colored Corner Bases + 68-Tile Circuit + Illustrated Center Meta!
-      const basePos = [[-10, 10], [10, 10], [10, -10], [-10, -10]];
-      PARCHIS_COLORS.forEach((c, idx) => {
-        const [bx, bz] = basePos[idx];
-        const home = new THREE.Mesh(
-          new THREE.BoxGeometry(7.2, 0.35, 7.2),
-          new THREE.MeshStandardMaterial({ color: c.hex, roughness: 0.45 })
-        );
-        home.position.set(bx, 0.4, bz);
-        dynamicGroup.add(home);
-      });
-      // Center Illustrated Meta Star
-      const metaTopMat = createArtTileMaterial({
-        cacheKey: 'parchis:metaArt',
-        artUrl: getGameArtUrl('covers', 'parchis'),
-        width: 320,
-        height: 320,
-        title: 'META',
-        emoji: '🎲',
-        borderColor: '#facc15',
-        bgColor: '#713f12'
-      });
-      const meta = createFlatArtMesh(5.2, 0.45, 5.2, metaTopMat, 0xca8a04);
-      meta.position.set(0, 0.48, 0);
-      dynamicGroup.add(meta);
+      // Authentic 68-Square Spanish Cross Parchís Board + 4 High-Contrast Casas (Reserva) + Colored Corridors + Numbered 3D Pawns!
+      const tileSideMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.45 });
+      const darkRimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45 });
 
-      // 68-square circuit ring
-      for (let sq = 1; sq <= 68; sq++) {
-        const a = ((sq - 1) / 68) * Math.PI * 2;
-        const r = 13.8;
-        const isSafe = [5, 12, 17, 22, 29, 34, 39, 46, 51, 56, 63, 68].includes(sq);
-        const tile = new THREE.Mesh(
-          new THREE.BoxGeometry(1.05, 0.22, 1.45),
-          new THREE.MeshStandardMaterial({ color: isSafe ? 0xfacc15 : 0xe2e8f0, roughness: 0.5 })
+      // Map active players by their true colorId (handles 2, 3, or 4 players accurately!)
+      const playerByColor = {};
+      players.forEach((p, idx) => {
+        const cid = resolveParchisColorId(p, idx);
+        playerByColor[cid] = p;
+      });
+
+      // 1. Four Corner Casas (Reserva) with live counts & bright ivory numbered parking rings!
+      for (const c of PARCHIS_COLORS) {
+        const homePos = PARCHIS_HOME_CENTERS[c.id];
+        const pl = playerByColor[c.id];
+        const homeCount = pl ? (pl.pawns || []).filter((pr) => pr === -1).length : 0;
+        const goalCount = pl ? (pl.pawns || []).filter((pr) => pr === 71).length : 0;
+        const isTurnPl = Boolean(pl && g.phase !== 'finished' && pl.seatIndex === g.turnIndex);
+        const topMat = makeParchisHomeMat(c.id, pl?.name || c.name, homeCount, goalCount, isTurnPl);
+        const homeBox = new THREE.Mesh(
+          new THREE.BoxGeometry(12.2, 0.38, 12.2),
+          [darkRimMat, darkRimMat, topMat, darkRimMat, darkRimMat, darkRimMat]
         );
-        tile.position.set(Math.sin(a) * r, 0.4, Math.cos(a) * r);
-        tile.rotation.y = a;
-        dynamicGroup.add(tile);
+        homeBox.position.set(homePos.x, 0.46, homePos.z);
+        homeBox.receiveShadow = true;
+        dynamicGroup.add(homeBox);
       }
 
-      // Live 3D Pawns
+      // 2. Center 4-Triangle Classic META!
+      const metaMat = makeParchisMetaMat();
+      const metaMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(7.6, 0.44, 7.6),
+        [darkRimMat, darkRimMat, metaMat, darkRimMat, darkRimMat, darkRimMat]
+      );
+      metaMesh.position.set(0, 0.49, 0);
+      metaMesh.receiveShadow = true;
+      dynamicGroup.add(metaMesh);
+
+      // 3. All 68 Numbered Outer Circuit Squares (Salidas in vivid color, Seguros in warm gold ★)!
+      for (let sq = 1; sq <= 68; sq++) {
+        const slot = getParchisCircuitSlot(sq);
+        const topMat = makeParchisSquareMat(sq, slot.w, slot.d);
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(slot.w, 0.30, slot.d),
+          [tileSideMat, tileSideMat, topMat, tileSideMat, tileSideMat, tileSideMat]
+        );
+        mesh.position.set(slot.x, 0.43, slot.z);
+        mesh.receiveShadow = true;
+        dynamicGroup.add(mesh);
+      }
+
+      // 4. All 4 × 7 Colored Home Corridors (Pasillos 1..7 leading into META)!
+      for (const c of PARCHIS_COLORS) {
+        const sideCol = new THREE.MeshStandardMaterial({ color: PARCHIS_PALETTE[c.id].dark, roughness: 0.45 });
+        for (let step = 1; step <= 7; step++) {
+          const slot = getParchisCorridorSlot(c.id, step);
+          const topMat = makeParchisCorridorMat(c.id, step, slot.w, slot.d);
+          const mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(slot.w, 0.32, slot.d),
+            [sideCol, sideCol, topMat, sideCol, sideCol, sideCol]
+          );
+          mesh.position.set(slot.x, 0.44, slot.z);
+          mesh.receiveShadow = true;
+          dynamicGroup.add(mesh);
+        }
+      }
+
+      // 5. Group pawns by exact board cell so co-occupying pawns sit cleanly side-by-side (zero overlap!)
+      const activePlayer = players[g.turnIndex];
+      const legalPawnSet = new Set(g.phase === 'move' ? (g.legalMoves || []).map((m) => m.pawnIdx) : []);
+      const cellGroups = new Map();
+      const pawnEntries = [];
+
       players.forEach((p, idx) => {
-        const [bx, bz] = basePos[idx % 4];
-        const startSq = p.startSq || 5;
+        const cid = resolveParchisColorId(p, idx);
+        const startSq = p.startSq || PARCHIS_PALETTE[cid].startSq;
         (p.pawns || []).forEach((prog, pi) => {
-          let x = bx + (pi % 2 === 0 ? -1.4 : 1.4);
-          let z = bz + (pi < 2 ? -1.4 : 1.4);
+          let cellKey = null;
+          let slotInfo = null;
           if (prog >= 0 && prog <= 63) {
             const sq = ((startSq - 1 + prog) % 68) + 1;
-            const a = ((sq - 1) / 68) * Math.PI * 2;
-            x = Math.sin(a) * (13.8 + (pi % 2) * 0.5);
-            z = Math.cos(a) * (13.8 + (pi % 2) * 0.5);
+            cellKey = `sq:${sq}`;
+            slotInfo = getParchisCircuitSlot(sq);
           } else if (prog >= 64 && prog < 71) {
-            const frac = 1 - (prog - 63) / 8;
-            const a = (((startSq - 6 + 68) % 68) / 68) * Math.PI * 2;
-            x = Math.sin(a) * (12 * frac);
-            z = Math.cos(a) * (12 * frac);
+            const step = prog - 63;
+            cellKey = `cor:${cid}:${step}`;
+            slotInfo = getParchisCorridorSlot(cid, step);
           } else if (prog === 71) {
-            x = (idx - 1.5) * 0.9;
-            z = (pi - 1.5) * 0.9;
+            cellKey = `meta:${cid}`;
           }
-          const pawn = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.55, 0.78, 1.9, 14),
-            new THREE.MeshStandardMaterial({ color: p.color, emissive: p.color, emissiveIntensity: 0.25 })
-          );
-          pawn.position.set(x, 1.35, z);
-          dynamicGroup.add(pawn);
+          const entry = { p, idx, cid, prog, pi, cellKey, slotInfo };
+          pawnEntries.push(entry);
+          if (cellKey) {
+            if (!cellGroups.has(cellKey)) cellGroups.set(cellKey, []);
+            cellGroups.get(cellKey).push(entry);
+          }
         });
       });
+
+      // Highlight Barriers (Puentes: 2 pawns on the same circuit square!)
+      for (const [cellKey, group] of cellGroups.entries()) {
+        if (cellKey.startsWith('sq:') && group.length >= 2 && group[0].slotInfo) {
+          const s = group[0].slotInfo;
+          const bRing = new THREE.Mesh(
+            new THREE.BoxGeometry(s.w + 0.14, 0.08, s.d + 0.14),
+            new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.72 })
+          );
+          bRing.position.set(s.x, 0.61, s.z);
+          dynamicGroup.add(bRing);
+        }
+      }
+
+      // Shared geometries for crisp sculpted Parchís pawns
+      const pawnBaseGeo = new THREE.CylinderGeometry(0.56, 0.66, 0.24, 18);
+      const pawnBodyGeo = new THREE.CylinderGeometry(0.32, 0.56, 1.28, 16);
+      const pawnHeadGeo = new THREE.SphereGeometry(0.38, 16, 12);
+      const pawnCapGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.06, 16);
+      const haloGeo = new THREE.RingGeometry(0.68, 0.94, 24);
+      const hitGeo = new THREE.CylinderGeometry(0.85, 0.85, 2.2, 12);
+      const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+      const baseRimMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.1 });
+
+      for (const entry of pawnEntries) {
+        const { p, cid, prog, pi, cellKey, slotInfo } = entry;
+        const pal = PARCHIS_PALETTE[cid];
+        const hexColor = p.color || pal.hex;
+
+        let x = 0;
+        let z = 0;
+
+        if (prog === -1) {
+          // Exact parking slot inside the bright ivory courtyard of this player's Casa!
+          const hc = PARCHIS_HOME_CENTERS[cid];
+          const off = 2.1;
+          const cyOff = 1.02; // matches courtyard cy = 224/384 on the 12.2-unit Casa!
+          x = hc.x + (pi % 2 === 0 ? -off : off);
+          z = hc.z + cyOff + (pi < 2 ? -off : off);
+        } else if (prog === 71) {
+          // Inside this player's own colored META triangle!
+          const group = cellGroups.get(cellKey) || [entry];
+          const gi = group.indexOf(entry);
+          const spread = (gi - (group.length - 1) / 2) * 1.15;
+          if (cid === 'yellow') { x = spread; z = 2.65; }
+          else if (cid === 'blue') { x = 2.65; z = spread; }
+          else if (cid === 'red') { x = spread; z = -2.65; }
+          else { x = -2.65; z = spread; }
+        } else if (slotInfo) {
+          const group = cellGroups.get(cellKey) || [entry];
+          const gi = group.indexOf(entry);
+          const shift = group.length > 1 ? (gi - (group.length - 1) / 2) * 1.08 : 0;
+          x = slotInfo.x + (slotInfo.axis === 'x' ? shift : 0);
+          z = slotInfo.z + (slotInfo.axis === 'z' ? shift : 0);
+        }
+
+        const isMovable = Boolean(activePlayer && p.seatIndex === activePlayer.seatIndex && legalPawnSet.has(pi));
+
+        const pawnGroup = new THREE.Group();
+        pawnGroup.position.set(x, 0.58, z);
+
+        const bodyMat = new THREE.MeshStandardMaterial({
+          color: hexColor,
+          emissive: hexColor,
+          emissiveIntensity: isMovable ? 0.35 : 0.14,
+          roughness: 0.25,
+          metalness: 0.18
+        });
+
+        const base = new THREE.Mesh(pawnBaseGeo, baseRimMat);
+        base.position.y = 0.12;
+        base.castShadow = true;
+
+        const body = new THREE.Mesh(pawnBodyGeo, bodyMat);
+        body.position.y = 0.86;
+        body.castShadow = true;
+
+        const head = new THREE.Mesh(pawnHeadGeo, bodyMat);
+        head.position.y = 1.62;
+        head.castShadow = true;
+
+        const capMat = makeParchisPawnCapMat(pi + 1, hexColor);
+        const cap = new THREE.Mesh(pawnCapGeo, [baseRimMat, capMat, baseRimMat]);
+        cap.position.y = 1.98;
+        cap.rotation.y = Math.PI;
+
+        pawnGroup.add(base, body, head, cap);
+
+        if (isMovable) {
+          const halo = new THREE.Mesh(
+            haloGeo,
+            new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide })
+          );
+          halo.rotation.x = -Math.PI / 2;
+          halo.position.y = 0.08;
+          pawnGroup.add(halo);
+          floaters.push({ mesh: pawnGroup, baseY: 0.72, phase: pi * 1.1 });
+
+          // Direct 3D click-to-move hitbox!
+          const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+          hitMesh.position.set(x, 1.5, z);
+          hitMesh.userData = { action: 'parchis_move', pawnIdx: pi };
+          dynamicGroup.add(hitMesh);
+          pickMeshes.push(hitMesh);
+        }
+
+        dynamicGroup.add(pawnGroup);
+      }
       break;
     }
 
