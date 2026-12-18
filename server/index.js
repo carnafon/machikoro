@@ -789,13 +789,30 @@ const tickTimer = setInterval(() => {
   roomManager.stepAllAIAndCleanup();
 }, 950);
 
-server.listen(PORT, HOST, () => {
-  console.log(`🎲 Tabletop Ander Games server running on http://${HOST}:${PORT}`);
-});
+async function startServer() {
+  await analytics.init();
+  server.listen(PORT, HOST, () => {
+    console.log(`🎲 Tabletop Ander Games server running on http://${HOST}:${PORT}`);
+  });
+}
 
-process.on('SIGTERM', () => {
-  analytics.flush();
+startServer();
+
+let shuttingDown = false;
+async function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`🛑 Received ${signal}, flushing analytics...`);
   clearInterval(pingTimer);
   clearInterval(tickTimer);
+  try {
+    await analytics.flushAsync({ force: false, timeoutMs: 4500 });
+  } catch {
+    // Best-effort flush
+  }
   server.close(() => process.exit(0));
-});
+  setTimeout(() => process.exit(0), 5000).unref();
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));

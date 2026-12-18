@@ -79,6 +79,23 @@ export function renderAnalyticsDashboardHTML() {
       font-size: 12px;
       font-weight: 700;
     }
+    .persist-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #fde68a;
+    }
+    .persist-pill.is-cloud {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.42);
+      color: #7dd3fc;
+    }
     .dot {
       width: 8px; height: 8px; border-radius: 50%; background: var(--green);
       box-shadow: 0 0 10px var(--green);
@@ -181,6 +198,7 @@ export function renderAnalyticsDashboardHTML() {
       </div>
       <div class="hdr-actions">
         <span class="live-pill"><span class="dot"></span><span id="live-status">En vivo · 10s</span></span>
+        <span class="persist-pill" id="persist-pill">💾 Comprobando persistencia...</span>
         <button class="btn" id="btn-refresh">🔄 Actualizar</button>
         <button class="btn" id="btn-export">⬇️ Exportar JSON</button>
         <a class="btn btn-primary" href="/">🎲 Ir a los Juegos</a>
@@ -246,7 +264,7 @@ export function renderAnalyticsDashboardHTML() {
 
     <div class="footer-note">
       <span>🔒 Privacidad: los visitantes únicos se calculan mediante hash anónimo temporal (sin guardar IPs en claro ni cookies de terceros).</span>
-      <span>💾 Nota Render Free: el almacenamiento local se reinicia cuando el contenedor se redespliega; usa "Exportar JSON" cuando quieras guardar un histórico.</span>
+      <span id="persist-footer-note">💾 Comprobando almacenamiento persistente...</span>
     </div>
   </div>
 
@@ -323,6 +341,27 @@ export function renderAnalyticsDashboardHTML() {
       const nowStr = new Date(d.generatedAt).toLocaleTimeString('es-ES');
       document.getElementById('subtitle').textContent =
         'Última actualización: ' + nowStr + ' · Seguimiento activo desde ' + new Date(d.firstTrackedAt).toLocaleDateString('es-ES');
+
+      const persist = d.persistence || { persistent: false, label: 'Disco local (efímero)' };
+      const pill = document.getElementById('persist-pill');
+      const footerNote = document.getElementById('persist-footer-note');
+      if (pill) {
+        pill.className = 'persist-pill' + (persist.persistent ? ' is-cloud' : '');
+        const syncStr = persist.lastSyncedAt ? ' · sync ' + new Date(persist.lastSyncedAt).toLocaleTimeString('es-ES') : '';
+        pill.textContent = persist.persistent
+          ? '☁️ ' + persist.label
+          : '⚠️ Almacenamiento efímero';
+        pill.title = persist.lastError ? 'Último aviso: ' + persist.lastError : (persist.label + syncStr);
+      }
+      if (footerNote) {
+        if (persist.persistent) {
+          const syncStr = persist.lastSyncedAt ? ' Última sincronización: ' + new Date(persist.lastSyncedAt).toLocaleString('es-ES') + '.' : '';
+          const errStr = persist.lastError ? ' (Aviso: ' + persist.lastError + ')' : '';
+          footerNote.textContent = '☁️ Persistencia activa (' + persist.label + '): las estadísticas se conservan entre reinicios y redespliegues de Render.' + syncStr + errStr;
+        } else {
+          footerNote.textContent = '💾 Modo efímero (Render Free): añade STATS_GIST_ID + STATS_GITHUB_TOKEN o UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN en Render → Environment para conservar /stats entre reinicios.';
+        }
+      }
 
       document.getElementById('kpi-grid').innerHTML = [
         { label: 'Usuarios online ahora', val: d.live.onlineSockets, sub: d.live.playersInRooms + ' en mesas · pico: ' + d.live.peakConcurrentUsers, color: '#4ade80' },
