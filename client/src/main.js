@@ -701,8 +701,9 @@ function selectGameForLobby(gameId) {
   if (def.id !== 'machikoro2') {
     cameraCtrl?.focusTable(0);
     if (cameraCtrl) {
-      cameraCtrl.desiredDistance = def.id === 'oca' ? 42 : def.id === 'iberia' || def.id === 'codenames' ? 50 : 47;
-      cameraCtrl.desiredPhi = def.id === 'oca' ? 0.48 : def.id === 'iberia' || def.id === 'catan' || def.id === 'codenames' || def.id === 'forbiddenisland' ? 0.64 : 0.72;
+      if (def.id === 'domino') cameraCtrl.desiredTarget.set(0, 0, 1.8);
+      cameraCtrl.desiredDistance = def.id === 'domino' ? 40 : def.id === 'oca' ? 42 : def.id === 'iberia' || def.id === 'codenames' ? 50 : 47;
+      cameraCtrl.desiredPhi = def.id === 'oca' ? 0.48 : def.id === 'domino' ? 0.50 : def.id === 'iberia' || def.id === 'catan' || def.id === 'codenames' || def.id === 'forbiddenisland' ? 0.64 : 0.72;
     }
   } else {
     cameraCtrl?.focusTable(0);
@@ -5104,11 +5105,13 @@ function initUI() {
   // Camera buttons
   document.getElementById('btn-cam-table').addEventListener('click', () => {
     if (appState.selectedGame !== 'machikoro2' && cameraCtrl) {
-      cameraCtrl.desiredTarget.set(0, 0, 0);
-      cameraCtrl.desiredDistance = appState.selectedGame === 'oca' ? 42 : appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames' ? 50 : 47;
+      cameraCtrl.desiredTarget.set(0, 0, appState.selectedGame === 'domino' ? 1.8 : 0);
+      cameraCtrl.desiredDistance = appState.selectedGame === 'domino' ? 40 : appState.selectedGame === 'oca' ? 42 : appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames' ? 50 : 47;
       cameraCtrl.desiredPhi =
         appState.selectedGame === 'oca'
           ? 0.48
+          : appState.selectedGame === 'domino'
+            ? 0.50
           : appState.selectedGame === 'iberia' ||
         appState.selectedGame === 'catan' ||
         appState.selectedGame === 'codenames' ||

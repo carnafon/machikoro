@@ -224,7 +224,7 @@ export class ExtraGamesScene {
             artUrl: matArtUrl,
             baseHex: '#' + cfg.table.toString(16).padStart(6, '0'),
             rimHex: '#' + cfg.rim.toString(16).padStart(6, '0'),
-            artOpacity: 0.36
+            artOpacity: gameType === 'domino' ? 0.11 : 0.36
           })
         : sideMat;
       const table = new THREE.Mesh(

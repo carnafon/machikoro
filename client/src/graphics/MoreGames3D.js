@@ -401,11 +401,11 @@ function makeDominoMat(a, b, endHighlight = 'none') {
     5: [[0.25, 0.25], [0.75, 0.25], [0.5, 0.5], [0.25, 0.75], [0.75, 0.75]],
     6: [[0.25, 0.22], [0.75, 0.22], [0.25, 0.5], [0.75, 0.5], [0.25, 0.78], [0.75, 0.78]]
   };
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = '#020617';
   const drawHalf = (val, ox) => {
     for (const [px, py] of pipLayouts[val] || []) {
       ctx.beginPath();
-      ctx.arc(ox + px * 112 + 8, py * 112 + 8, 10.5, 0, Math.PI * 2);
+      ctx.arc(ox + px * 112 + 8, py * 112 + 8, 11.5, 0, Math.PI * 2);
       ctx.fill();
     }
   };
@@ -414,7 +414,7 @@ function makeDominoMat(a, b, endHighlight = 'none') {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.26, metalness: 0.08 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.52, metalness: 0.04 });
   dominoMatCache.set(key, mat);
   return mat;
 }
@@ -755,15 +755,15 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
         const leftVal = chain[0].a;
         const rightVal = chain[chain.length - 1].b;
 
-        const leftPos = toWorld(first.a.c - first.dx * 1.45, first.a.r - first.dz * 1.45);
-        const leftMat = makeLabelMaterial('⬅️ IZQ', `${leftVal}`, '#0f292e', '#14b8a6');
-        const leftBadge = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.22, 1.3), leftMat);
+        const leftPos = toWorld(first.a.c - first.dx * 1.65, first.a.r - first.dz * 1.65);
+        const leftMat = makeLabelMaterial(`⬅️ IZQ · ${leftVal}`, 'EXTREMO IZQ', '#0f292e', '#14b8a6');
+        const leftBadge = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.24, 1.55), leftMat);
         leftBadge.position.set(leftPos.x, 0.56, leftPos.z);
         dynamicGroup.add(leftBadge);
 
-        const rightPos = toWorld(last.b.c + last.dx * 1.45, last.b.r + last.dz * 1.45);
-        const rightMat = makeLabelMaterial('DER ➡️', `${rightVal}`, '#29200b', '#eab308');
-        const rightBadge = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.22, 1.3), rightMat);
+        const rightPos = toWorld(last.b.c + last.dx * 1.65, last.b.r + last.dz * 1.65);
+        const rightMat = makeLabelMaterial(`DER · ${rightVal} ➡️`, 'EXTREMO DER', '#29200b', '#eab308');
+        const rightBadge = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.24, 1.55), rightMat);
         rightBadge.position.set(rightPos.x, 0.56, rightPos.z);
         dynamicGroup.add(rightBadge);
       }

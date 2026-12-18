@@ -416,44 +416,73 @@ function renderDomino(g, me, mine, els, send, setTabs) {
 
   const domPips = {
     0: [],
-    1: [[15, 15]],
-    2: [[8, 8], [22, 22]],
-    3: [[8, 8], [15, 15], [22, 22]],
-    4: [[8, 8], [22, 8], [8, 22], [22, 22]],
-    5: [[8, 8], [22, 8], [15, 15], [8, 22], [22, 22]],
-    6: [[8, 7], [22, 7], [8, 15], [22, 15], [8, 23], [22, 23]]
+    1: [[16, 16]],
+    2: [[8, 8], [24, 24]],
+    3: [[8, 8], [16, 16], [24, 24]],
+    4: [[8, 8], [24, 8], [8, 24], [24, 24]],
+    5: [[8, 8], [24, 8], [16, 16], [8, 24], [24, 24]],
+    6: [[8, 7], [24, 7], [8, 16], [24, 16], [8, 25], [24, 25]]
   };
   const renderMiniHalf = (val) =>
-    `<svg width="30" height="30" viewBox="0 0 30 30" style="display:block;">${(domPips[val] || [])
-      .map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="3.1" fill="#0f172a"/>`)
+    `<svg width="34" height="34" viewBox="0 0 32 32" style="display:block;flex:0 0 34px;">${(domPips[val] || [])
+      .map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="3.3" fill="#0f172a"/>`)
       .join('')}</svg>`;
 
   setTabs([{ id: 'main', label: `🁣 Tus Fichas (${me?.hand?.length || 0})` }]);
   (me?.hand || []).forEach((t) => {
     const fitL = g.chain.length === 0 || t.a === g.leftEnd || t.b === g.leftEnd;
     const fitR = g.chain.length === 0 || t.a === g.rightEnd || t.b === g.rightEnd;
+    const playable = mine && g.phase === 'playing' && (fitL || fitR);
     const box = document.createElement('div');
-    box.className = 'mk-card';
-    box.style.cssText = `width:136px;border:2px solid ${mine && (fitL || fitR) ? '#14b8a6' : '#334155'};text-align:center;padding:8px;`;
+    box.className = `mk-card ${playable ? 'can-buy' : ''}`;
+    box.style.cssText = `width:152px;min-width:152px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:6px;border:2px solid ${playable ? '#14b8a6' : '#334155'};text-align:center;padding:8px 7px 7px;box-sizing:border-box;`;
     box.innerHTML = `
-      <div style="display:inline-flex;align-items:center;background:#fdfbf7;border:2px solid #334155;border-radius:7px;padding:3px 5px;gap:4px;margin-bottom:6px;box-shadow:0 2px 6px rgba(0,0,0,0.35);">
+      <div style="width:84px;height:42px;flex:0 0 auto;align-self:center;display:flex;align-items:center;justify-content:center;gap:3px;background:#fdfbf7;border:2px solid #334155;border-radius:8px;box-shadow:0 3px 8px rgba(0,0,0,0.42);position:relative;">
         ${renderMiniHalf(t.a)}
-        <div style="width:2px;height:24px;background:#334155;"></div>
+        <div style="width:2px;height:28px;background:#334155;flex:0 0 2px;border-radius:1px;"></div>
+        <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:5px;height:5px;border-radius:50%;background:#d97706;"></div>
         ${renderMiniHalf(t.b)}
       </div>
-      <div style="font-size:11px;color:#94a3b8;font-weight:700;margin-bottom:5px;">${t.a} │ ${t.b}</div>
+      <div style="font-size:12px;color:#e2e8f0;font-weight:800;letter-spacing:0.04em;line-height:1;">${t.a} │ ${t.b}</div>
     `;
-    if (mine && g.phase === 'playing' && (fitL || fitR)) {
-      const row = document.createElement('div');
-      row.style.cssText = 'display:flex;gap:4px;justify-content:center;';
+    const row = document.createElement('div');
+    row.style.cssText = 'width:100%;display:flex;gap:5px;justify-content:center;align-items:center;min-height:28px;';
+    if (playable) {
       if (g.chain.length === 0) {
-        row.appendChild(mkBtn('Colocar', 'var-btn active', () => send({ type: 'domino_play', tileUid: t.uid, side: 'right' }), 'padding:3px 9px;font-size:11px;'));
+        row.appendChild(
+          mkBtn(
+            'Colocar',
+            'var-btn active',
+            () => send({ type: 'domino_play', tileUid: t.uid, side: 'right' }),
+            'flex:1;padding:5px 8px;font-size:11.5px;white-space:nowrap;border-color:#14b8a6;background:rgba(20,184,166,0.25);'
+          )
+        );
       } else {
-        if (fitL) row.appendChild(mkBtn(`⬅️ Izq (${g.leftEnd})`, 'var-btn active', () => send({ type: 'domino_play', tileUid: t.uid, side: 'left' }), 'padding:3px 6px;font-size:10.5px;border-color:#14b8a6;'));
-        if (fitR) row.appendChild(mkBtn(`Der (${g.rightEnd}) ➡️`, 'var-btn active', () => send({ type: 'domino_play', tileUid: t.uid, side: 'right' }), 'padding:3px 6px;font-size:10.5px;border-color:#eab308;'));
+        if (fitL) {
+          row.appendChild(
+            mkBtn(
+              `⬅️ Izq ${g.leftEnd}`,
+              'var-btn active',
+              () => send({ type: 'domino_play', tileUid: t.uid, side: 'left' }),
+              'flex:1;padding:5px 4px;font-size:11px;white-space:nowrap;border-color:#14b8a6;background:rgba(20,184,166,0.24);color:#ccfbf1;'
+            )
+          );
+        }
+        if (fitR) {
+          row.appendChild(
+            mkBtn(
+              `Der ${g.rightEnd} ➡️`,
+              'var-btn active',
+              () => send({ type: 'domino_play', tileUid: t.uid, side: 'right' }),
+              'flex:1;padding:5px 4px;font-size:11px;white-space:nowrap;border-color:#eab308;background:rgba(234,179,8,0.22);color:#fef08a;'
+            )
+          );
+        }
       }
-      box.appendChild(row);
+    } else {
+      row.innerHTML = `<span style="font-size:10.5px;color:#64748b;">${mine && g.phase === 'playing' ? 'No encaja' : 'En mano'}</span>`;
     }
+    box.appendChild(row);
     extraDockContent.appendChild(box);
   });
   return true;
