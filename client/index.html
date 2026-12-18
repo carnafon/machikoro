@@ -179,6 +179,32 @@
               <div id="hitster-packs-picker"></div>
             </div>
 
+            <!-- Universal Player Count Picker (all games with min < max except Hitster) -->
+            <div id="room-seats-row" class="form-row hidden">
+              <label>👥 Jugadores en la mesa <span id="room-seats-range" class="form-label-meta"></span></label>
+              <div id="room-seats-picker" class="seat-pills"></div>
+            </div>
+
+            <!-- Universal AI Difficulty & Turn Timer Options (Lobby) -->
+            <div id="room-options-row" class="room-options-grid">
+              <div class="form-row">
+                <label>🤖 Dificultad IA</label>
+                <div id="room-ai-picker" class="mini-toggle">
+                  <button type="button" class="mini-opt" data-ai="easy">Relajada</button>
+                  <button type="button" class="mini-opt active" data-ai="normal">Normal</button>
+                  <button type="button" class="mini-opt" data-ai="hard">Estratégica</button>
+                </div>
+              </div>
+              <div class="form-row">
+                <label>⏱️ Tiempo por turno</label>
+                <div id="room-timer-picker" class="mini-toggle">
+                  <button type="button" class="mini-opt active" data-timer="0">Sin límite</button>
+                  <button type="button" class="mini-opt" data-timer="30">30s</button>
+                  <button type="button" class="mini-opt" data-timer="60">60s</button>
+                </div>
+              </div>
+            </div>
+
             <!-- Live Active Public Tables for Selected Game -->
             <div id="public-rooms-box" class="public-rooms-box hidden">
               <div class="form-row"><label>🟢 Mesas abiertas ahora (toca para unirte)</label></div>
@@ -207,6 +233,7 @@
                 <div class="join-code-box">
                   <input id="input-room-code" type="text" maxlength="14" placeholder="CÓDIGO DE SALA" />
                   <button id="btn-join-private" class="btn-accent">Unirse</button>
+                  <button id="btn-spectate-private" type="button" class="btn-spectate" title="Entrar como espectador en vivo">👁️ Ver</button>
                 </div>
               </div>
             </div>
@@ -271,6 +298,32 @@
             <div id="wait-hitster-picker"></div>
           </div>
 
+          <!-- Universal Waiting Room Config (Host editable, guests view active settings) -->
+          <div id="wait-room-config" class="wait-room-config">
+            <div id="wait-seats-row" class="wait-config-block hidden">
+              <div class="wait-config-label">👥 Jugadores objetivo <span id="wait-seats-range" class="form-label-meta"></span></div>
+              <div id="wait-seats-picker" class="seat-pills"></div>
+            </div>
+            <div class="room-options-grid">
+              <div class="wait-config-block">
+                <div class="wait-config-label">🤖 IA</div>
+                <div id="wait-ai-picker" class="mini-toggle">
+                  <button type="button" class="mini-opt" data-ai="easy">Relajada</button>
+                  <button type="button" class="mini-opt active" data-ai="normal">Normal</button>
+                  <button type="button" class="mini-opt" data-ai="hard">Estratégica</button>
+                </div>
+              </div>
+              <div class="wait-config-block">
+                <div class="wait-config-label">⏱️ Turno</div>
+                <div id="wait-timer-picker" class="mini-toggle">
+                  <button type="button" class="mini-opt active" data-timer="0">Sin límite</button>
+                  <button type="button" class="mini-opt" data-timer="30">30s</button>
+                  <button type="button" class="mini-opt" data-timer="60">60s</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div id="waiting-seats" class="waiting-seats"></div>
 
           <div class="lobby-actions" style="margin-top:14px;">
@@ -298,6 +351,18 @@
           <div class="hud-top-actions">
             <button id="btn-hud-home" class="icon-btn" title="Volver a Tabletop Ander Games">🏠</button>
             <button id="btn-hud-rules" class="icon-btn" title="Instrucciones y Reglas del juego">📖</button>
+            <button id="btn-toggle-sfx" class="icon-btn" title="Sonidos de mesa">🔊</button>
+            <div class="reaction-anchor">
+              <button id="btn-reactions" class="icon-btn" title="Reacción rápida en mesa">😀</button>
+              <div id="reaction-tray" class="reaction-tray hidden" role="menu" aria-label="Reacciones rápidas">
+                <button type="button" class="reaction-opt" data-emoji="👏" title="Aplauso">👏</button>
+                <button type="button" class="reaction-opt" data-emoji="🔥" title="¡Brutal!">🔥</button>
+                <button type="button" class="reaction-opt" data-emoji="😂" title="Risa">😂</button>
+                <button type="button" class="reaction-opt" data-emoji="😱" title="¡Sorpresa!">😱</button>
+                <button type="button" class="reaction-opt" data-emoji="🎲" title="¡Suerte!">🎲</button>
+                <button type="button" class="reaction-opt" data-emoji="❤️" title="Me encanta">❤️</button>
+              </div>
+            </div>
             <button id="btn-room-badge" class="icon-pill" title="Compartir enlace de la mesa">
               <span>🔗</span><span id="hud-room-id">SALA</span>
             </button>
@@ -305,6 +370,8 @@
             <button id="btn-toggle-quality" class="icon-btn" title="Calidad 3D">⚙️</button>
           </div>
         </header>
+
+        <div id="reaction-stage" class="reaction-stage" aria-hidden="true"></div>
 
         <div id="turn-banner" class="turn-banner"></div>
 
@@ -320,6 +387,7 @@
         <!-- Quick Ergonomic Camera Buttons -->
         <div class="camera-controls">
           <button id="btn-cam-table" class="cam-btn" title="Ver mesa completa">🗺️</button>
+          <button id="btn-cam-topdown" class="cam-btn" title="Alternar vista cenital / 3D">📐</button>
           <button id="btn-cam-my-town" class="cam-btn" title="Mi zona">🏘️</button>
           <button id="btn-cam-dice" class="cam-btn" title="Centro de mesa">🎯</button>
           <button id="btn-cam-rotate" class="cam-btn" title="Rotar 45°">🔄</button>

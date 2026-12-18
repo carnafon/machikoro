@@ -377,7 +377,11 @@ wss.on('connection', (ws) => {
         bangMode: msg.bangMode,
         codenamesMode: msg.codenamesMode,
         hitsterPacks: msg.hitsterPacks,
-        hitsterConfig: msg.hitsterConfig
+        hitsterConfig: msg.hitsterConfig,
+        targetSeats: msg.targetSeats,
+        aiDifficulty: msg.aiDifficulty,
+        turnTimerSec: msg.turnTimerSec,
+        spectate: Boolean(msg.spectate)
       });
 
       if (!res.ok) {
@@ -403,6 +407,7 @@ wss.on('connection', (ws) => {
           roomId: currentRoom.id,
           seatIndex: res.seatIndex,
           rejoined: res.rejoined,
+          spectator: Boolean(res.spectator),
           state: roomManager.getStatePayloadFor(currentRoom, playerId),
           events: currentRoom.game.drainEvents()
         })
@@ -417,18 +422,60 @@ wss.on('connection', (ws) => {
     let res = null;
 
     if (msg.type === 'chat') {
-      const chatMsg = game.addChat(playerId, msg.text);
-      if (chatMsg) roomManager.broadcast(currentRoom, { type: 'chat', message: chatMsg });
+      const spec = currentRoom.spectators?.get(playerId);
+      const chatMsg = spec
+        ? { id: Date.now() + Math.random(), sender: `👁️ ${spec.name}`, color: '#94a3b8', text: String(msg.text || '').trim().slice(0, 140), ts: Date.now() }
+        : game.addChat(playerId, msg.text);
+      if (chatMsg && chatMsg.text) {
+        if (spec && Array.isArray(game.chat)) {
+          game.chat.push(chatMsg);
+          if (game.chat.length > 50) game.chat.shift();
+        }
+        roomManager.broadcast(currentRoom, { type: 'chat', message: chatMsg });
+      }
       return;
     }
 
-    if (msg.type === 'start_game') {
+    if (msg.type === 'reaction') {
+      const allowed = ['👏', '🔥', '😂', '😱', '🎲', '❤️'];
+      const emoji = String(msg.emoji || '');
+      if (!allowed.includes(emoji)) return;
+      const now = Date.now();
+      if (ws.lastReactionAt && now - ws.lastReactionAt < 700) return;
+      ws.lastReactionAt = now;
+      const pl = (game.players || []).find((p) => p.id === playerId);
+      const spec = currentRoom.spectators?.get(playerId);
+      roomManager.broadcast(currentRoom, {
+        type: 'reaction',
+        seatIndex: pl ? pl.seatIndex : -1,
+        sender: pl ? pl.name : spec ? `👁️ ${spec.name}` : 'Jugador',
+        color: pl ? pl.color : '#94a3b8',
+        emoji
+      });
+      return;
+    }
+
+    // Spectators can only chat, react, or leave!
+    if (currentRoom.spectators?.has(playerId)) {
+      ws.send(JSON.stringify({ type: 'error', error: 'Estás en Modo Espectador (solo observación y chat).' }));
+      return;
+    }
+
+    if (msg.type === 'set_room_config') {
+      res = roomManager.setRoomConfig(currentRoom, playerId, {
+        targetSeats: msg.targetSeats,
+        aiDifficulty: msg.aiDifficulty,
+        turnTimerSec: msg.turnTimerSec
+      });
+    } else if (msg.type === 'start_game') {
       const defaultTotal = currentRoom.gameType === 'hitster'
         ? game.targetPlayers || 4
-        : GAMES_REGISTRY[currentRoom.gameType]?.defaultBotsTotal || 4;
+        : currentRoom.targetSeats || GAMES_REGISTRY[currentRoom.gameType]?.defaultBotsTotal || 4;
       const totalSeats = Number(msg.totalSeats) || defaultTotal;
       res = game.startGame(playerId, msg.fillWithBots !== false, totalSeats);
       if (res && res.ok) {
+        currentRoom.turnKey = '';
+        currentRoom.turnDeadlineAt = null;
         const humans = (game.players || []).filter((p) => !p.isAI).length;
         analytics.recordGameStarted(currentRoom.gameType, humans, (game.players || []).length || totalSeats);
       }
@@ -789,10 +836,10 @@ const pingTimer = setInterval(() => {
   }
 }, 15000);
 
-// Tick AI & timed Trio mismatch/celebration transitions smoothly (950ms cadence)
+// Tick AI, turn timers & timed transitions smoothly (450ms cadence)
 const tickTimer = setInterval(() => {
   roomManager.stepAllAIAndCleanup();
-}, 950);
+}, 450);
 
 async function startServer() {
   await analytics.init();

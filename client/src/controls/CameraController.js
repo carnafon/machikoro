@@ -77,7 +77,7 @@ export class CameraController {
         const isOrbit = p.button === 2 || p.button === 1 || p.shift;
         if (isOrbit) {
           this.desiredTheta -= dx * 0.0065;
-          this.desiredPhi = THREE.MathUtils.clamp(this.desiredPhi - dy * 0.0055, 0.34, 1.24);
+          this.desiredPhi = THREE.MathUtils.clamp(this.desiredPhi - dy * 0.0055, 0.12, 1.24);
         } else {
           this.panByPixels(dx, dy);
         }
@@ -145,7 +145,7 @@ export class CameraController {
     }
     if (this.lastPinchCenter) {
       const dy = center.y - this.lastPinchCenter.y;
-      this.desiredPhi = THREE.MathUtils.clamp(this.desiredPhi - dy * 0.0032, 0.34, 1.24);
+      this.desiredPhi = THREE.MathUtils.clamp(this.desiredPhi - dy * 0.0032, 0.12, 1.24);
     }
 
     this.lastPinchDist = dist;

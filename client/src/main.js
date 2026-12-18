@@ -49,6 +49,7 @@ import {
 } from './newGamesUI.js';
 import { HITSTER_PACKS } from '@shared/hitsterSongs.js';
 import { hitsterAudio } from './audio/HitsterAudio.js';
+import { sfx } from './audio/TabletopSFX.js';
 import { CameraController } from './controls/CameraController.js';
 import { GameClient } from './network/GameClient.js';
 
@@ -155,6 +156,18 @@ const appState = {
   hitsterPacks: HITSTER_PACKS.map((p) => p.id),
   hitsterConfig: createDefaultHitsterConfig(safeGet('tag_name', '') || 'Jugador 1'),
 
+  // Universal Room Config, Spectator, Camera & UX Feedback State
+  targetSeatsByGame: {},
+  aiDifficulty: safeGet('tag_ai_diff', 'normal'), // 'easy' | 'normal' | 'hard'
+  turnTimerSec: Number(safeGet('tag_turn_timer', '0')) || 0, // 0 | 30 | 60
+  isSpectator: false,
+  topDownActive: false,
+  savedCameraPhi: null,
+  wasMyTurn: false,
+  baseDocTitle: document.title || 'Tabletop Ander Games — Juegos de Mesa 3D Multijugador',
+  titleBlinkTimer: null,
+  lastTimerWarnDeadline: null,
+
   // Visual showcase & Home portal filter state
   previewGame: 'kingoftokyo',
   victoryConfettiFired: false,
@@ -204,6 +217,13 @@ const hitsterConfigRow = document.getElementById('hitster-config-row');
 const hitsterSetupPanel = document.getElementById('hitster-setup-panel');
 const hitsterPacksRow = document.getElementById('hitster-packs-row');
 const hitsterPacksPicker = document.getElementById('hitster-packs-picker');
+const roomSeatsRow = document.getElementById('room-seats-row');
+const roomSeatsRange = document.getElementById('room-seats-range');
+const roomSeatsPicker = document.getElementById('room-seats-picker');
+const roomOptionsRow = document.getElementById('room-options-row');
+const roomAiPicker = document.getElementById('room-ai-picker');
+const roomTimerPicker = document.getElementById('room-timer-picker');
+const btnSpectatePrivate = document.getElementById('btn-spectate-private');
 const btnHitsterLocalStart = document.getElementById('btn-hitster-local-start');
 const hitsterLocalSummary = document.getElementById('hitster-local-summary');
 const inputName = document.getElementById('input-name');
@@ -222,6 +242,12 @@ const waitHitsterConfig = document.getElementById('wait-hitster-config');
 const waitHitsterSetup = document.getElementById('wait-hitster-setup');
 const waitHitsterPacks = document.getElementById('wait-hitster-packs');
 const waitHitsterPicker = document.getElementById('wait-hitster-picker');
+const waitRoomConfig = document.getElementById('wait-room-config');
+const waitSeatsRow = document.getElementById('wait-seats-row');
+const waitSeatsRange = document.getElementById('wait-seats-range');
+const waitSeatsPicker = document.getElementById('wait-seats-picker');
+const waitAiPicker = document.getElementById('wait-ai-picker');
+const waitTimerPicker = document.getElementById('wait-timer-picker');
 const waitingSeats = document.getElementById('waiting-seats');
 const btnStartBots = document.getElementById('btn-start-bots');
 const btnStartHumans = document.getElementById('btn-start-humans');
@@ -230,6 +256,11 @@ const waitHostNote = document.getElementById('wait-host-note');
 const hud = document.getElementById('hud');
 const playersBar = document.getElementById('players-bar');
 const hudRoomId = document.getElementById('hud-room-id');
+const btnToggleSfx = document.getElementById('btn-toggle-sfx');
+const btnReactions = document.getElementById('btn-reactions');
+const reactionTray = document.getElementById('reaction-tray');
+const reactionStage = document.getElementById('reaction-stage');
+const btnCamTopdown = document.getElementById('btn-cam-topdown');
 const turnBanner = document.getElementById('turn-banner');
 const globalLandmarksStrip = document.getElementById('global-landmarks-strip');
 const trioRevealsStrip = document.getElementById('trio-reveals-strip');
@@ -385,8 +416,29 @@ try {
         }
       } else if (EXTRA_GAME_TYPES.includes(appState.game?.gameType) && extraScene) {
         const pick = extraScene.pick3D(clientX, clientY, canvas);
-        if (pick?.action === 'codenames_card' && appState.game.phase === 'guess') {
-          client.send({ type: 'codenames_guess', cardIndex: pick.index });
+        if (pick?.action === 'codenames_card' && appState.game.phase === 'guess' && !appState.isSpectator && !appState.game?.isSpectator) {
+          const cardObj = (appState.game.board || [])[pick.index];
+          if (cardObj && !cardObj.revealed) {
+            const now = Date.now();
+            const armed = extraUIState.codenamesArmedIdx === pick.index && now - extraUIState.codenamesArmedAt < 4500;
+            if (!armed) {
+              extraUIState.codenamesArmedIdx = pick.index;
+              extraUIState.codenamesArmedAt = now;
+              showToast(`⚠️ Toca de nuevo "${cardObj.word}" para confirmar la selección`);
+              renderAll();
+              setTimeout(() => {
+                if (extraUIState.codenamesArmedIdx === pick.index && extraUIState.codenamesArmedAt === now) {
+                  extraUIState.codenamesArmedIdx = null;
+                  extraUIState.codenamesArmedAt = 0;
+                  renderAll();
+                }
+              }, 4600);
+            } else {
+              extraUIState.codenamesArmedIdx = null;
+              extraUIState.codenamesArmedAt = 0;
+              client.send({ type: 'codenames_guess', cardIndex: pick.index });
+            }
+          }
         } else if (pick?.action === 'island_tile' && isMyTurn() && appState.game.phase === 'playing') {
           if (extraUIState.islandMode === 'shore' && pick.state === 'flooded') {
             client.send({ type: 'island_shore', tileId: pick.tileId });
@@ -405,7 +457,7 @@ try {
           const artUrl = getGameArtUrl('oca', info.artId);
           const here = (appState.game?.players || []).filter((p) => p.square === sq);
           if (artUrl) {
-            openCardPreview({
+            openGenericCardPreviewModal({
               badge: `EL JUEGO DE LA OCA · CASILLA ${sq}`,
               pill: info.emoji,
               title: `${sq}. ${info.title}`,
@@ -441,7 +493,7 @@ function getMe() {
 
 function isMyTurn() {
   const g = appState.game;
-  if (!g) return false;
+  if (!g || appState.isSpectator || g.isSpectator) return false;
   const active = g.players[g.turnIndex];
   if (!active) return false;
   if (g.gameType === 'hitster') {
@@ -455,6 +507,187 @@ function isMyTurn() {
   }
   return active.id === appState.myPlayerId;
 }
+
+function getTargetSeatsForGame(gameId) {
+  const def = GAMES_REGISTRY[gameId] || GAMES_REGISTRY.machikoro2;
+  const min = def.minPlayers || 2;
+  const max = def.maxPlayers || 4;
+  const saved = appState.targetSeatsByGame[gameId];
+  const base = saved !== undefined ? Number(saved) : def.defaultBotsTotal || min;
+  return Math.max(min, Math.min(max, Number.isFinite(base) ? base : min));
+}
+
+function getDefaultCameraPreset(gameId) {
+  return {
+    targetZ: gameId === 'domino' ? 1.8 : gameId === 'parchis' ? 3.6 : 0,
+    distance:
+      gameId === 'domino'
+        ? 40
+        : gameId === 'oca'
+          ? 42
+          : gameId === 'parchis'
+            ? 56
+            : gameId === 'iberia' || gameId === 'codenames'
+              ? 50
+              : 47,
+    phi:
+      gameId === 'oca'
+        ? 0.48
+        : gameId === 'parchis'
+          ? 0.36
+          : gameId === 'domino'
+            ? 0.50
+            : gameId === 'iberia' || gameId === 'catan' || gameId === 'codenames' || gameId === 'forbiddenisland'
+              ? 0.64
+              : 0.72
+  };
+}
+
+function syncSfxButtonUI() {
+  if (!btnToggleSfx) return;
+  const muted = sfx.isMuted();
+  btnToggleSfx.textContent = muted ? '🔇' : '🔊';
+  btnToggleSfx.title = muted ? 'Activar sonidos de mesa' : 'Silenciar sonidos de mesa';
+}
+
+function clearTitleBlink() {
+  if (appState.titleBlinkTimer) {
+    clearInterval(appState.titleBlinkTimer);
+    appState.titleBlinkTimer = null;
+  }
+  document.title = appState.baseDocTitle;
+}
+
+function startBackgroundTurnBlink() {
+  if (appState.titleBlinkTimer) return;
+  let flip = false;
+  document.title = '🔔 ¡Tu turno! — Tabletop Ander Games';
+  appState.titleBlinkTimer = setInterval(() => {
+    if (!document.hidden || appState.screen !== 'playing') {
+      clearTitleBlink();
+      return;
+    }
+    flip = !flip;
+    document.title = flip ? '🎲 ¡Juega ahora! — Tabletop Ander Games' : '🔔 ¡Tu turno! — Tabletop Ander Games';
+  }, 1400);
+}
+
+function checkTurnNotification() {
+  const g = appState.game;
+  const nowMyTurn = Boolean(
+    g &&
+      appState.screen === 'playing' &&
+      !appState.isSpectator &&
+      !g.isSpectator &&
+      g.phase !== 'lobby' &&
+      g.phase !== 'finished' &&
+      isMyTurn()
+  );
+  if (nowMyTurn && !appState.wasMyTurn) {
+    sfx.playAlert();
+    if (document.hidden) {
+      startBackgroundTurnBlink();
+    }
+  } else if (!nowMyTurn && appState.wasMyTurn) {
+    clearTitleBlink();
+  }
+  appState.wasMyTurn = nowMyTurn;
+}
+
+function updateTurnTimerDisplay() {
+  const g = appState.game;
+  const pill = document.getElementById('hud-turn-timer');
+  if (!g || appState.screen !== 'playing' || !g.turnDeadlineAt || g.phase === 'lobby' || g.phase === 'finished') {
+    if (pill) pill.remove();
+    return;
+  }
+  const secs = Math.max(0, Math.ceil((g.turnDeadlineAt - Date.now()) / 1000));
+  if (!pill) return;
+  pill.textContent = `⏱️ ${secs}s`;
+  pill.classList.toggle('warn', secs <= 10 && secs > 5);
+  pill.classList.toggle('urgent', secs <= 5);
+  if (secs === 5 && isMyTurn() && appState.lastTimerWarnDeadline !== g.turnDeadlineAt) {
+    appState.lastTimerWarnDeadline = g.turnDeadlineAt;
+    sfx.playDanger();
+  }
+}
+
+function enhanceTurnBannerMeta() {
+  const g = appState.game;
+  if (!g || !turnBanner) return;
+  const isSpec = Boolean(appState.isSpectator || g.isSpectator);
+  if (isSpec) {
+    const sp = document.createElement('span');
+    sp.className = 'spectator-pill';
+    sp.textContent = '👁️ ESPECTADOR';
+    turnBanner.prepend(sp);
+  }
+  if ((g.spectatorCount || 0) > 0) {
+    const cnt = document.createElement('span');
+    cnt.className = 'spectator-count-pill';
+    cnt.title = 'Espectadores viendo la mesa';
+    cnt.textContent = `👁️ ${g.spectatorCount}`;
+    turnBanner.appendChild(cnt);
+  }
+  if (g.turnDeadlineAt && g.phase !== 'lobby' && g.phase !== 'finished') {
+    const tp = document.createElement('span');
+    tp.id = 'hud-turn-timer';
+    tp.className = 'turn-timer-pill';
+    turnBanner.appendChild(tp);
+    updateTurnTimerDisplay();
+  }
+}
+
+function spawnTableReaction(msg) {
+  if (!reactionStage || !msg?.emoji) return;
+  sfx.playReaction();
+  let x = window.innerWidth * 0.5;
+  let y = 112;
+  if (typeof msg.seatIndex === 'number' && msg.seatIndex >= 0 && playersBar) {
+    const chip = playersBar.children[msg.seatIndex];
+    if (chip) {
+      const rect = chip.getBoundingClientRect();
+      x = Math.max(64, Math.min(window.innerWidth - 64, rect.left + rect.width / 2));
+      y = Math.min(window.innerHeight - 90, rect.bottom + 14);
+    }
+  }
+  const bubble = document.createElement('div');
+  bubble.className = 'reaction-float';
+  bubble.style.left = `${x}px`;
+  bubble.style.top = `${y}px`;
+  if (msg.color) bubble.style.borderColor = msg.color;
+  const em = document.createElement('span');
+  em.className = 'rf-emoji';
+  em.textContent = msg.emoji;
+  const nm = document.createElement('span');
+  nm.textContent = msg.sender || msg.name || 'Mesa';
+  bubble.append(em, nm);
+  reactionStage.appendChild(bubble);
+  setTimeout(() => bubble.remove(), 2200);
+}
+
+function playActionSfx(type) {
+  if (!type) return;
+  if (type === 'ping' || type === 'join' || type === 'rejoin' || type === 'leave_room' || type === 'chat' || type === 'reaction' || type === 'set_room_config') {
+    return;
+  }
+  if (type.includes('roll') || type === 'camel_roll') {
+    sfx.playDice();
+  } else if (type.includes('buy') || type.includes('coin') || type.includes('income') || type.includes('take_tokens') || type.includes('trade')) {
+    sfx.playCoin();
+  } else if (type.includes('move') || type.includes('place') || type.includes('build') || type.includes('settlement') || type.includes('road') || type.includes('city') || type.includes('claim') || type.includes('shore')) {
+    sfx.playPiece();
+  } else if (type.includes('play') || type.includes('draw') || type.includes('reveal') || type.includes('pick') || type.includes('discard') || type.includes('meld') || type.includes('guess') || type.includes('pass')) {
+    sfx.playCard();
+  } else {
+    sfx.playClick();
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) clearTitleBlink();
+});
+setInterval(updateTurnTimerDisplay, 500);
 
 function spawnCoinPopup(seatIndex, text, isLoss = false) {
   if (!mkScene) return;
@@ -473,18 +706,23 @@ function spawnCoinPopup(seatIndex, text, isLoss = false) {
 function processEvents(events = []) {
   for (const ev of events) {
     if (ev.type === 'dice_roll') {
+      sfx.playDice();
       mkScene?.triggerDiceRoll(ev.dice);
     } else if (ev.type === 'coin_transfer') {
+      sfx.playCoin();
       mkScene?.spawnCoinTransfer(ev.fromSeat, ev.toSeat, ev.amount);
       if (ev.toSeat >= 0) spawnCoinPopup(ev.toSeat, `+${ev.amount}🪙`, false);
       if (ev.fromSeat >= 0 && ev.toSeat >= 0) spawnCoinPopup(ev.fromSeat, `-${ev.amount}🪙`, true);
     } else if (ev.type === 'trio_won') {
+      sfx.playWin();
       trioScene?.triggerCelebration();
       const def = TRIO_CARDS[ev.value];
       showToast(`🎉 ¡TRÍO de ${def.emoji} ${ev.value} (${def.name})!`);
     } else if (ev.type === 'fuji_flushed') {
+      sfx.playDanger();
       fujiScene?.triggerFlush(ev.flushedSeat, ev.flushedValue);
     } else if (ev.type === 'fuji_survived') {
+      sfx.playCoin();
       const seats = Array.isArray(ev.seats) ? ev.seats : [ev.seat];
       fujiScene?.triggerSurvive(seats, ev.value);
       if (seats.includes(appState.mySeatIndex)) {
@@ -500,39 +738,56 @@ function processEvents(events = []) {
         }
       }
     } else if (ev.type === 'tavern_round_scored') {
+      sfx.playCoin();
       tavernScene?.triggerRoundPayouts(ev.payouts || []);
       showToast(`💰 ¡Fin de Ronda ${ev.round}! Propinas cobradas.`);
     } else if (ev.type === 'pets_eliminated') {
+      sfx.playDanger();
       const pName = appState.game?.players?.[ev.seat]?.name || 'Jugador';
       showToast(`💀 ${pName} eliminado: ${ev.reason}`, 'error');
     } else if (ev.type === 'pets_juggled') {
+      sfx.playCard();
       petsScene?.triggerCelebration();
       const pName = appState.game?.players?.[ev.seat]?.name || 'Jugador';
       showToast(`🐹 ¡${pName} barajó todas las manos sin escudo en el mazo!`);
     } else if (ev.type === 'pets_king_stolen') {
+      sfx.playCoin();
       petsScene?.triggerCelebration();
       const thief = appState.game?.players?.[ev.toSeat]?.name || 'Jugador';
       const victim = appState.game?.players?.[ev.fromSeat]?.name || 'rival';
       showToast(`🪴 ¡${thief} robó al 👑 Rey Gato (10) de ${victim}!`);
     } else if (ev.type === 'pets_round_won') {
+      sfx.playWin();
       petsScene?.triggerCelebration();
       const wName = appState.game?.players?.[ev.winnerSeat]?.name || 'Ganador';
       showToast(`👑 ¡${wName} gana la Ronda ${ev.round || appState.game?.round || ''}!`);
     } else if (ev.type === 'camel_roll') {
+      sfx.playDice();
       camelScene?.triggerPyramidRoll(ev);
     } else if (ev.type === 'camel_leg_scored') {
+      sfx.playCoin();
       const f = ALL_CAMELS_BY_ID[ev.first];
       const s = ALL_CAMELS_BY_ID[ev.second];
       showToast(`💰 ¡Fin Etapa ${ev.leg}! 1.º ${f?.emoji} ${f?.name} · 2.º ${s?.emoji} ${s?.name}`);
     } else if (ev.type === 'dow_kill') {
+      sfx.playPiece();
       dowScene?.triggerKill(ev.location);
     } else if (ev.type === 'dow_exposure') {
       dowScene?.triggerExposure(ev.location, ev.roll);
-      if (ev.roll === 'bite') showToast('🧟‍♂️ ¡MORDEDURA LETAL en el Dado de Exposición!', 'error');
-      else if (ev.roll === 'frostbite') showToast('🥶 ¡Congelación en el Dado de Exposición!', 'error');
-      else if (ev.roll === 'wound') showToast('🩸 1 Herida por el Dado de Exposición', 'error');
+      if (ev.roll === 'bite') {
+        sfx.playDanger();
+        showToast('🧟‍♂️ ¡MORDEDURA LETAL en el Dado de Exposición!', 'error');
+      } else if (ev.roll === 'frostbite') {
+        sfx.playDanger();
+        showToast('🥶 ¡Congelación en el Dado de Exposición!', 'error');
+      } else if (ev.roll === 'wound') {
+        sfx.playDanger();
+        showToast('🩸 1 Herida por el Dado de Exposición', 'error');
+      }
     } else if (ev.type === 'dow_colony_phase') {
       const cr = ev.crisis;
+      if (cr?.passed) sfx.playCoin();
+      else sfx.playDanger();
       showToast(
         cr?.passed
           ? `✅ Fase de Colonia: Crisis "${cr.name}" superada`
@@ -540,32 +795,45 @@ function processEvents(events = []) {
         cr?.passed ? 'info' : 'error'
       );
     } else if (ev.type === 'catan_build') {
+      sfx.playPiece();
       catanScene?.triggerBuildSparkle(ev.kind, ev.id);
     } else if (ev.type === 'catan_roll') {
+      sfx.playDice();
       showToast(`🎲 Catán: ${ev.d1} + ${ev.d2} = ${ev.sum}${ev.sum === 7 ? ' · ¡LADRÓN!' : ''}`, ev.sum === 7 ? 'error' : 'info');
     } else if (ev.type === 'iberia_route_claimed') {
+      sfx.playPiece();
       iberiaScene?.triggerRouteClaimed(ev.routeId);
     } else if (ev.type === 'kot_roll') {
+      sfx.playDice();
       tokyoScene?.triggerDiceRoll();
     } else if (ev.type === 'kot_attack') {
+      sfx.playDanger();
       tokyoScene?.triggerAttack(ev.targetSeats || []);
     } else if (ev.type === 'kot_enter_tokyo') {
+      sfx.playPiece();
       tokyoScene?.triggerEnterTokyo(ev.zone);
       const pName = appState.game?.players?.[ev.seat]?.name || 'Un Kaiju';
       showToast(`👑 ¡${pName} conquista ${ev.zone === 'bay' ? 'la Bahía de Tokio 🌊' : 'Tokyo City 🗼'} (+1⭐)!`);
     } else if (ev.type === 'kot_energy' || ev.type === 'kot_buy') {
+      sfx.playCoin();
       tokyoScene?.triggerEnergy(ev.seat);
       if (ev.type === 'kot_buy') {
         const pName = appState.game?.players?.[ev.seat]?.name || 'Un Kaiju';
         showToast(`⚡ ${pName} adquirió ${ev.cardName}`);
       }
     } else if (ev.type === 'kot_eliminated') {
+      sfx.playDanger();
       const pName = appState.game?.players?.[ev.seat]?.name || 'Un Kaiju';
       showToast(`💀 ¡${pName} ha caído en combate!`, 'error');
     } else if (ev.type === 'hitster_result') {
+      if (ev.correct) sfx.playCoin();
+      else sfx.playDanger();
       extraScene?.triggerBurst(ev.correct ? 0x4ade80 : 0xef4444);
       showToast(`${ev.correct ? '✅' : '❌'} ${ev.title} (${ev.artist}) — Año ${ev.year}`, ev.correct ? 'info' : 'error');
     } else if (ev.type === 'codenames_reveal' || ev.type === 'splendor_buy' || ev.type === 'island_treasure' || ev.type === 'munchkin_win_combat' || ev.type === 'virus_play' || ev.type === 'bang_hit') {
+      if (ev.type === 'bang_hit') sfx.playDanger();
+      else if (ev.type === 'splendor_buy' || ev.type === 'island_treasure' || ev.type === 'munchkin_win_combat') sfx.playCoin();
+      else sfx.playCard();
       extraScene?.triggerBurst(ev.type === 'bang_hit' ? 0xef4444 : 0xfacc15);
     }
   }
@@ -582,6 +850,13 @@ function openHomePortal(leaveServerRoom = false) {
   appState.roomId = null;
   appState.game = null;
   appState.mySeatIndex = -1;
+  appState.isSpectator = false;
+  appState.topDownActive = false;
+  appState.savedCameraPhi = null;
+  appState.wasMyTurn = false;
+  clearTitleBlink();
+  btnCamTopdown?.classList.remove('active');
+  reactionTray?.classList.add('hidden');
   appState.tavEvModalOpen = false;
   appState.petsPendingCard = null;
   appState.petsTargetSeat = null;
@@ -684,10 +959,47 @@ function selectGameForLobby(gameId) {
       hitsterLocalSummary.textContent = `${cfg.targetPlayers} jugadores en esta tablet${teamTxt} · Sin Bots`;
     }
     btnSolo.style.background = def.gradient;
-    const totalWanted = isHitster ? appState.hitsterConfig?.targetPlayers || 4 : def.defaultBotsTotal || 4;
+    const totalWanted = isHitster
+      ? appState.hitsterConfig?.targetPlayers || 4
+      : getTargetSeatsForGame(def.id);
     const botCount = Math.max(1, totalWanted - 1);
-    btnSolo.querySelector('span').textContent = `🎲 Partida Rápida (Tú vs ${botCount} Bots IA)`;
+    btnSolo.querySelector('span').textContent = `🎲 Partida Rápida (Tú vs ${botCount} ${botCount === 1 ? 'Bot IA' : 'Bots IA'})`;
   };
+
+  // Universal Player Count Picker (all games with minPlayers < maxPlayers except Hitster)
+  const minP = def.minPlayers || 2;
+  const maxP = def.maxPlayers || 4;
+  const showSeatsPicker = !isHitster && minP < maxP;
+  roomSeatsRow?.classList.toggle('hidden', !showSeatsPicker);
+  if (showSeatsPicker && roomSeatsPicker) {
+    const currentSeats = getTargetSeatsForGame(def.id);
+    if (roomSeatsRange) roomSeatsRange.textContent = `(${minP}–${maxP})`;
+    roomSeatsPicker.innerHTML = '';
+    for (let n = minP; n <= maxP; n++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `seat-pill ${n === currentSeats ? 'active' : ''}`;
+      b.textContent = `${n}`;
+      b.title = `${n} jugadores`;
+      b.addEventListener('click', () => {
+        appState.targetSeatsByGame[def.id] = n;
+        sfx.playClick();
+        roomSeatsPicker.querySelectorAll('.seat-pill').forEach((p) => {
+          p.classList.toggle('active', Number(p.textContent) === n);
+        });
+        syncHitsterLobbyButtons();
+      });
+      roomSeatsPicker.appendChild(b);
+    }
+  }
+
+  // Sync AI difficulty & turn timer active pills in Lobby
+  roomAiPicker?.querySelectorAll('.mini-opt').forEach((b) => {
+    b.classList.toggle('active', b.dataset.ai === appState.aiDifficulty);
+  });
+  roomTimerPicker?.querySelectorAll('.mini-opt').forEach((b) => {
+    b.classList.toggle('active', Number(b.dataset.timer) === appState.turnTimerSec);
+  });
 
   if (isHitster) {
     renderHitsterSetupPanel(
@@ -1136,43 +1448,66 @@ function renderPublicRooms(stats) {
   const count = stats.byGame?.[appState.selectedGame] || 0;
   lobbyOnlineInfo.textContent = `${count} jugadores en ${GAMES_REGISTRY[appState.selectedGame].name} · Listo para jugar`;
 
-  const joinable = (stats.publicRooms || []).filter(
-    (r) => r.gameType === appState.selectedGame && r.canJoin && r.humans > 0
+  const visibleRooms = (stats.publicRooms || []).filter(
+    (r) => r.gameType === appState.selectedGame && r.humans > 0 && (r.canJoin || r.canSpectate)
   );
-  if (joinable.length === 0) {
+  if (visibleRooms.length === 0) {
     publicRoomsBox.classList.add('hidden');
     return;
   }
 
   publicRoomsBox.classList.remove('hidden');
   publicRoomsList.innerHTML = '';
-  for (const r of joinable) {
+  for (const r of visibleRooms) {
     const row = document.createElement('div');
     row.className = 'room-join-row';
+    const seatCap = r.targetSeats || r.maxPlayers;
+    const modeTag = r.modeLabel ? ` · ${r.modeLabel}` : '';
+    const specTag = r.spectatorCount > 0 ? ` · 👁️${r.spectatorCount}` : '';
     const statusLabel =
-      r.phase === 'lobby' ? `Esperando (${r.humans}/${r.maxPlayers})` : `En juego (${r.humans}/${r.maxPlayers} humanos)`;
-    row.innerHTML = `<span><strong>${r.id}</strong> · ${statusLabel}</span>`;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = 'Unirse';
-    btn.addEventListener('click', () => joinSpecificRoom(r.id));
-    row.appendChild(btn);
+      r.phase === 'lobby'
+        ? `Esperando (${r.humans}/${seatCap})${modeTag}`
+        : `En juego (${r.humans}/${seatCap} humanos)${modeTag}${specTag}`;
+    const info = document.createElement('span');
+    info.innerHTML = `<strong>${r.id}</strong> · ${statusLabel}`;
+    row.appendChild(info);
+
+    const actions = document.createElement('div');
+    actions.className = 'room-join-actions';
+    if (r.canJoin) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Unirse';
+      btn.addEventListener('click', () => joinSpecificRoom(r.id, false));
+      actions.appendChild(btn);
+    }
+    if (r.canSpectate || r.phase !== 'lobby') {
+      const btnSpec = document.createElement('button');
+      btnSpec.type = 'button';
+      btnSpec.className = 'btn-room-spectate';
+      btnSpec.textContent = '👁️ Ver';
+      btnSpec.title = 'Entrar como espectador';
+      btnSpec.addEventListener('click', () => joinSpecificRoom(r.id, true));
+      actions.appendChild(btnSpec);
+    }
+    row.appendChild(actions);
     publicRoomsList.appendChild(row);
   }
 }
 
-function joinSpecificRoom(roomCode) {
+function joinSpecificRoom(roomCode, spectate = false) {
   lobbyError.classList.add('hidden');
   const name = inputName.value.trim() || 'Jugador';
   safeSet('tag_name', name);
   const sent = client.send({
     type: 'join',
     gameType: inferGameTypeFromRoomCode(roomCode) || appState.selectedGame,
-    mode: 'private',
+    mode: spectate ? 'spectate' : 'private',
     roomCode: String(roomCode).trim().toUpperCase(),
     name,
     color: appState.selectedColor,
-    sessionToken: appState.sessionToken
+    sessionToken: appState.sessionToken,
+    spectate: Boolean(spectate)
   });
   if (!sent) {
     lobbyError.textContent = '⏳ Conectando con el servidor... entrarás a la mesa en un instante.';
@@ -1223,6 +1558,11 @@ const client = new GameClient({
       appState.mySeatIndex = msg.seatIndex;
       appState.roomId = msg.roomId;
       appState.game = msg.state;
+      appState.isSpectator = Boolean(msg.spectator || msg.state?.isSpectator);
+      appState.topDownActive = false;
+      appState.savedCameraPhi = null;
+      appState.wasMyTurn = false;
+      btnCamTopdown?.classList.remove('active');
 
       homeOverlay.classList.add('hidden');
       lobbyOverlay.classList.add('hidden');
@@ -1231,52 +1571,41 @@ const client = new GameClient({
       syncActive3DScene(msg.state);
       if (appState.selectedGame !== 'machikoro2') {
         if (cameraCtrl) {
-          cameraCtrl.desiredTarget.set(0, 0, appState.selectedGame === 'domino' ? 1.8 : appState.selectedGame === 'parchis' ? 3.6 : 0);
-          cameraCtrl.desiredDistance =
-            appState.selectedGame === 'domino'
-              ? 40
-              : appState.selectedGame === 'oca'
-                ? 42
-                : appState.selectedGame === 'parchis'
-                  ? 56
-                  : appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames'
-                    ? 50
-                    : 47;
-          cameraCtrl.desiredPhi =
-            appState.selectedGame === 'oca'
-              ? 0.48
-              : appState.selectedGame === 'parchis'
-                ? 0.36
-                : appState.selectedGame === 'domino'
-                  ? 0.50
-                  : appState.selectedGame === 'iberia' ||
-            appState.selectedGame === 'catan' ||
-            appState.selectedGame === 'codenames' ||
-            appState.selectedGame === 'forbiddenisland'
-              ? 0.64
-              : 0.72;
+          const preset = getDefaultCameraPreset(appState.selectedGame);
+          cameraCtrl.desiredTarget.set(0, 0, preset.targetZ);
+          cameraCtrl.desiredDistance = preset.distance;
+          cameraCtrl.desiredPhi = preset.phi;
           cameraCtrl.desiredTheta = 0;
         }
       } else {
-        cameraCtrl?.focusTable(msg.seatIndex);
+        cameraCtrl?.focusTable(Math.max(0, msg.seatIndex));
       }
 
       processEvents(msg.events);
       renderAll();
-      if (msg.rejoined) showToast(`✅ Reconectado a la mesa ${msg.roomId}`);
+      if (appState.isSpectator) showToast(`👁️ Estás viendo la mesa ${msg.roomId} en modo espectador`);
+      else if (msg.rejoined) showToast(`✅ Reconectado a la mesa ${msg.roomId}`);
     } else if (msg.type === 'state') {
       appState.game = msg.state;
+      appState.isSpectator = Boolean(msg.state?.isSpectator);
       const me = getMe();
       if (me) appState.mySeatIndex = me.seatIndex;
       syncActive3DScene(msg.state);
       processEvents(msg.events);
       renderAll();
+    } else if (msg.type === 'reaction') {
+      spawnTableReaction(msg);
     } else if (msg.type === 'chat' && appState.game) {
       appState.game.chat.push(msg.message);
       renderLogAndChat();
     }
   }
 });
+const rawClientSend = client.send.bind(client);
+client.send = (payload) => {
+  playActionSfx(payload?.type);
+  return rawClientSend(payload);
+};
 client.connect();
 
 function syncActive3DScene(gameState) {
@@ -1409,6 +1738,8 @@ function renderAll() {
     renderMachiKoroHUD();
   }
 
+  enhanceTurnBannerMeta();
+  checkTurnNotification();
   renderLogAndChat();
   renderVictoryModal();
   syncActionBarOffset();
@@ -3092,6 +3423,10 @@ function renderPetsHUD() {
   }
 }
 
+function closeCardPreviewModal() {
+  cardPreviewModal?.classList.add('hidden');
+}
+
 function openGenericCardPreviewModal({ badge = 'CARTA', pill = '', title = '', desc = '', footerLeft = '', artUrl = null, accent = '#38bdf8', bg = '#0f172a', emoji = '🃏' }) {
   if (!cardPreviewModal || !cardPreviewBox) return;
   cardPreviewBox.innerHTML = `
@@ -3644,13 +3979,49 @@ function renderWaitingRoom() {
   const def = GAMES_REGISTRY[g.gameType || 'machikoro2'];
   const isHost = g.hostPlayerId === appState.myPlayerId;
   const maxSeats = def.maxPlayers || 4;
+  const minSeats = def.minPlayers || 2;
   const isHitster = g.gameType === 'hitster';
+  const cfgSeats = Math.max(minSeats, Math.min(maxSeats, g.roomConfig?.targetSeats || def.defaultBotsTotal || 4));
   const displaySlots = isHitster
     ? Math.max(2, Math.min(10, Math.max(g.targetPlayers || 4, g.players.length)))
-    : Math.max(def.defaultBotsTotal || 4, g.players.length);
+    : Math.max(cfgSeats, g.players.length);
 
   waitRoomId.textContent = g.roomId;
   waitGameName.textContent = def.name;
+
+  // Universal Waiting Room Config (Target Seats, AI Difficulty, Turn Timer)
+  const showWaitSeats = !isHitster && minSeats < maxSeats;
+  waitSeatsRow?.classList.toggle('hidden', !showWaitSeats);
+  if (showWaitSeats && waitSeatsPicker) {
+    if (waitSeatsRange) waitSeatsRange.textContent = `(${minSeats}–${maxSeats})`;
+    waitSeatsPicker.innerHTML = '';
+    for (let n = minSeats; n <= maxSeats; n++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `seat-pill ${n === cfgSeats ? 'active' : ''}`;
+      b.textContent = `${n}`;
+      b.disabled = !isHost || n < g.players.length;
+      b.title = n < g.players.length ? 'Ya hay más jugadores sentados' : `${n} jugadores`;
+      if (isHost && n >= g.players.length) {
+        b.addEventListener('click', () => {
+          appState.targetSeatsByGame[g.gameType] = n;
+          sfx.playClick();
+          client.send({ type: 'set_room_config', targetSeats: n });
+        });
+      }
+      waitSeatsPicker.appendChild(b);
+    }
+  }
+  const activeAi = g.roomConfig?.aiDifficulty || appState.aiDifficulty || 'normal';
+  const activeTimer = Number(g.roomConfig?.turnTimerSec ?? appState.turnTimerSec ?? 0);
+  waitAiPicker?.querySelectorAll('.mini-opt').forEach((b) => {
+    b.classList.toggle('active', b.dataset.ai === activeAi);
+    b.disabled = !isHost;
+  });
+  waitTimerPicker?.querySelectorAll('.mini-opt').forEach((b) => {
+    b.classList.toggle('active', Number(b.dataset.timer) === activeTimer);
+    b.disabled = !isHost;
+  });
 
   // Trio Simple/Spicy toggle in Waiting Room
   waitTrioVariant.classList.toggle('hidden', !isTrio);
@@ -3788,10 +4159,10 @@ function renderWaitingRoom() {
       ? `🎲 Iniciar Partida (${tSeats} jug. · ${g.teamCount || 2} equipos)`
       : `🎲 Iniciar Partida (${tSeats} jugadores con Bots IA)`;
   } else {
-    btnStartBots.querySelector('span').textContent = '🎲 Iniciar Partida (completar con Bots IA)';
+    btnStartBots.querySelector('span').textContent = `🎲 Iniciar Partida (${displaySlots} jugadores · completar con Bots IA)`;
   }
   btnStartBots.classList.toggle('hidden', !isHost);
-  btnStartHumans.classList.toggle('hidden', !isHost || g.players.length < 2);
+  btnStartHumans.classList.toggle('hidden', !isHost || g.players.length < minSeats);
   waitHostNote.classList.toggle('hidden', isHost);
 }
 
@@ -3909,6 +4280,7 @@ function renderFujiHUD() {
       ? `linear-gradient(180deg, rgba(11,17,32,0.18) 0%, rgba(11,17,32,0.34) 55%, rgba(11,17,32,0.92) 100%), url('${fArt}') center/cover`
       : `linear-gradient(155deg, ${st.bg}, #0b1120)`;
     btn.style.borderColor = canPlay ? (existing ? '#facc15' : st.border) : 'rgba(255,255,255,0.2)';
+    btn.style.position = 'relative';
     if (fArt) {
       btn.style.width = '112px';
       btn.style.minHeight = '126px';
@@ -3917,7 +4289,8 @@ function renderFujiHUD() {
     }
     btn.title = `${v} · ${st.title} (${st.tier})`;
     btn.innerHTML = `
-      <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
+      <span class="hand-card-zoom-btn" data-fuji-zoom="1" title="Ver carta en grande">🔍</span>
+      <div style="width:100%;display:flex;justify-content:space-between;align-items:center;padding-right:20px;">
         <span class="trio-card-num" style="font-size:24px;line-height:1;color:${v >= 16 ? '#fde047' : '#fff'};text-shadow:0 2px 8px rgba(0,0,0,0.98);">${v}</span>
         <span style="font-size:16px;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.9));">${st.emoji}</span>
       </div>
@@ -3926,6 +4299,21 @@ function renderFujiHUD() {
         ${tagHtml}
       </div>
     `;
+    btn.querySelector('[data-fuji-zoom]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      openGenericCardPreviewModal({
+        badge: `FUJI FLUSH · ${st.tier.toUpperCase()}`,
+        pill: `${v}`,
+        title: `${st.emoji} ${v} · ${st.title}`,
+        desc: `Hay ×${copies} copia(s) del ${v} en el mazo. Si otros jugadores juegan el mismo número, sumáis vuestras fuerzas en una alianza; cuando el líder vuelve a jugar, todos los aliados descartan sin robar.`,
+        footerLeft: existing ? `🔥 En mesa ahora: alianza = ${existing.total}` : `🗻 Fuerza individual: ${v}`,
+        artUrl: fArt,
+        accent: st.border,
+        bg: st.bg,
+        emoji: st.emoji
+      });
+    });
     if (canPlay) {
       btn.addEventListener('click', () => client.send({ type: 'fuji_play', cardUid: card.uid }));
     }
@@ -4074,6 +4462,7 @@ function renderTrioHUD() {
         ? `linear-gradient(180deg, rgba(11,17,32,0.42) 0%, rgba(11,17,32,0.88) 100%), url('${tArt}') center/cover`
         : `linear-gradient(155deg, ${def.bg}, #0b1120)`;
       el.style.borderColor = actionable ? '#facc15' : def.color;
+      el.style.position = 'relative';
       if (tArt) el.style.width = '102px';
 
       const edgeLabel = isMin && isMax ? '↓/↑ Tocar' : isMin ? '↓ Menor' : isMax ? '↑ Mayor' : '';
@@ -4082,10 +4471,29 @@ function renderTrioHUD() {
         : `<div class="trio-card-spicy">${def.isGolden ? '👑 GANA' : `🌶️ ${linked.join('·')}`}</div>`;
 
       el.innerHTML = `
+        <span class="hand-card-zoom-btn" data-trio-zoom="1" title="Ver carta en grande">🔍</span>
         <div class="trio-card-num" style="color:${def.isGolden ? '#fde047' : '#fff'};text-shadow:0 2px 6px rgba(0,0,0,0.95);">${card.value}</div>
         <div class="trio-card-emoji" style="text-shadow:0 2px 6px rgba(0,0,0,0.9);">${def.emoji}</div>
         ${bottomBadge}
       `;
+
+      el.querySelector('[data-trio-zoom]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        openGenericCardPreviewModal({
+          badge: `TRÍO · CARTA ${card.value}`,
+          pill: `${card.value}`,
+          title: `${def.emoji} ${card.value} · ${def.name}`,
+          desc: def.isGolden
+            ? '¡El 7 Dorado! Consigue el Trío de Sietes para ganar la partida instantáneamente en cualquier modo.'
+            : `Reúne las 3 copias del ${card.value} para ganar su Trío. En modo Picante conecta con: ${linked.join(' · ')}.`,
+          footerLeft: def.isGolden ? '👑 Victoria Instantánea' : `🌶️ Enlaces Picantes: ${linked.join(' · ')}`,
+          artUrl: tArt,
+          accent: def.color,
+          bg: def.bg,
+          emoji: def.emoji
+        });
+      });
 
       if (actionable) {
         el.addEventListener('click', () => {
@@ -4556,6 +4964,7 @@ function renderVictoryModal() {
   }
   if (!appState.victoryConfettiFired) {
     appState.victoryConfettiFired = true;
+    sfx.playWin();
     spawnVictoryConfetti();
   }
   victoryModal.classList.remove('hidden');
@@ -4835,6 +5244,44 @@ function initUI() {
     client.send({ type: 'codenames_set_mode', mode: 'pictures' });
   });
 
+  // Universal AI Difficulty & Turn Timer toggles (Lobby)
+  roomAiPicker?.querySelectorAll('.mini-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appState.aiDifficulty = btn.dataset.ai || 'normal';
+      safeSet('tag_ai_diff', appState.aiDifficulty);
+      sfx.playClick();
+      roomAiPicker.querySelectorAll('.mini-opt').forEach((b) => b.classList.toggle('active', b === btn));
+    });
+  });
+  roomTimerPicker?.querySelectorAll('.mini-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appState.turnTimerSec = Number(btn.dataset.timer) || 0;
+      safeSet('tag_turn_timer', String(appState.turnTimerSec));
+      sfx.playClick();
+      roomTimerPicker.querySelectorAll('.mini-opt').forEach((b) => b.classList.toggle('active', b === btn));
+    });
+  });
+
+  // Universal AI Difficulty & Turn Timer toggles (Waiting Room - Host)
+  waitAiPicker?.querySelectorAll('.mini-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      appState.aiDifficulty = btn.dataset.ai || 'normal';
+      safeSet('tag_ai_diff', appState.aiDifficulty);
+      sfx.playClick();
+      client.send({ type: 'set_room_config', aiDifficulty: appState.aiDifficulty });
+    });
+  });
+  waitTimerPicker?.querySelectorAll('.mini-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      appState.turnTimerSec = Number(btn.dataset.timer) || 0;
+      safeSet('tag_turn_timer', String(appState.turnTimerSec));
+      sfx.playClick();
+      client.send({ type: 'set_room_config', turnTimerSec: appState.turnTimerSec });
+    });
+  });
+
   const joinWithMode = (mode) => {
     lobbyError.classList.add('hidden');
     const name = inputName.value.trim() || 'Jugador';
@@ -4860,7 +5307,11 @@ function initUI() {
       bangMode: appState.bangMode,
       codenamesMode: appState.codenamesMode,
       hitsterPacks: appState.hitsterPacks,
-      hitsterConfig: hitsterConfigPayload
+      hitsterConfig: hitsterConfigPayload,
+      targetSeats: isHitster ? appState.hitsterConfig?.targetPlayers || 4 : getTargetSeatsForGame(appState.selectedGame),
+      aiDifficulty: appState.aiDifficulty,
+      turnTimerSec: appState.turnTimerSec,
+      spectate: mode === 'spectate'
     });
     if (!sentImmediately) {
       lobbyError.textContent = '⏳ Conectando con el servidor... entrarás en cuanto responda.';
@@ -4869,7 +5320,7 @@ function initUI() {
   };
 
   document.getElementById('btn-accept-invite').addEventListener('click', () => {
-    joinSpecificRoom(inputRoomCode.value.trim().toUpperCase());
+    joinSpecificRoom(inputRoomCode.value.trim().toUpperCase(), false);
   });
   btnHitsterLocalStart.addEventListener('click', () => joinWithMode('local'));
   document.getElementById('btn-play-solo').addEventListener('click', () => joinWithMode('solo'));
@@ -4882,6 +5333,15 @@ function initUI() {
       return;
     }
     joinWithMode('private');
+  });
+  btnSpectatePrivate?.addEventListener('click', () => {
+    const code = inputRoomCode.value.trim().toUpperCase();
+    if (!code) {
+      lobbyError.textContent = 'Escribe el código de la sala que quieres ver como espectador.';
+      lobbyError.classList.remove('hidden');
+      return;
+    }
+    joinSpecificRoom(code, true);
   });
 
   const shareInvite = async () => {
@@ -4915,7 +5375,7 @@ function initUI() {
     if (appState.selectedGame === 'hitster') {
       return appState.game?.targetPlayers || appState.hitsterConfig?.targetPlayers || 4;
     }
-    return GAMES_REGISTRY[appState.selectedGame]?.defaultBotsTotal || 4;
+    return appState.game?.roomConfig?.targetSeats || getTargetSeatsForGame(appState.selectedGame);
   };
   btnStartBots.addEventListener('click', () => client.send({ type: 'start_game', fillWithBots: true, totalSeats: getDefaultSeats() }));
   btnStartHumans.addEventListener('click', () => client.send({ type: 'start_game', fillWithBots: false }));
@@ -5174,29 +5634,72 @@ function initUI() {
     renderAll();
   });
 
+  // Tabletop SFX mute button & Quick Reactions popover
+  syncSfxButtonUI();
+  btnToggleSfx?.addEventListener('click', () => {
+    const muted = sfx.toggleMute();
+    syncSfxButtonUI();
+    showToast(muted ? '🔇 Sonidos de mesa silenciados' : '🔊 Sonidos de mesa activados');
+  });
+
+  btnReactions?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    reactionTray?.classList.toggle('hidden');
+    sfx.playClick();
+  });
+  reactionTray?.querySelectorAll('.reaction-opt').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const emoji = btn.dataset.emoji;
+      if (emoji) client.send({ type: 'reaction', emoji });
+      reactionTray.classList.add('hidden');
+    });
+  });
+  document.addEventListener('click', (e) => {
+    if (reactionTray && !reactionTray.classList.contains('hidden') && !e.target.closest('.reaction-anchor')) {
+      reactionTray.classList.add('hidden');
+    }
+  });
+
   // Camera buttons
+  const clearTopDownFlag = () => {
+    appState.topDownActive = false;
+    btnCamTopdown?.classList.remove('active');
+  };
   document.getElementById('btn-cam-table').addEventListener('click', () => {
+    clearTopDownFlag();
+    sfx.playClick();
     if (appState.selectedGame !== 'machikoro2' && cameraCtrl) {
-      cameraCtrl.desiredTarget.set(0, 0, appState.selectedGame === 'domino' ? 1.8 : appState.selectedGame === 'parchis' ? 3.6 : 0);
-      cameraCtrl.desiredDistance = appState.selectedGame === 'domino' ? 40 : appState.selectedGame === 'oca' ? 42 : appState.selectedGame === 'parchis' ? 56 : appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames' ? 50 : 47;
-      cameraCtrl.desiredPhi =
-        appState.selectedGame === 'oca'
-          ? 0.48
-          : appState.selectedGame === 'parchis'
-            ? 0.36
-          : appState.selectedGame === 'domino'
-            ? 0.50
-          : appState.selectedGame === 'iberia' ||
-        appState.selectedGame === 'catan' ||
-        appState.selectedGame === 'codenames' ||
-        appState.selectedGame === 'forbiddenisland'
-          ? 0.64
-          : 0.72;
+      const preset = getDefaultCameraPreset(appState.selectedGame);
+      cameraCtrl.desiredTarget.set(0, 0, preset.targetZ);
+      cameraCtrl.desiredDistance = preset.distance;
+      cameraCtrl.desiredPhi = preset.phi;
     } else {
       cameraCtrl?.focusTable(Math.max(0, appState.mySeatIndex));
     }
   });
+  btnCamTopdown?.addEventListener('click', () => {
+    if (!cameraCtrl) return;
+    sfx.playClick();
+    if (!appState.topDownActive) {
+      appState.savedCameraPhi = cameraCtrl.desiredPhi;
+      appState.topDownActive = true;
+      btnCamTopdown.classList.add('active');
+      const preset = getDefaultCameraPreset(appState.selectedGame);
+      cameraCtrl.desiredTarget.set(0, 0, appState.selectedGame === 'machikoro2' ? 0 : preset.targetZ);
+      cameraCtrl.desiredPhi = 0.14;
+      showToast('📐 Vista cenital activada');
+    } else {
+      appState.topDownActive = false;
+      btnCamTopdown.classList.remove('active');
+      const fallbackPhi = appState.selectedGame === 'machikoro2' ? 0.84 : getDefaultCameraPreset(appState.selectedGame).phi;
+      cameraCtrl.desiredPhi = Math.max(0.32, appState.savedCameraPhi || fallbackPhi);
+      showToast('🎥 Vista 3D angular restaurada');
+    }
+  });
   document.getElementById('btn-cam-my-town').addEventListener('click', () => {
+    clearTopDownFlag();
+    sfx.playClick();
     if (appState.selectedGame !== 'machikoro2' && cameraCtrl) {
       cameraCtrl.desiredTarget.set(0, 0, 10);
       cameraCtrl.desiredDistance = 26;
@@ -5205,8 +5708,15 @@ function initUI() {
       cameraCtrl?.focusSeat(Math.max(0, appState.mySeatIndex));
     }
   });
-  document.getElementById('btn-cam-dice').addEventListener('click', () => cameraCtrl?.focusDice());
-  document.getElementById('btn-cam-rotate').addEventListener('click', () => cameraCtrl?.rotateStep(45));
+  document.getElementById('btn-cam-dice').addEventListener('click', () => {
+    clearTopDownFlag();
+    sfx.playClick();
+    cameraCtrl?.focusDice();
+  });
+  document.getElementById('btn-cam-rotate').addEventListener('click', () => {
+    sfx.playClick();
+    cameraCtrl?.rotateStep(45);
+  });
 
   document.getElementById('btn-toggle-quality').addEventListener('click', () => {
     if (!mkScene) return;
@@ -5230,7 +5740,11 @@ function initUI() {
     if (e.target.id === 'rules-modal') closeRulesModal();
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeRulesModal();
+    if (e.key === 'Escape') {
+      closeRulesModal();
+      closeCardPreviewModal();
+      reactionTray?.classList.add('hidden');
+    }
   });
 
   const tabLog = document.getElementById('tab-log');

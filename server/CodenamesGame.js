@@ -44,7 +44,10 @@ export class CodenamesGame extends BaseTableGame {
 
     const targetCount = fillWithBots
       ? Math.max(4, Math.min(8, Math.max(humans.length, totalSeats || 4)))
-      : Math.max(2, Math.min(8, humans.length));
+      : Math.max(4, Math.min(8, humans.length));
+    if (!fillWithBots && humans.length < 4) {
+      return { ok: false, error: 'Código Secreto necesita al menos 4 jugadores (o pulsa completar con Bots IA).' };
+    }
 
     this.players = [];
     // Assign alternating teams (Red / Blue). In Solo (1 human), put human as Red Operative + Bot Red Spymaster so human guesses fun clues immediately!

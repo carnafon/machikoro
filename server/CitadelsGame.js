@@ -10,6 +10,7 @@ export class CitadelsGame extends BaseTableGame {
     this.deck = [];
     this.crownSeat = 0;
     this.availableRoles = [];
+    this.hiddenDiscardedRole = null;
     this.draftOrder = [];
     this.draftCursor = 0;
     this.activeRank = 0;
@@ -82,9 +83,9 @@ export class CitadelsGame extends BaseTableGame {
       p.role = null;
       p.roleRevealed = false;
     }
-    // Discard 1 hidden role so players can't be 100% certain
+    // Discard 1 hidden role so players can't be 100% certain (official 7p rule: handed to 7th player to pick from 2!)
     const roles = shuffle(CITADELS_ROLES.map((r) => ({ ...r })));
-    roles.pop();
+    this.hiddenDiscardedRole = roles.pop() || null;
     this.availableRoles = roles.sort((a, b) => a.rank - b.rank);
     this.draftOrder = this.players.map((_, i) => (this.crownSeat + i) % this.players.length);
     this.draftCursor = 0;
@@ -112,6 +113,12 @@ export class CitadelsGame extends BaseTableGame {
       this.activeRank = 0;
       this.advanceToNextRole();
     } else {
+      // Official 7-player Citadels rule: 7th player receives the hidden discarded role to choose between 2 cards!
+      if (this.players.length === 7 && this.draftCursor === 6 && this.hiddenDiscardedRole) {
+        this.availableRoles.push(this.hiddenDiscardedRole);
+        this.availableRoles.sort((a, b) => a.rank - b.rank);
+        this.hiddenDiscardedRole = null;
+      }
       this.turnIndex = this.draftOrder[this.draftCursor];
     }
     this.lastActivity = Date.now();
@@ -143,6 +150,7 @@ export class CitadelsGame extends BaseTableGame {
       if (rk === 4) this.crownSeat = holder.seatIndex; // King takes Crown!
       if (rk === 6) holder.gold += 1; // Merchant bonus +1 gold!
       if (rk === 7) { // Architect draws 2 extra cards!
+        if (this.deck.length < 2) this.deck.push(...this.makeDeck());
         for (let i = 0; i < 2; i++) if (this.deck.length) holder.hand.push(this.deck.pop());
       }
       if (holder.role.districtColor) {
@@ -220,7 +228,9 @@ export class CitadelsGame extends BaseTableGame {
         this.pushLog(`🧙 El Mago (${p.name}) intercambia toda su mano con ${target.name}!`, '#a855f7');
       } else {
         const n = p.hand.length;
-        p.hand = this.deck.splice(0, Math.max(1, n));
+        const drawN = Math.max(1, n);
+        if (this.deck.length < drawN) this.deck.push(...this.makeDeck());
+        p.hand = this.deck.splice(0, drawN);
         this.pushLog(`🧙 El Mago (${p.name}) renueva su mano del mazo.`, '#a855f7');
       }
     } else if (rk === 8) { // Warlord destroy
@@ -293,10 +303,25 @@ export class CitadelsGame extends BaseTableGame {
   }
 
   stepAI() {
+    const diff = this.aiDifficulty || 'normal';
     if (this.phase === 'draft_role') {
       const p = this.currentPlayer();
       if (!p || !p.isAI || !this.availableRoles.length) return false;
-      const pick = this.availableRoles[Math.floor(Math.random() * this.availableRoles.length)];
+      let pick = this.availableRoles[Math.floor(Math.random() * this.availableRoles.length)];
+      if (diff === 'hard') {
+        // Strategic AI prefers Merchant/Architect/King/Thief based on gold & hand!
+        const scored = this.availableRoles.map((r) => {
+          let sc = 0;
+          if (r.rank === 7 && p.gold >= 4) sc += 5;
+          if (r.rank === 6) sc += 4 + p.city.filter((d) => d.color === 'trade').length * 2;
+          if (r.rank === 4) sc += 3 + p.city.filter((d) => d.color === 'noble').length * 2;
+          if (r.rank === 2 && p.gold <= 2) sc += 4;
+          if (r.rank === 3 && p.hand.length <= 1) sc += 4;
+          if (r.rank === 1) sc += 2;
+          return { r, sc };
+        }).sort((a, b) => b.sc - a.sc);
+        pick = scored[0].r;
+      }
       this.pickRole(p.id, pick.rank);
       return true;
     }
@@ -304,19 +329,33 @@ export class CitadelsGame extends BaseTableGame {
       const p = this.currentPlayer();
       if (!p || !p.isAI) return false;
       if (!this.hasTakenIncome) {
-        this.takeIncome(p.id, p.hand.length < 2 ? 'cards' : 'gold');
+        const wantCards = diff === 'easy' ? Math.random() < 0.45 : p.hand.length < 2;
+        this.takeIncome(p.id, wantCards ? 'cards' : 'gold');
         return true;
       }
       if (!this.hasUsedPower && p.role) {
-        if (p.role.rank === 1) { this.useRolePower(p.id, { targetRank: 4 + Math.floor(Math.random() * 4) }); return true; }
-        if (p.role.rank === 2) {
-          const targetR = [4, 6, 7, 8].find((r) => r !== this.murderedRank) || 6;
+        if (p.role.rank === 1) {
+          const targetR = diff === 'hard' ? [7, 6, 4, 2][Math.floor(Math.random() * 4)] : 4 + Math.floor(Math.random() * 4);
           this.useRolePower(p.id, { targetRank: targetR });
           return true;
         }
+        if (p.role.rank === 2) {
+          const targetR = [6, 7, 4, 8].find((r) => r !== this.murderedRank) || 6;
+          this.useRolePower(p.id, { targetRank: targetR });
+          return true;
+        }
+        if (p.role.rank === 3 && diff === 'hard' && p.hand.length <= 1) {
+          const richestHand = this.players.filter((pl) => pl.id !== p.id).sort((a, b) => b.hand.length - a.hand.length)[0];
+          if (richestHand && richestHand.hand.length >= 3) {
+            this.useRolePower(p.id, { targetSeat: richestHand.seatIndex });
+            return true;
+          }
+        }
       }
       if (this.buildsLeft > 0) {
-        const buildable = p.hand.filter((c) => c.cost <= p.gold && !p.city.some((d) => d.id === c.id)).sort((a, b) => b.vp - a.vp);
+        const buildable = p.hand
+          .filter((c) => c.cost <= p.gold && !p.city.some((d) => d.id === c.id))
+          .sort((a, b) => (diff === 'easy' ? a.vp - b.vp : b.vp - a.vp));
         if (buildable.length > 0) {
           this.buildDistrict(p.id, buildable[0].uid);
           return true;

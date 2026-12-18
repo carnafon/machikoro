@@ -45,7 +45,10 @@ export const extraUIState = {
   guestsMotive: GUESTS_MOTIVES[0].id,
   splendorSelectedGems: [],
   codenamesClueWord: '',
-  codenamesClueCount: 2
+  codenamesClueCount: 2,
+  codenamesArmedIdx: null,
+  codenamesArmedAt: 0,
+  guestsConfirmArmedAt: 0
 };
 
 export function resetExtraUI() {
@@ -60,6 +63,9 @@ export function resetExtraUI() {
   extraUIState.sushiSecondUid = null;
   extraUIState.islandMode = 'move';
   extraUIState.splendorSelectedGems = [];
+  extraUIState.codenamesArmedIdx = null;
+  extraUIState.codenamesArmedAt = 0;
+  extraUIState.guestsConfirmArmedAt = 0;
   hitsterAudio.stop();
 }
 
@@ -1869,6 +1875,7 @@ function renderAwkwardGuests(g, me, mine, els, send, _toast, setTabs, rerender, 
       }
       sel.addEventListener('change', () => {
         extraUIState[key] = sel.value;
+        extraUIState.guestsConfirmArmedAt = 0;
         rerender();
       });
       box.appendChild(sel);
@@ -1879,18 +1886,33 @@ function renderAwkwardGuests(g, me, mine, els, send, _toast, setTabs, rerender, 
       makeSel('Arma', GUESTS_WEAPONS, 'guestsWeapon'),
       makeSel('Móvil', GUESTS_MOTIVES, 'guestsMotive')
     );
+    const isArmed = Boolean(extraUIState.guestsConfirmArmedAt && Date.now() - extraUIState.guestsConfirmArmedAt < 4500);
     const bAcc = document.createElement('button');
-    bAcc.className = 'act-btn act-roll-2';
-    bAcc.disabled = !mine || g.phase !== 'playing';
-    bAcc.textContent = '⚖️ ¡RESOLVER EL CRIMEN!';
-    bAcc.addEventListener('click', () =>
+    bAcc.className = `act-btn act-roll-2 ${isArmed ? 'confirm-armed' : ''}`;
+    bAcc.disabled = !mine || g.phase !== 'playing' || Boolean(g.isSpectator);
+    bAcc.textContent = isArmed ? '⚠️ CONFIRMAR ACUSACIÓN FINAL (2/2)' : '⚖️ ¡RESOLVER EL CRIMEN!';
+    bAcc.addEventListener('click', () => {
+      const stillArmed = extraUIState.guestsConfirmArmedAt && Date.now() - extraUIState.guestsConfirmArmedAt < 4500;
+      if (!stillArmed) {
+        const armedStamp = Date.now();
+        extraUIState.guestsConfirmArmedAt = armedStamp;
+        rerender();
+        setTimeout(() => {
+          if (extraUIState.guestsConfirmArmedAt === armedStamp) {
+            extraUIState.guestsConfirmArmedAt = 0;
+            rerender();
+          }
+        }, 4600);
+        return;
+      }
+      extraUIState.guestsConfirmArmedAt = 0;
       send({
         type: 'guests_solve',
         killerId: extraUIState.guestsKiller,
         weaponId: extraUIState.guestsWeapon,
         motiveId: extraUIState.guestsMotive
-      })
-    );
+      });
+    });
     wrap.appendChild(bAcc);
     extraDockContent.appendChild(wrap);
   }
@@ -2160,7 +2182,7 @@ function renderCodenames(g, me, els, send, _toast, setTabs, openCardPreview) {
     `;
     const bSend = document.createElement('button');
     bSend.className = 'act-btn act-roll-2';
-    bSend.disabled = !(g.phase === 'clue' && isMyTeamTurn && iAmSpymaster);
+    bSend.disabled = !(g.phase === 'clue' && isMyTeamTurn && iAmSpymaster && !g.isSpectator);
     bSend.textContent = '📤 Enviar Pista';
     bSend.addEventListener('click', () => {
       const w = form.querySelector('#cod-clue-word').value.trim();
@@ -2174,7 +2196,27 @@ function renderCodenames(g, me, els, send, _toast, setTabs, openCardPreview) {
     grid.style.cssText = isPics
       ? 'display:grid;grid-template-columns:repeat(5,minmax(122px,1fr));gap:6px;width:100%;padding:4px;'
       : 'display:grid;grid-template-columns:repeat(5,minmax(108px,1fr));gap:6px;width:100%;padding:4px;';
-    const canGuess = g.phase === 'guess' && isMyTeamTurn && !iAmSpymaster;
+    const canGuess = !g.isSpectator && g.phase === 'guess' && isMyTeamTurn && !iAmSpymaster;
+    const handleCodenamesTap = (c) => {
+      const now = Date.now();
+      const stillArmed = extraUIState.codenamesArmedIdx === c.index && now - extraUIState.codenamesArmedAt < 4500;
+      if (!stillArmed) {
+        extraUIState.codenamesArmedIdx = c.index;
+        extraUIState.codenamesArmedAt = now;
+        rerender();
+        setTimeout(() => {
+          if (extraUIState.codenamesArmedIdx === c.index && extraUIState.codenamesArmedAt === now) {
+            extraUIState.codenamesArmedIdx = null;
+            extraUIState.codenamesArmedAt = 0;
+            rerender();
+          }
+        }, 4600);
+        return;
+      }
+      extraUIState.codenamesArmedIdx = null;
+      extraUIState.codenamesArmedAt = 0;
+      send({ type: 'codenames_guess', cardIndex: c.index });
+    };
     const bgMap = {
       red: '#7f1d1d',
       blue: '#1e3a8a',
@@ -2192,15 +2234,22 @@ function renderCodenames(g, me, els, send, _toast, setTabs, openCardPreview) {
     const badgeEmoji = { red: '🔴', blue: '🔵', neutral: '🟡', assassin: '☠️', hidden: '' };
 
     for (const c of g.board || []) {
+      const isArmed =
+        canGuess &&
+        !c.revealed &&
+        extraUIState.codenamesArmedIdx === c.index &&
+        Date.now() - extraUIState.codenamesArmedAt < 4500;
       if (isPics && c.artId) {
         const artUrl = getGameArtUrl('codenames', c.artId);
         const cardEl = document.createElement('div');
+        if (isArmed) cardEl.className = 'confirm-armed';
         cardEl.style.cssText = `position:relative;border-radius:10px;overflow:hidden;border:3px solid ${bdMap[c.team]};background:${bgMap[c.team]};cursor:${canGuess && !c.revealed ? 'pointer' : 'default'};height:84px;box-shadow:0 3px 10px rgba(0,0,0,0.4);`;
         cardEl.innerHTML = `
           ${artUrl ? `<img src="${artUrl}" alt="Imagen ${c.word}" style="width:100%;height:100%;object-fit:cover;display:block;opacity:${c.revealed ? 0.36 : 1};" loading="lazy" />` : ''}
           <span style="position:absolute;top:3px;left:4px;background:rgba(15,23,42,0.86);color:#f8fafc;border:1px solid ${bdMap[c.team]};border-radius:6px;padding:1px 5px;font-size:10px;font-weight:800;">${c.word}${c.team !== 'hidden' ? ` ${badgeEmoji[c.team]}` : ''}</span>
           ${c.revealed ? `<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px;text-align:center;font-weight:900;font-size:11px;color:#fff;text-shadow:0 2px 6px #000;"><span>${badgeEmoji[c.team]} ${c.team === 'red' ? 'ROJO' : c.team === 'blue' ? 'AZUL' : c.team === 'assassin' ? 'ASESINO' : 'CIVIL'}</span>${c.label ? `<span style="font-size:9.5px;font-weight:700;opacity:0.9;">${c.label}</span>` : ''}</div>` : ''}
-          ${artUrl ? `<button type="button" data-art-zoom="1" title="Ampliar imagen" style="position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:6px;border:1px solid rgba(255,255,255,0.4);background:rgba(15,23,42,0.82);color:#fff;font-size:11px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;">🔍</button>` : ''}
+          ${isArmed ? `<div class="cn-confirm-badge"><span>⚠️ CONFIRMAR</span><span>Toca otra vez</span></div>` : ''}
+          ${artUrl ? `<button type="button" data-art-zoom="1" title="Ampliar imagen" style="position:absolute;top:3px;right:3px;z-index:7;width:22px;height:22px;border-radius:6px;border:1px solid rgba(255,255,255,0.4);background:rgba(15,23,42,0.82);color:#fff;font-size:11px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;">🔍</button>` : ''}
         `;
         attachArtZoom(cardEl, openCardPreview, {
           badge: `CÓDIGO SECRETO · IMAGEN ${c.word}`,
@@ -2216,16 +2265,17 @@ function renderCodenames(g, me, els, send, _toast, setTabs, openCardPreview) {
           emoji: '🖼️'
         });
         if (canGuess && !c.revealed) {
-          cardEl.addEventListener('click', () => send({ type: 'codenames_guess', cardIndex: c.index }));
+          cardEl.addEventListener('click', () => handleCodenamesTap(c));
         }
         grid.appendChild(cardEl);
       } else {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.style.cssText = `padding:8px 5px;border-radius:10px;border:2px solid ${bdMap[c.team]};background:${bgMap[c.team]};color:#fff;font-size:11px;font-weight:800;cursor:${canGuess && !c.revealed ? 'pointer' : 'default'};opacity:${c.revealed ? 0.58 : 1};`;
-        btn.textContent = `${c.revealed ? `${badgeEmoji[c.team]} ` : ''}${c.word}`;
+        if (isArmed) btn.className = 'confirm-armed';
+        btn.style.cssText = `position:relative;padding:8px 5px;border-radius:10px;border:2px solid ${bdMap[c.team]};background:${bgMap[c.team]};color:#fff;font-size:11px;font-weight:800;cursor:${canGuess && !c.revealed ? 'pointer' : 'default'};opacity:${c.revealed ? 0.58 : 1};`;
+        btn.textContent = isArmed ? `⚠️ Confirmar: ${c.word}` : `${c.revealed ? `${badgeEmoji[c.team]} ` : ''}${c.word}`;
         if (canGuess && !c.revealed) {
-          btn.addEventListener('click', () => send({ type: 'codenames_guess', cardIndex: c.index }));
+          btn.addEventListener('click', () => handleCodenamesTap(c));
         }
         grid.appendChild(btn);
       }

@@ -85,6 +85,26 @@ export class RoomManager {
     }
   }
 
+  makeRoomRecord(id, type, isPublic) {
+    const def = GAMES_REGISTRY[type] || GAMES_REGISTRY.machikoro2;
+    const game = createGameInstance(type, id, isPublic);
+    game.aiDifficulty = 'normal';
+    return {
+      id,
+      gameType: type,
+      game,
+      clients: new Map(),
+      spectators: new Map(), // playerId -> { ws, name }
+      targetSeats: def.defaultBotsTotal || 4,
+      aiDifficulty: 'normal', // 'easy' | 'normal' | 'hard'
+      turnTimerSec: 0,        // 0 (off) | 30 | 60
+      turnKey: '',
+      turnDeadlineAt: null,
+      lastAiStepAt: 0,
+      emptySince: null
+    };
+  }
+
   ensurePublicRoom(gameType = 'machikoro2') {
     const type = GAMES_REGISTRY[gameType] ? gameType : 'machikoro2';
     const maxP = GAMES_REGISTRY[type].maxPlayers;
@@ -107,13 +127,7 @@ export class RoomManager {
     let idx = 1;
     while (this.rooms.has(`${basePrefix}${idx}`)) idx++;
     const id = `${basePrefix}${idx}`;
-    const room = {
-      id,
-      gameType: type,
-      game: createGameInstance(type, id, true),
-      clients: new Map(),
-      emptySince: null
-    };
+    const room = this.makeRoomRecord(id, type, true);
     this.rooms.set(id, room);
     return room;
   }
@@ -124,18 +138,60 @@ export class RoomManager {
     while (this.rooms.has(code)) {
       code = generateRoomCode(type);
     }
-    const room = {
-      id: code,
-      gameType: type,
-      game: createGameInstance(type, code, false),
-      clients: new Map(),
-      emptySince: null
-    };
+    const room = this.makeRoomRecord(code, type, false);
     this.rooms.set(code, room);
     return room;
   }
 
-  joinRoom({ gameType, mode, roomCode, playerId, ws, name, color, sessionToken, variant, munchkinExpansions, bangMode, codenamesMode, hitsterPacks, hitsterConfig }) {
+  setRoomConfig(room, requesterId, { targetSeats, aiDifficulty, turnTimerSec } = {}) {
+    if (!room) return { ok: false, error: 'Sala no encontrada.' };
+    if (room.game.phase !== 'lobby' && room.game.phase !== 'finished') {
+      return { ok: false, error: 'Solo puedes cambiar la configuración antes de iniciar la partida.' };
+    }
+    if (requesterId && room.game.hostPlayerId && requesterId !== room.game.hostPlayerId && room.game.phase === 'lobby') {
+      return { ok: false, error: 'Solo el anfitrión puede cambiar la configuración de la mesa.' };
+    }
+    const def = GAMES_REGISTRY[room.gameType] || {};
+    const minP = def.minPlayers || 2;
+    const maxP = def.maxPlayers || 4;
+    const humanCount = (room.game.players || []).filter((p) => !p.isAI).length;
+
+    if (targetSeats !== undefined && targetSeats !== null) {
+      const n = Math.max(minP, Math.min(maxP, Math.max(humanCount, Number(targetSeats) || def.defaultBotsTotal || 4)));
+      room.targetSeats = n;
+    }
+    if (aiDifficulty && ['easy', 'normal', 'hard'].includes(aiDifficulty)) {
+      room.aiDifficulty = aiDifficulty;
+      room.game.aiDifficulty = aiDifficulty;
+    }
+    if (turnTimerSec !== undefined && turnTimerSec !== null) {
+      const t = [0, 30, 60].includes(Number(turnTimerSec)) ? Number(turnTimerSec) : 0;
+      room.turnTimerSec = t;
+    }
+    room.game.lastActivity = Date.now();
+    return { ok: true };
+  }
+
+  joinRoom({
+    gameType,
+    mode,
+    roomCode,
+    playerId,
+    ws,
+    name,
+    color,
+    sessionToken,
+    variant,
+    munchkinExpansions,
+    bangMode,
+    codenamesMode,
+    hitsterPacks,
+    hitsterConfig,
+    targetSeats,
+    aiDifficulty,
+    turnTimerSec,
+    spectate
+  }) {
     let room = null;
     const resolvedType = GAMES_REGISTRY[gameType]
       ? gameType
@@ -153,6 +209,10 @@ export class RoomManager {
       }
     };
 
+    const applyUniversalConfig = (targetRoom) => {
+      this.setRoomConfig(targetRoom, null, { targetSeats, aiDifficulty, turnTimerSec });
+    };
+
     if (mode === 'create' || mode === 'solo' || mode === 'local') {
       room = this.createPrivateRoom(resolvedType);
       if (resolvedType === 'trio' && variant === 'spicy') {
@@ -168,7 +228,8 @@ export class RoomManager {
         room.game.setMode(null, codenamesMode);
       }
       applyHitsterOptions(room.game, mode === 'local');
-    } else if ((mode === 'private' || mode === 'rejoin') && roomCode) {
+      applyUniversalConfig(room);
+    } else if ((mode === 'private' || mode === 'rejoin' || mode === 'spectate') && roomCode) {
       const normalized = String(roomCode).trim().toUpperCase().replace(/\s+/g, '');
       room = this.rooms.get(normalized);
       if (!room) {
@@ -187,12 +248,37 @@ export class RoomManager {
         if (resolvedType === 'codenames' && codenamesMode) room.game.setMode(null, codenamesMode);
         applyHitsterOptions(room.game, false);
         if (resolvedType === 'hitster') room.game.playMode = 'online';
+        applyUniversalConfig(room);
       }
     }
 
-    const res = room.game.addHumanPlayer(playerId, name, color, sessionToken);
-    if (!res.ok) return res;
+    const cleanName = (name || 'Espectador').trim().slice(0, 18);
 
+    // Explicit Spectator Mode!
+    if (mode === 'spectate' || spectate) {
+      room.spectators.set(playerId, { ws, name: cleanName });
+      room.emptySince = null;
+      if (typeof room.game.pushLog === 'function') {
+        room.game.pushLog(`👁️ ${cleanName} entró como espectador.`, '#94a3b8');
+      }
+      return { ok: true, room, seatIndex: -1, rejoined: false, spectator: true };
+    }
+
+    const res = room.game.addHumanPlayer(playerId, name, color, sessionToken);
+    if (!res.ok) {
+      // Automatic Spectator fallback when table is full/in-progress (except rejoin attempts)!
+      if (mode !== 'rejoin' && room.game.phase !== 'lobby') {
+        room.spectators.set(playerId, { ws, name: cleanName });
+        room.emptySince = null;
+        if (typeof room.game.pushLog === 'function') {
+          room.game.pushLog(`👁️ Mesa llena: ${cleanName} se une como espectador.`, '#94a3b8');
+        }
+        return { ok: true, room, seatIndex: -1, rejoined: false, spectator: true };
+      }
+      return res;
+    }
+
+    room.spectators.delete(playerId);
     for (const [oldPid, oldWs] of room.clients.entries()) {
       if (!room.game.players.some((p) => p.id === oldPid) && oldWs !== ws) {
         room.clients.delete(oldPid);
@@ -206,35 +292,50 @@ export class RoomManager {
       room.game.playMode = 'local';
       room.game.startGame(playerId, false, room.game.targetPlayers || 4);
     } else if (mode === 'solo') {
-      const defaultTotal = resolvedType === 'hitster'
+      const chosenTotal = resolvedType === 'hitster'
         ? room.game.targetPlayers || 4
-        : GAMES_REGISTRY[room.gameType]?.defaultBotsTotal || 4;
+        : room.targetSeats || GAMES_REGISTRY[room.gameType]?.defaultBotsTotal || 4;
       if (resolvedType === 'hitster') room.game.playMode = 'online';
-      room.game.startGame(playerId, true, defaultTotal);
+      room.game.startGame(playerId, true, chosenTotal);
     }
 
-    return { ok: true, room, seatIndex: res.seatIndex, rejoined: Boolean(res.rejoined) };
+    return { ok: true, room, seatIndex: res.seatIndex, rejoined: Boolean(res.rejoined), spectator: false };
   }
 
   leaveRoom(roomId, playerId) {
     const room = this.rooms.get(roomId);
     if (!room) return;
-    room.clients.delete(playerId);
-    room.game.markPlayerDisconnected(playerId);
+    if (room.spectators.has(playerId)) {
+      room.spectators.delete(playerId);
+    } else {
+      room.clients.delete(playerId);
+      room.game.markPlayerDisconnected(playerId);
+    }
 
-    if (room.clients.size === 0) {
+    if (room.clients.size === 0 && room.spectators.size === 0) {
       room.emptySince = Date.now();
     }
   }
 
   getStatePayloadFor(room, playerId) {
-    if (typeof room.game.getStateForPlayer === 'function') {
-      return room.game.getStateForPlayer(playerId);
-    }
-    return { gameType: room.gameType, ...room.game.getState() };
+    const base = typeof room.game.getStateForPlayer === 'function'
+      ? room.game.getStateForPlayer(playerId)
+      : { gameType: room.gameType, ...room.game.getState() };
+    return {
+      ...base,
+      roomConfig: {
+        targetSeats: room.targetSeats,
+        aiDifficulty: room.aiDifficulty,
+        turnTimerSec: room.turnTimerSec
+      },
+      turnDeadlineAt: room.turnDeadlineAt,
+      spectatorCount: room.spectators.size,
+      isSpectator: room.spectators.has(playerId)
+    };
   }
 
   broadcastState(room) {
+    this.syncTurnDeadline(room, Date.now());
     const events = room.game.drainEvents();
     for (const [pid, ws] of room.clients.entries()) {
       if (ws.readyState === 1) {
@@ -248,6 +349,18 @@ export class RoomManager {
         );
       }
     }
+    for (const [spid, spec] of room.spectators.entries()) {
+      if (spec.ws && spec.ws.readyState === 1) {
+        spec.ws.send(
+          JSON.stringify({
+            type: 'state',
+            gameType: room.gameType,
+            state: this.getStatePayloadFor(room, spid),
+            events
+          })
+        );
+      }
+    }
   }
 
   broadcast(room, message) {
@@ -255,31 +368,122 @@ export class RoomManager {
     for (const ws of room.clients.values()) {
       if (ws.readyState === 1) ws.send(payload);
     }
+    for (const spec of room.spectators.values()) {
+      if (spec.ws && spec.ws.readyState === 1) spec.ws.send(payload);
+    }
+  }
+
+  computeTurnKey(room) {
+    const g = room.game;
+    if (!g || g.phase === 'lobby' || g.phase === 'finished') return '';
+    return `${g.phase}|${g.turnIndex ?? ''}|${g.turnNumber ?? ''}|${g.activeTeam ?? ''}|${g.rollsUsed ?? ''}|${g.draftCursor ?? ''}|${g.pendingDiscardSeat ?? ''}`;
+  }
+
+  syncTurnDeadline(room, now) {
+    const g = room.game;
+    if (!room.turnTimerSec || !g || g.phase === 'lobby' || g.phase === 'finished') {
+      room.turnKey = '';
+      room.turnDeadlineAt = null;
+      return false;
+    }
+    const key = this.computeTurnKey(room);
+    if (key !== room.turnKey) {
+      room.turnKey = key;
+      room.turnDeadlineAt = now + room.turnTimerSec * 1000;
+      return true;
+    }
+    return false;
+  }
+
+  enforceTurnTimer(room, now) {
+    const g = room.game;
+    if (!room.turnTimerSec || !g || g.phase === 'lobby' || g.phase === 'finished') {
+      room.turnKey = '';
+      room.turnDeadlineAt = null;
+      return false;
+    }
+    if (this.syncTurnDeadline(room, now)) {
+      return true;
+    }
+    if (room.turnDeadlineAt && now >= room.turnDeadlineAt) {
+      // Auto-advance stalled human turn cleanly via temporary AI fallback!
+      const active = g.players?.[g.turnIndex];
+      let moved = false;
+      let autoActorName = null;
+      if (active && !active.isAI && typeof g.stepAI === 'function') {
+        active.isAI = true;
+        try {
+          moved = Boolean(g.stepAI());
+        } finally {
+          active.isAI = false;
+        }
+        if (moved) autoActorName = active.name;
+      }
+      if (!moved && typeof g.stepAI === 'function') {
+        // Simultaneous-turn, team-based, or draft-order games (Citadels draft, Codenames, Sushi Go, etc.)
+        const flipped = [];
+        for (const p of g.players || []) {
+          if (!p.isAI) {
+            p.isAI = true;
+            flipped.push(p);
+          }
+        }
+        try {
+          moved = Boolean(g.stepAI());
+        } finally {
+          for (const p of flipped) p.isAI = false;
+        }
+      }
+      if (moved && typeof g.pushLog === 'function') {
+        g.pushLog(
+          autoActorName
+            ? `⏱️ Tiempo agotado (${room.turnTimerSec}s): jugada automática para ${autoActorName}.`
+            : `⏱️ Tiempo agotado (${room.turnTimerSec}s): jugada automática realizada.`,
+          '#f59e0b'
+        );
+      }
+      room.turnKey = this.computeTurnKey(room);
+      room.turnDeadlineAt = room.turnKey ? now + room.turnTimerSec * 1000 : null;
+      return true;
+    }
+    return false;
   }
 
   stepAllAIAndCleanup() {
     const now = Date.now();
     for (const [id, room] of this.rooms.entries()) {
       const cleaned = room.game.cleanupStaleDisconnected();
-      if (cleaned && room.clients.size > 0) {
+      if (cleaned && (room.clients.size > 0 || room.spectators.size > 0)) {
         this.broadcastState(room);
       }
 
-      if (room.clients.size === 0 && room.emptySince) {
+      if (room.clients.size === 0 && room.spectators.size === 0 && room.emptySince) {
         const emptyFor = now - room.emptySince;
         if (!room.game.isPublic && emptyFor > EMPTY_PRIVATE_TTL_MS) {
           this.rooms.delete(id);
           continue;
         }
         if (room.game.isPublic && room.game.phase !== 'lobby' && emptyFor > 90000) {
-          room.game = createGameInstance(room.gameType, room.id, true);
-          room.emptySince = null;
+          const fresh = this.makeRoomRecord(room.id, room.gameType, true);
+          this.rooms.set(id, fresh);
           continue;
         }
       }
 
-      if (room.clients.size === 0) continue;
-      if (room.game.stepAI()) {
+      if (room.clients.size === 0 && room.spectators.size === 0) continue;
+
+      const aiCooldown = room.aiDifficulty === 'easy' ? 1100 : room.aiDifficulty === 'hard' ? 450 : 750;
+      let changed = false;
+      if (now - (room.lastAiStepAt || 0) >= aiCooldown) {
+        if (room.game.stepAI()) {
+          room.lastAiStepAt = now;
+          changed = true;
+        }
+      }
+      if (this.enforceTurnTimer(room, now)) {
+        changed = true;
+      }
+      if (changed) {
         this.broadcastState(room);
       }
     }
@@ -295,14 +499,23 @@ export class RoomManager {
       const canJoin =
         (room.game.phase === 'lobby' && room.game.players.length < maxP) ||
         (room.game.phase !== 'finished' && room.game.players.some((p) => p.isAI));
-      if (!canJoin && humans === 0) continue;
+      const canSpectate = room.game.phase !== 'lobby' && room.game.phase !== 'finished';
+      if (!canJoin && !canSpectate && humans === 0) continue;
+      let modeLabel = '';
+      if (room.gameType === 'bang') modeLabel = room.game.mode === 'dice' ? '🎲 Dados' : '🃏 Cartas';
+      else if (room.gameType === 'codenames') modeLabel = room.game.mode === 'pictures' ? '🖼️ Imágenes' : '📝 Palabras';
+      else if (room.gameType === 'trio') modeLabel = room.game.variant === 'spicy' ? '🌶️ Picante' : '🃏 Simple';
       list.push({
         id: room.id,
         gameType: room.gameType,
         phase: room.game.phase,
         humans,
         maxPlayers: maxP,
-        canJoin
+        targetSeats: room.targetSeats,
+        spectatorCount: room.spectators.size,
+        modeLabel,
+        canJoin,
+        canSpectate
       });
     }
     return list;
@@ -313,9 +526,10 @@ export class RoomManager {
     const byGame = {};
     for (const gid of Object.keys(GAMES_REGISTRY)) byGame[gid] = 0;
     for (const room of this.rooms.values()) {
-      totalPlayers += room.clients.size;
+      const count = room.clients.size + room.spectators.size;
+      totalPlayers += count;
       if (byGame[room.gameType] !== undefined) {
-        byGame[room.gameType] += room.clients.size;
+        byGame[room.gameType] += count;
       }
     }
     return {
