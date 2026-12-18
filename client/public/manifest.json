@@ -1,8 +1,10 @@
 {
+  "id": "/",
   "name": "Tabletop Ander Games",
   "short_name": "Ander Games",
-  "description": "Plataforma multijugador 3D de juegos de mesa en navegador: Machi Bilbao, Trío y más.",
+  "description": "30 juegos de mesa 3D multijugador en navegador: Machi Bilbao, Ciudadelas, Código Secreto, Catán, Parchís y más.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0c1220",
@@ -21,7 +23,8 @@
     {
       "src": "/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }

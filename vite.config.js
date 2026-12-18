@@ -13,7 +13,17 @@ export default defineConfig({
     outDir: path.resolve(__dirname, 'dist'),
     emptyOutDir: true,
     sourcemap: false,
-    chunkSizeWarningLimit: 900
+    chunkSizeWarningLimit: 700,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three')) return 'vendor-three';
+          if (id.includes('node_modules/qrcode')) return 'vendor-qr';
+          if (id.includes('shared/gameRules.js')) return 'game-rules';
+          if (id.includes('client/src/newGamesUI.js') || id.includes('client/src/moreGamesUI.js')) return 'extra-games-ui';
+        }
+      }
+    }
   },
   server: {
     host: '127.0.0.1',

@@ -418,6 +418,12 @@ wss.on('connection', (ws) => {
     }
 
     if (!currentRoom) return;
+    // Guard against stale room reference if player was kicked by host
+    if (!currentRoom.clients.has(playerId) && !currentRoom.spectators.has(playerId)) {
+      currentRoom = null;
+      ws.inRoom = false;
+      return;
+    }
     const game = currentRoom.game;
     let res = null;
 
@@ -467,6 +473,38 @@ wss.on('connection', (ws) => {
         aiDifficulty: msg.aiDifficulty,
         turnTimerSec: msg.turnTimerSec
       });
+    } else if (msg.type === 'switch_game') {
+      const sw = roomManager.switchRoomGame(currentRoom, playerId, msg.gameType);
+      if (!sw.ok) {
+        ws.send(JSON.stringify({ type: 'toast', level: 'error', text: sw.error }));
+      } else {
+        roomManager.broadcastRoomSwitched(currentRoom);
+        broadcastLobbyStats();
+      }
+      return;
+    } else if (msg.type === 'kick_player') {
+      const kr = roomManager.kickPlayer(currentRoom, playerId, msg.targetPlayerId);
+      if (!kr.ok) {
+        ws.send(JSON.stringify({ type: 'toast', level: 'error', text: kr.error }));
+      } else {
+        if (kr.kickedWs && kr.kickedWs.readyState === 1) {
+          kr.kickedWs.inRoom = false;
+          kr.kickedWs.send(
+            JSON.stringify({
+              type: 'kicked',
+              text: 'El anfitrión te ha retirado de la mesa.',
+              stats: roomManager.getStats()
+            })
+          );
+        }
+        roomManager.broadcastState(currentRoom);
+        broadcastLobbyStats();
+      }
+      return;
+    } else if (msg.type === 'transfer_host') {
+      res = roomManager.transferHost(currentRoom, playerId, msg.targetPlayerId);
+    } else if (msg.type === 'move_seat') {
+      res = roomManager.movePlayerSeat(currentRoom, playerId, msg.fromIndex, msg.toIndex);
     } else if (msg.type === 'start_game') {
       const defaultTotal = currentRoom.gameType === 'hitster'
         ? game.targetPlayers || 4

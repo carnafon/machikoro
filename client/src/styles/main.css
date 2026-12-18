@@ -3261,6 +3261,256 @@ body,
   }
 }
 
+/* ========================================================= */
+/* GAME NIGHT, QR INVITE, HOST SEAT CONTROLS & PWA INSTALL   */
+/* ========================================================= */
+
+.home-install-btn {
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(6, 182, 212, 0.22));
+  color: #a7f3d0;
+  border-radius: 12px;
+  padding: 9px 13px;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.14s, background 0.14s, border-color 0.14s;
+}
+
+.home-install-btn:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.42), rgba(6, 182, 212, 0.36));
+  border-color: #34d399;
+  color: #fff;
+}
+
+.invite-actions-row {
+  display: flex;
+  gap: 8px;
+}
+
+.wait-qr-box {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.qr-svg-wrap {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 8px;
+  line-height: 0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.qr-svg-wrap svg {
+  width: 184px;
+  height: 184px;
+  display: block;
+}
+
+.qr-loading {
+  color: #94a3b8;
+  font-size: 12px;
+  padding: 16px;
+}
+
+.wait-qr-caption {
+  font-size: 12px;
+  color: #cbd5e1;
+  text-align: center;
+}
+
+.wait-qr-caption strong {
+  color: #fde047;
+}
+
+/* Host micro-controls inside Waiting Room seat rows */
+.seat-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.seat-ctrl-btn {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(15, 23, 42, 0.72);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+
+.seat-ctrl-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #fff;
+}
+
+.seat-ctrl-btn.danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: rgba(248, 113, 113, 0.75);
+  color: #fecaca;
+}
+
+.seat-ctrl-btn.crown:hover:not(:disabled) {
+  background: rgba(250, 204, 21, 0.25);
+  border-color: rgba(250, 204, 21, 0.75);
+  color: #fef08a;
+}
+
+.seat-ctrl-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Game Night Cumulative Scoreboard */
+.session-night-box {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.15), rgba(30, 41, 59, 0.78));
+  border: 1px solid rgba(250, 204, 21, 0.38);
+  border-radius: 12px;
+  padding: 9px 11px;
+  margin-bottom: 10px;
+}
+
+.session-night-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #fde047;
+  margin-bottom: 6px;
+}
+
+.session-night-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.session-night-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.76);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-left-width: 3px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.session-night-pill .sn-wins {
+  color: #fde047;
+  font-family: 'Space Grotesk', sans-serif;
+}
+
+/* Switch Game Modal */
+.switch-game-card {
+  max-width: 560px;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.switch-game-search {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(15, 23, 42, 0.8);
+  color: #fff;
+  font-size: 13.5px;
+  margin-bottom: 10px;
+}
+
+.switch-game-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  overflow-y: auto;
+  max-height: 52vh;
+  padding-right: 3px;
+}
+
+.switch-game-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.72);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.14s, background 0.14s;
+}
+
+.switch-game-item:hover {
+  transform: translateY(-1px);
+  border-color: rgba(250, 204, 21, 0.65);
+  background: rgba(30, 41, 59, 0.92);
+}
+
+.switch-game-item.is-current {
+  border-color: #38bdf8;
+  background: rgba(14, 116, 144, 0.24);
+}
+
+.switch-game-item .sg-icon {
+  font-size: 22px;
+  flex-shrink: 0;
+}
+
+.switch-game-item .sg-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.switch-game-item .sg-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.switch-game-item .sg-sub {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.icon-btn.is-active {
+  background: rgba(56, 189, 248, 0.26);
+  border-color: rgba(56, 189, 248, 0.75);
+}
+
+@media (max-width: 560px) {
+  .switch-game-list {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 
 

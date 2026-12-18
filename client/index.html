@@ -81,6 +81,9 @@
                 <button type="button" id="btn-home-random" class="home-random-btn" title="Elegir un juego al azar de la lista actual">
                   🎲 Aleatorio
                 </button>
+                <button type="button" id="btn-install-pwa" class="home-install-btn hidden" title="Instalar Tabletop Ander Games como aplicación">
+                  📲 Instalar App
+                </button>
               </div>
             </div>
 
@@ -324,16 +327,29 @@
             </div>
           </div>
 
+          <!-- Game Night Session Scoreboard (shown once >=1 game finished in this room) -->
+          <div id="wait-session-night" class="session-night-box hidden"></div>
+
           <div id="waiting-seats" class="waiting-seats"></div>
 
           <div class="lobby-actions" style="margin-top:14px;">
-            <button id="btn-copy-invite" class="btn-secondary">🔗 Invitar amigos (Compartir / Copiar)</button>
+            <div class="invite-actions-row">
+              <button id="btn-copy-invite" class="btn-secondary" style="flex:1;">🔗 Invitar amigos</button>
+              <button type="button" id="btn-toggle-qr" class="btn-secondary" title="Mostrar código QR para unirte desde el móvil">📱 Código QR</button>
+            </div>
+            <div id="wait-qr-box" class="wait-qr-box hidden">
+              <div id="wait-qr-svg"></div>
+              <div class="wait-qr-caption">Escanea con la cámara del móvil para entrar a <strong id="wait-qr-code"></strong></div>
+            </div>
             <button id="btn-start-bots" class="btn-primary hidden">
               <span>🎲 Iniciar Partida (completar con Bots IA)</span>
               <small>Mesa completa lista al instante</small>
             </button>
             <button id="btn-start-humans" class="btn-accent hidden" style="padding:11px;">
               👥 Iniciar solo con jugadores sentados
+            </button>
+            <button type="button" id="btn-wait-switch-game" class="btn-secondary hidden">
+              🎲 Cambiar de juego en esta mesa
             </button>
             <div id="wait-host-note" class="lobby-subtitle" style="text-align:center;margin:4px 0 0;">
               Esperando a que el anfitrión inicie la partida...
@@ -367,6 +383,7 @@
               <span>🔗</span><span id="hud-room-id">SALA</span>
             </button>
             <button id="btn-toggle-log" class="icon-btn" title="Historial y Chat">💬</button>
+            <button id="btn-toggle-fullscreen" class="icon-btn" title="Pantalla completa">⛶</button>
             <button id="btn-toggle-quality" class="icon-btn" title="Calidad 3D">⚙️</button>
           </div>
         </header>
@@ -647,11 +664,38 @@
           <div class="lobby-badge">🏆 FIN DE LA PARTIDA</div>
           <h2 id="victory-title" class="lobby-title" style="font-size:28px;">¡Victoria!</h2>
           <p id="victory-reason" class="lobby-subtitle"></p>
-          <div id="victory-standings" class="waiting-seats" style="text-align:left;margin-bottom:16px;"></div>
+          <div id="victory-standings" class="waiting-seats" style="text-align:left;margin-bottom:12px;"></div>
+          <div id="victory-session-night" class="session-night-box hidden" style="text-align:left;margin-bottom:14px;"></div>
           <div class="lobby-actions">
             <button id="btn-rematch" class="btn-primary">🔄 Jugar Revancha</button>
+            <button type="button" id="btn-victory-switch-game" class="btn-secondary hidden">🎲 Cambiar de juego en esta mesa</button>
+            <button type="button" id="btn-copy-result" class="btn-secondary">📋 Copiar resultado (WhatsApp)</button>
             <button id="btn-victory-home" class="btn-secondary">🏠 Volver a Tabletop Ander Games</button>
           </div>
+        </div>
+      </div>
+
+      <!-- GAME NIGHT: SWITCH GAME IN SAME ROOM MODAL -->
+      <div id="switch-game-modal" class="overlay-screen hidden">
+        <div class="lobby-card switch-game-card">
+          <div class="rules-modal-top" style="margin-bottom:8px;">
+            <div>
+              <div class="lobby-badge" style="margin:0 0 4px;">🎲 NOCHE DE JUEGOS</div>
+              <h2 class="lobby-title" style="font-size:21px;margin:0;">Cambiar de <span>Juego</span></h2>
+            </div>
+            <button type="button" id="btn-close-switch-game" class="icon-btn" title="Cerrar">✕</button>
+          </div>
+          <p class="lobby-subtitle" style="margin-bottom:10px;">
+            Todos los jugadores de esta mesa saltarán juntos al nuevo juego conservando el chat y el marcador de la noche.
+          </p>
+          <input
+            id="switch-game-search"
+            type="search"
+            autocomplete="off"
+            placeholder="🔍 Buscar juego entre los 30 disponibles..."
+            class="switch-game-search"
+          />
+          <div id="switch-game-list" class="switch-game-list"></div>
         </div>
       </div>
 

@@ -101,7 +101,10 @@ export class RoomManager {
       turnKey: '',
       turnDeadlineAt: null,
       lastAiStepAt: 0,
-      emptySince: null
+      emptySince: null,
+      sessionScores: {},       // key -> { key, name, color, isAI, wins, gamesPlayed }
+      sessionGamesPlayed: 0,
+      lastFinishedSig: ''
     };
   }
 
@@ -170,6 +173,289 @@ export class RoomManager {
     }
     room.game.lastActivity = Date.now();
     return { ok: true };
+  }
+
+  // === HOST WAITING-ROOM CONTROLS (KICK, TRANSFER HOST, REORDER SEATS) ===
+
+  kickPlayer(room, requesterId, targetPlayerId) {
+    if (!room) return { ok: false, error: 'Sala no encontrada.' };
+    if (room.game.phase !== 'lobby') {
+      return { ok: false, error: 'Solo puedes expulsar jugadores en la sala de espera.' };
+    }
+    if (!requesterId || room.game.hostPlayerId !== requesterId) {
+      return { ok: false, error: 'Solo el anfitrión puede expulsar jugadores.' };
+    }
+    if (!targetPlayerId || targetPlayerId === requesterId) {
+      return { ok: false, error: 'No puedes expulsarte a ti mismo.' };
+    }
+    const idx = (room.game.players || []).findIndex((p) => p.id === targetPlayerId);
+    if (idx < 0) return { ok: false, error: 'Jugador no encontrado en la mesa.' };
+    const [removed] = room.game.players.splice(idx, 1);
+    room.game.players.forEach((p, i) => {
+      p.seatIndex = i;
+    });
+    const kickedWs = room.clients.get(targetPlayerId) || null;
+    room.clients.delete(targetPlayerId);
+    if (typeof room.game.pushLog === 'function') {
+      room.game.pushLog(`🚪 ${removed.name} fue retirado de la mesa por el anfitrión.`, '#f87171');
+    }
+    room.game.lastActivity = Date.now();
+    return { ok: true, kickedWs, kickedName: removed.name };
+  }
+
+  transferHost(room, requesterId, targetPlayerId) {
+    if (!room) return { ok: false, error: 'Sala no encontrada.' };
+    if (!requesterId || room.game.hostPlayerId !== requesterId) {
+      return { ok: false, error: 'Solo el anfitrión actual puede ceder la corona.' };
+    }
+    if (!targetPlayerId || targetPlayerId === requesterId) {
+      return { ok: false, error: 'Ya eres el anfitrión de la mesa.' };
+    }
+    const target = (room.game.players || []).find((p) => p.id === targetPlayerId && !p.isAI);
+    if (!target) return { ok: false, error: 'El nuevo anfitrión debe ser un jugador humano en la mesa.' };
+    room.game.hostPlayerId = target.id;
+    if (typeof room.game.pushLog === 'function') {
+      room.game.pushLog(`👑 ${target.name} es ahora el anfitrión de la mesa.`, '#facc15');
+    }
+    room.game.lastActivity = Date.now();
+    return { ok: true, newHostName: target.name };
+  }
+
+  movePlayerSeat(room, requesterId, fromIndex, toIndex) {
+    if (!room) return { ok: false, error: 'Sala no encontrada.' };
+    if (room.game.phase !== 'lobby') {
+      return { ok: false, error: 'Solo puedes reordenar asientos en la sala de espera.' };
+    }
+    if (!requesterId || room.game.hostPlayerId !== requesterId) {
+      return { ok: false, error: 'Solo el anfitrión puede cambiar el orden de asientos.' };
+    }
+    const players = room.game.players || [];
+    const a = Number(fromIndex);
+    const b = Number(toIndex);
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || a >= players.length || b >= players.length || a === b) {
+      return { ok: false, error: 'Movimiento de asiento inválido.' };
+    }
+    const tmp = players[a];
+    players[a] = players[b];
+    players[b] = tmp;
+    players.forEach((p, i) => {
+      p.seatIndex = i;
+    });
+    room.game.lastActivity = Date.now();
+    return { ok: true };
+  }
+
+  // === GAME NIGHT: SESSION SCOREBOARD & SWITCH GAME IN SAME ROOM ===
+
+  extractWinningSeats(room) {
+    const g = room.game;
+    const winSeats = new Set();
+    if (!g || g.phase !== 'finished') return winSeats;
+
+    if (Array.isArray(g.winnerSeats) && g.winnerSeats.length > 0) {
+      for (const s of g.winnerSeats) {
+        if (typeof s === 'number' && s >= 0) winSeats.add(s);
+      }
+      return winSeats;
+    }
+    if (room.gameType === 'forbiddenisland') {
+      if (g.coopWon) {
+        for (const p of g.players || []) winSeats.add(p.seatIndex);
+      }
+      return winSeats;
+    }
+    if (room.gameType === 'hitster' && g.teamMode && g.winnerTeamId) {
+      for (const p of g.players || []) {
+        if (p.teamId === g.winnerTeamId) winSeats.add(p.seatIndex);
+      }
+      return winSeats;
+    }
+    if (room.gameType === 'mus') {
+      const winPair = typeof g.winnerSeat === 'number' ? g.winnerSeat : g.pairScores?.[0] >= g.pairScores?.[1] ? 0 : 1;
+      for (const p of g.players || []) {
+        if (p.pair === winPair) winSeats.add(p.seatIndex);
+      }
+      return winSeats;
+    }
+    if (room.gameType === 'codenames') {
+      const reason = String(g.winReason || '').toLowerCase();
+      const winTeam = reason.includes('azul') ? 'blue' : reason.includes('rojo') ? 'red' : null;
+      if (winTeam) {
+        for (const p of g.players || []) {
+          if (p.team === winTeam) winSeats.add(p.seatIndex);
+        }
+        return winSeats;
+      }
+    }
+    if (typeof g.winnerSeat === 'number' && g.winnerSeat >= 0) {
+      winSeats.add(g.winnerSeat);
+    }
+    return winSeats;
+  }
+
+  recordSessionResult(room) {
+    const g = room?.game;
+    if (!g) return;
+    if (g.phase !== 'finished') {
+      room.lastFinishedSig = '';
+      return;
+    }
+    const sig = `${room.gameType}|${g.winReason || ''}|${g.turnNumber || 0}|${g.round || 0}|${(g.players || []).length}`;
+    if (sig === room.lastFinishedSig) return;
+    room.lastFinishedSig = sig;
+    room.sessionGamesPlayed = (room.sessionGamesPlayed || 0) + 1;
+
+    const winners = this.extractWinningSeats(room);
+    for (const p of g.players || []) {
+      const cleanName = String(p.name || 'Jugador').trim();
+      const key = p.isAI ? `ai:${cleanName}` : p.sessionToken || `h:${cleanName.toLowerCase()}`;
+      if (!room.sessionScores[key]) {
+        room.sessionScores[key] = {
+          key,
+          name: cleanName,
+          color: p.color || '#38bdf8',
+          isAI: Boolean(p.isAI),
+          wins: 0,
+          gamesPlayed: 0
+        };
+      } else {
+        room.sessionScores[key].name = cleanName;
+        if (p.color) room.sessionScores[key].color = p.color;
+      }
+      room.sessionScores[key].gamesPlayed += 1;
+      if (winners.has(p.seatIndex)) {
+        room.sessionScores[key].wins += 1;
+      }
+    }
+  }
+
+  getSessionNightPayload(room) {
+    const standings = Object.values(room.sessionScores || {})
+      .sort((a, b) => b.wins - a.wins || Number(a.isAI) - Number(b.isAI) || b.gamesPlayed - a.gamesPlayed)
+      .slice(0, 12);
+    return {
+      gamesPlayed: room.sessionGamesPlayed || 0,
+      standings
+    };
+  }
+
+  switchRoomGame(room, requesterId, nextGameType) {
+    if (!room) return { ok: false, error: 'Sala no encontrada.' };
+    const nextDef = GAMES_REGISTRY[nextGameType];
+    if (!nextDef) return { ok: false, error: 'Juego no reconocido.' };
+    if (room.game.phase !== 'lobby' && room.game.phase !== 'finished') {
+      return { ok: false, error: 'Termina la partida actual antes de cambiar de juego.' };
+    }
+    if (requesterId && room.game.hostPlayerId && requesterId !== room.game.hostPlayerId) {
+      return { ok: false, error: 'Solo el anfitrión puede cambiar de juego en esta mesa.' };
+    }
+
+    // Make sure finished game is accounted in the session scoreboard before resetting!
+    this.recordSessionResult(room);
+
+    const prevGame = room.game;
+    const prevHostId = prevGame.hostPlayerId;
+    const prevChat = Array.isArray(prevGame.chat) ? prevGame.chat.slice(-50) : [];
+    const humans = (prevGame.players || [])
+      .filter((p) => !p.isAI && room.clients.has(p.id))
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        color: p.color,
+        sessionToken: p.sessionToken || p.id,
+        connected: p.connected !== false,
+        disconnectedAt: p.disconnectedAt || null
+      }));
+
+    // Ensure host is seated first if the new game has fewer max seats!
+    humans.sort((a, b) => (a.id === prevHostId ? -1 : b.id === prevHostId ? 1 : 0));
+
+    const nextGame = createGameInstance(nextGameType, room.id, prevGame.isPublic);
+    nextGame.aiDifficulty = room.aiDifficulty || 'normal';
+    if (Array.isArray(nextGame.chat)) {
+      nextGame.chat = [...prevChat];
+    }
+
+    const overflowMoved = [];
+    for (const h of humans) {
+      const added = nextGame.addHumanPlayer(h.id, h.name, h.color, h.sessionToken);
+      if (added.ok) {
+        const seated = nextGame.players.find((p) => p.id === h.id);
+        if (seated) {
+          seated.connected = h.connected;
+          seated.disconnectedAt = h.disconnectedAt;
+        }
+      } else {
+        // Overflow human politely becomes spectator in the new game instead of being kicked
+        const ws = room.clients.get(h.id);
+        if (ws) {
+          room.clients.delete(h.id);
+          room.spectators.set(h.id, { ws, name: h.name });
+          overflowMoved.push(h.name);
+        }
+      }
+    }
+
+    if (prevHostId && nextGame.players.some((p) => p.id === prevHostId)) {
+      nextGame.hostPlayerId = prevHostId;
+    } else if (nextGame.players[0]) {
+      nextGame.hostPlayerId = nextGame.players[0].id;
+    }
+
+    room.gameType = nextGameType;
+    room.game = nextGame;
+    room.turnKey = '';
+    room.turnDeadlineAt = null;
+    room.lastFinishedSig = '';
+    room.targetSeats = Math.max(
+      nextDef.minPlayers || 2,
+      Math.min(nextDef.maxPlayers || 4, Math.max(nextGame.players.length, nextDef.defaultBotsTotal || nextDef.minPlayers || 2))
+    );
+
+    const hostName = nextGame.players.find((p) => p.id === nextGame.hostPlayerId)?.name || 'El anfitrión';
+    if (typeof nextGame.pushLog === 'function') {
+      nextGame.pushLog(`🎲 Noche de Juegos: ${hostName} cambió la mesa a ${nextDef.icon} ${nextDef.name}.`, '#38bdf8');
+      for (const nm of overflowMoved) {
+        nextGame.pushLog(`👁️ ${nm} pasó a espectador (máx. ${nextDef.maxPlayers} jug. en ${nextDef.name}).`, '#94a3b8');
+      }
+    }
+    return { ok: true, gameType: nextGameType, def: nextDef };
+  }
+
+  broadcastRoomSwitched(room) {
+    this.syncTurnDeadline(room, Date.now());
+    const events = room.game.drainEvents();
+    for (const [pid, ws] of room.clients.entries()) {
+      if (ws.readyState === 1) {
+        const p = (room.game.players || []).find((pl) => pl.id === pid);
+        ws.send(
+          JSON.stringify({
+            type: 'room_switched',
+            gameType: room.gameType,
+            roomId: room.id,
+            seatIndex: p ? p.seatIndex : -1,
+            spectator: false,
+            state: this.getStatePayloadFor(room, pid),
+            events
+          })
+        );
+      }
+    }
+    for (const [spid, spec] of room.spectators.entries()) {
+      if (spec.ws && spec.ws.readyState === 1) {
+        spec.ws.send(
+          JSON.stringify({
+            type: 'room_switched',
+            gameType: room.gameType,
+            roomId: room.id,
+            seatIndex: -1,
+            spectator: true,
+            state: this.getStatePayloadFor(room, spid),
+            events
+          })
+        );
+      }
+    }
   }
 
   joinRoom({
@@ -330,11 +616,13 @@ export class RoomManager {
       },
       turnDeadlineAt: room.turnDeadlineAt,
       spectatorCount: room.spectators.size,
-      isSpectator: room.spectators.has(playerId)
+      isSpectator: room.spectators.has(playerId),
+      sessionNight: this.getSessionNightPayload(room)
     };
   }
 
   broadcastState(room) {
+    this.recordSessionResult(room);
     this.syncTurnDeadline(room, Date.now());
     const events = room.game.drainEvents();
     for (const [pid, ws] of room.clients.entries()) {
