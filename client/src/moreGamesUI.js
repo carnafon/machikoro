@@ -5,7 +5,7 @@
  */
 
 import { OCA_GEESE, OCA_SPECIALS, SW_RES_ICONS, SW_SCI_ICONS, CITADELS_ROLES, CITADELS_DISTRICT_COLORS } from '@shared/classicGamesData.js';
-import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+import { getGameArtUrl, getOcaSquareArtInfo } from '@shared/gameArtRegistry.js';
 
 function moreCardArtHtml(artUrl, alt, accent = '#38bdf8', compact = true) {
   if (!artUrl) return '';
@@ -67,7 +67,7 @@ export function renderMoreGamesHUD(ctx, setTabs) {
     case 'mus': return renderMus(g, me, mine, els, send, setTabs, rerender);
     case 'parchis': return renderParchis(g, me, mine, els, send, setTabs);
     case 'domino': return renderDomino(g, me, mine, els, send, setTabs);
-    case 'oca': return renderOca(g, me, mine, els, send, setTabs);
+    case 'oca': return renderOca(g, me, mine, els, send, setTabs, openCardPreview);
     case 'continental': return renderContinental(g, me, mine, els, send, setTabs, rerender);
     case 'kaboom': return renderKaboom(g, me, mine, els, send, setTabs, rerender);
     case 'impostor': return renderImpostor(g, me, mine, els, send, setTabs, rerender);
@@ -435,7 +435,7 @@ function renderDomino(g, me, mine, els, send, setTabs) {
 // =========================================================================
 // 6. LA OCA
 // =========================================================================
-function renderOca(g, me, mine, els, send, setTabs) {
+function renderOca(g, me, mine, els, send, setTabs, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
 
@@ -461,20 +461,64 @@ function renderOca(g, me, mine, els, send, setTabs) {
     actionBar.classList.add('hidden');
   }
 
-  setTabs([{ id: 'main', label: '🗺️ Recorrido de La Oca (1–63)' }]);
+  setTabs([{ id: 'main', label: '🗺️ Recorrido Ilustrado de La Oca (1–63)' }]);
   const grid = document.createElement('div');
-  grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:4px;width:100%;max-height:145px;overflow-y:auto;';
+  grid.style.cssText =
+    'display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px;width:100%;max-height:178px;overflow-y:auto;padding:2px;';
+
   for (let sq = 1; sq <= 63; sq++) {
     const isGoose = OCA_GEESE.includes(sq);
     const sp = OCA_SPECIALS[sq];
+    const info = getOcaSquareArtInfo(sq, isGoose, sp);
+    const artUrl = getGameArtUrl('oca', info.artId);
     const here = g.players.filter((p) => p.square === sq);
+    const hasMe = me && here.some((p) => p.id === me.id);
+    const isSpecial = sq === 1 || sq === 63 || isGoose || Boolean(sp);
+
     const cell = document.createElement('div');
-    cell.style.cssText = `padding:3px;border-radius:6px;font-size:10px;text-align:center;border:1px solid ${here.length ? '#f8fafc' : isGoose ? '#facc15' : sp ? '#38bdf8' : '#334155'};background:${isGoose ? 'rgba(234,179,8,0.22)' : sp?.type === 'death' ? 'rgba(239,68,68,0.28)' : 'rgba(15,23,42,0.75)'};`;
-    const icon = sq === 63 ? '🏆' : isGoose ? '🦆' : sp?.label?.split(' ')[0] || '';
-    const dots = here.map((p) => `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${p.color};margin:0 1px;"></span>`).join('');
-    cell.innerHTML = `<div><b>${sq}</b> ${icon}</div><div>${dots}</div>`;
+    cell.title = `Casilla ${sq}: ${info.title} — ${info.desc} (clic para ampliar)`;
+    cell.style.cssText = `position:relative;border-radius:9px;overflow:hidden;cursor:pointer;background:#0f172a;border:${hasMe ? '2px solid #ffffff' : here.length ? '2px solid #facc15' : `1.5px solid ${info.accent}`};box-shadow:${hasMe ? '0 0 12px rgba(250,204,21,0.55)' : 'none'};transition:transform 0.14s ease;`;
+
+    const dots = here
+      .map(
+        (p) =>
+          `<span title="${p.name}" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${p.color};border:1.5px solid #ffffff;box-shadow:0 0 4px rgba(0,0,0,0.85);"></span>`
+      )
+      .join('');
+
+    cell.innerHTML = `
+      <div style="position:relative;width:100%;height:56px;background:${info.bg};overflow:hidden;">
+        ${artUrl ? `<img src="${artUrl}" alt="${info.title}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" />` : ''}
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,13,24,0.28) 0%,rgba(8,13,24,0) 45%,rgba(8,13,24,0.82) 100%);"></div>
+        <span style="position:absolute;top:3px;left:4px;padding:1px 5px;border-radius:999px;font-size:10px;font-weight:800;color:#fff;background:${isGoose ? 'rgba(161,98,7,0.92)' : sp?.type === 'death' ? 'rgba(153,27,27,0.94)' : 'rgba(15,23,42,0.86)'};border:1px solid ${info.accent};line-height:1.2;">${sq}</span>
+        ${isSpecial ? `<span style="position:absolute;top:2px;right:4px;font-size:12px;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.9));">${info.emoji}</span>` : ''}
+        ${dots ? `<div style="position:absolute;bottom:3px;right:4px;display:flex;gap:2px;align-items:center;">${dots}</div>` : ''}
+      </div>
+      <div style="padding:3px 4px;font-size:10px;font-weight:700;text-align:center;color:${isSpecial ? '#fef08a' : '#e2e8f0'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(15,23,42,0.95);border-top:1px solid ${info.accent}66;">
+        ${info.short}
+      </div>
+    `;
+
+    if (openCardPreview && artUrl) {
+      cell.addEventListener('click', () => {
+        openCardPreview({
+          badge: `EL JUEGO DE LA OCA · CASILLA ${sq}`,
+          pill: info.emoji,
+          title: `${sq}. ${info.title}`,
+          desc: info.desc,
+          footerLeft: here.length ? `👥 Aquí: ${here.map((p) => p.name).join(', ')}` : '🗺️ Casilla del tablero',
+          footerRight: 'La Oca',
+          artUrl,
+          accent: info.accent,
+          bg: info.bg,
+          emoji: info.emoji
+        });
+      });
+    }
+
     grid.appendChild(cell);
   }
+
   extraDockContent.appendChild(grid);
   return true;
 }

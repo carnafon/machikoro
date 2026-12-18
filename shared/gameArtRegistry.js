@@ -164,6 +164,12 @@ export const GAME_ART_SETS = {
   covers: new Set([
     'codenames', 'impostor', 'hitster', 'mus', 'continental',
     'kaboom', 'parchis', 'domino', 'oca'
+  ]),
+
+  // 16 classic storybook artworks covering all 63 squares of El Juego de la Oca (16/16 complete)
+  oca: new Set([
+    'start', 'goose', 'bridge', 'inn', 'dice', 'well', 'maze', 'prison', 'death', 'goal',
+    'path_meadow', 'path_windmill', 'path_forest', 'path_village', 'path_river', 'path_castle'
   ])
 };
 
@@ -196,4 +202,133 @@ export function getSplendorCardArtKey(card) {
 export function getIslandCardArtKey(card) {
   if (!card) return null;
   return card.kind === 'treasure' ? card.treasure : card.kind;
+}
+
+const OCA_PATH_SCENES = [
+  { artId: 'path_meadow', title: 'Prado Florido', short: 'Prado', emoji: '🌼' },
+  { artId: 'path_windmill', title: 'Molino de Viento', short: 'Molino', emoji: '🌾' },
+  { artId: 'path_forest', title: 'Bosque Encantado', short: 'Bosque', emoji: '🌳' },
+  { artId: 'path_village', title: 'Aldea Soleada', short: 'Aldea', emoji: '🏘️' },
+  { artId: 'path_river', title: 'Arroyo de Nenúfares', short: 'Arroyo', emoji: '🪷' },
+  { artId: 'path_castle', title: 'Camino al Castillo', short: 'Castillo', emoji: '🏰' }
+];
+
+export function getOcaSquareArtInfo(sq, isGoose = false, special = null) {
+  if (sq === 1) {
+    return {
+      artId: 'start',
+      title: 'Salida',
+      short: 'Salida',
+      emoji: '🏁',
+      accent: '#4ade80',
+      bg: '#14532d',
+      desc: 'Punto de partida del recorrido hacia el Jardín de la Oca (casilla 63).'
+    };
+  }
+  if (sq === 63 || special?.type === 'goal') {
+    return {
+      artId: 'goal',
+      title: 'Jardín de la Oca',
+      short: 'Jardín',
+      emoji: '🏆',
+      accent: '#22c55e',
+      bg: '#14532d',
+      desc: '¡Meta final! Llega a la casilla 63 con tirada exacta para ganar la partida.'
+    };
+  }
+  if (isGoose) {
+    return {
+      artId: 'goose',
+      title: 'La Oca',
+      short: 'Oca',
+      emoji: '🦆',
+      accent: '#facc15',
+      bg: '#713f12',
+      desc: '¡De oca a oca y tiro porque me toca! Saltas automáticamente a la siguiente Oca y vuelves a tirar.'
+    };
+  }
+  if (special) {
+    switch (special.type) {
+      case 'bridge':
+        return {
+          artId: 'bridge',
+          title: `Puente → ${special.target}`,
+          short: `Puente→${special.target}`,
+          emoji: '🌉',
+          accent: '#38bdf8',
+          bg: '#0c4a6e',
+          desc: `¡De puente a puente y tiro porque me lleva la corriente! Saltas a la casilla ${special.target} y repites turno.`
+        };
+      case 'inn':
+        return {
+          artId: 'inn',
+          title: 'La Posada',
+          short: 'Posada -1',
+          emoji: '🏨',
+          accent: '#f59e0b',
+          bg: '#78350f',
+          desc: 'Descansas en la posada del camino: pierdes 1 turno.'
+        };
+      case 'dice':
+        return {
+          artId: 'dice',
+          title: `Dados → ${special.target}`,
+          short: `Dados→${special.target}`,
+          emoji: '🎲',
+          accent: '#38bdf8',
+          bg: '#1e3a8a',
+          desc: `¡De dado a dado y tiro porque me ha tocado! Vuelas hasta la casilla ${special.target} y vuelves a tirar.`
+        };
+      case 'well':
+        return {
+          artId: 'well',
+          title: 'El Pozo',
+          short: 'Pozo -2',
+          emoji: '🕳️',
+          accent: '#60a5fa',
+          bg: '#1e293b',
+          desc: 'Caes al pozo: pierdes 2 turnos (o sales antes si otro jugador cae aquí y te rescata).'
+        };
+      case 'maze':
+        return {
+          artId: 'maze',
+          title: 'El Laberinto',
+          short: 'Laber.→30',
+          emoji: '🌀',
+          accent: '#a855f7',
+          bg: '#3b0764',
+          desc: 'Te pierdes entre los setos del laberinto y retrocedes hasta la casilla 30.'
+        };
+      case 'prison':
+        return {
+          artId: 'prison',
+          title: 'La Cárcel',
+          short: 'Cárcel -2',
+          emoji: '⛓️',
+          accent: '#94a3b8',
+          bg: '#1e293b',
+          desc: 'Quedas encerrado en la torre durante 2 turnos sin tirar.'
+        };
+      case 'death':
+        return {
+          artId: 'death',
+          title: 'La Calavera',
+          short: 'Calavera→1',
+          emoji: '💀',
+          accent: '#ef4444',
+          bg: '#450a0a',
+          desc: '¡La Muerte! Vuelves a empezar el recorrido desde la casilla 1.'
+        };
+    }
+  }
+  const scene = OCA_PATH_SCENES[(sq - 2) % OCA_PATH_SCENES.length];
+  return {
+    artId: scene.artId,
+    title: scene.title,
+    short: scene.short,
+    emoji: scene.emoji,
+    accent: '#d97706',
+    bg: '#365314',
+    desc: `Casilla normal de camino (${scene.title}). Sigue avanzando hacia el Jardín de la Oca.`
+  };
 }

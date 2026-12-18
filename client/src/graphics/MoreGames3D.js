@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PARCHIS_COLORS, OCA_GEESE, OCA_SPECIALS, CITADELS_DISTRICT_COLORS } from '@shared/classicGamesData.js';
-import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+import { getGameArtUrl, getOcaSquareArtInfo } from '@shared/gameArtRegistry.js';
 import {
   createArtTileMaterial,
   createTableMedallionMaterial,
@@ -318,52 +318,82 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
     }
 
     case 'oca': {
-      // Iconic 3D Spiral Goose Board (1 -> 63) with Illustrated Goose Garden Center!
-      const gardenSide = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.5 });
+      // Iconic 3D Spiral Goose Board (1 -> 63) with ALL 63 Illustrated Storybook Squares & Central Goose Garden!
+      const gardenSide = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.45 });
       const gardenTop = createTableMedallionMaterial({
-        cacheKey: 'oca:gardenArt',
-        artUrl: getGameArtUrl('covers', 'oca'),
+        cacheKey: 'oca:gardenCenter63',
+        artUrl: getGameArtUrl('oca', 'goal') || getGameArtUrl('covers', 'oca'),
         baseHex: '#15803d',
         rimHex: '#facc15',
-        artOpacity: 0.94,
+        artOpacity: 0.96,
         size: 384,
-        roughness: 0.35
+        roughness: 0.32
       });
       const garden = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.4, 3.6, 0.55, 32),
+        new THREE.CylinderGeometry(3.55, 3.8, 0.56, 36),
         [gardenSide, gardenTop, gardenSide]
       );
-      garden.position.set(0, 0.55, 0);
+      garden.position.set(0, 0.54, 0);
+      garden.castShadow = true;
+      garden.receiveShadow = true;
       dynamicGroup.add(garden);
 
       const posOf = (sq) => {
-        const t = (sq - 1) / 62;
-        const angle = t * Math.PI * 5.2;
-        const r = 15.8 * (1 - t * 0.78);
-        return { x: Math.cos(angle) * r, z: Math.sin(angle) * r, angle };
+        if (sq === 63) return { x: 0, z: 0, angle: 0, r: 0 };
+        const t = (sq - 1) / 61;
+        const angle = t * Math.PI * 4.75;
+        const r = 17.6 * (1 - t * 0.71);
+        return { x: Math.cos(angle) * r, z: Math.sin(angle) * r, angle, r };
       };
-      for (let sq = 1; sq <= 63; sq++) {
-        const { x, z, angle } = posOf(sq);
+      for (let sq = 1; sq <= 62; sq++) {
+        const { x, z, angle, r } = posOf(sq);
         const isGoose = OCA_GEESE.includes(sq);
         const sp = OCA_SPECIALS[sq];
-        const col = sq === 63 ? 0x4ade80 : isGoose ? 0xfacc15 : sp?.type === 'death' ? 0xef4444 : sp ? 0x38bdf8 : 0xfef3c7;
-        const tile = new THREE.Mesh(
-          new THREE.BoxGeometry(1.35, 0.25, 1.35),
-          new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 })
-        );
-        tile.position.set(x, 0.42, z);
+        const info = getOcaSquareArtInfo(sq, isGoose, sp);
+        const isSpecial = sq === 1 || isGoose || Boolean(sp);
+        const tileMat = createArtTileMaterial({
+          cacheKey: `oca:sq:${sq}`,
+          artUrl: getGameArtUrl('oca', info.artId),
+          width: 224,
+          height: 224,
+          title: isSpecial ? info.short : '',
+          emoji: info.emoji,
+          borderColor: info.accent,
+          bgColor: info.bg,
+          topLeftPill: String(sq),
+          topLeftBg: isGoose
+            ? 'rgba(161, 98, 7, 0.94)'
+            : sp?.type === 'death'
+              ? 'rgba(153, 27, 27, 0.94)'
+              : 'rgba(15, 23, 42, 0.9)',
+          topLeftBorder: info.accent,
+          topRightBadge: isSpecial ? info.emoji : '',
+          fullBleed: !isSpecial,
+          roughness: 0.36
+        });
+        const tileSize = Math.min(2.12, Math.max(1.28, r * 0.21));
+        const tileH = isSpecial ? 0.34 : 0.24;
+        const sideHex = isGoose ? 0xca8a04 : sp?.type === 'death' ? 0x991b1b : sp ? 0x0369a1 : 0x713f12;
+        const tile = createFlatArtMesh(tileSize, tileH, tileSize, tileMat, sideHex);
+        tile.position.set(x, 0.35 + tileH / 2, z);
         tile.rotation.y = -angle;
+        tile.castShadow = true;
+        tile.receiveShadow = true;
         dynamicGroup.add(tile);
       }
       players.forEach((p, idx) => {
-        const { x, z } = posOf(Math.max(1, Math.min(63, p.square || 1)));
+        const sq = Math.max(1, Math.min(63, p.square || 1));
+        const { x, z } = posOf(sq);
         const pawn = new THREE.Mesh(
-          new THREE.ConeGeometry(0.65, 2.0, 12),
-          new THREE.MeshStandardMaterial({ color: p.color, emissive: p.color, emissiveIntensity: 0.3 })
+          new THREE.ConeGeometry(0.62, 1.95, 12),
+          new THREE.MeshStandardMaterial({ color: p.color, emissive: p.color, emissiveIntensity: 0.32 })
         );
-        pawn.position.set(x + (idx % 2) * 0.4, 1.55, z + Math.floor(idx / 2) * 0.35);
+        const ox = ((idx % 2) - 0.5) * 0.55;
+        const oz = (Math.floor(idx / 2) - 0.5) * 0.45;
+        pawn.position.set(x + ox, 1.65, z + oz);
+        pawn.castShadow = true;
         dynamicGroup.add(pawn);
-        floaters.push({ mesh: pawn, baseY: 1.55, phase: idx });
+        floaters.push({ mesh: pawn, baseY: 1.65, phase: idx });
       });
       break;
     }
