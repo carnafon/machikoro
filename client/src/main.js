@@ -780,35 +780,35 @@ const HOME_FILTERS = [
 
 const HOME_GAME_META = {
   machikoro2: { cats: ['estrategia'], kw: 'machi koro 2 bilbao dados ciudad monumentos economia', cover: '/cards/temple.jpg' },
-  trio: { cats: ['cartas', 'party', 'deduccion'], kw: 'memoria numeros sietes deduccion cartas' },
-  fujiflush: { cats: ['cartas', 'party'], kw: 'alianzas numeros cartas rapido' },
-  littletavern: { cats: ['cartas', 'party'], kw: 'taberna monedas clientes goblins pique' },
+  trio: { cats: ['cartas', 'party', 'deduccion'], kw: 'memoria numeros sietes deduccion cartas', coverArt: ['trio', 'trio_7'] },
+  fujiflush: { cats: ['cartas', 'party'], kw: 'alianzas numeros cartas rapido', coverArt: ['fuji', 'fuji_20'] },
+  littletavern: { cats: ['cartas', 'party'], kw: 'taberna monedas clientes goblins pique', coverArt: ['tavern', 'clan_billy'] },
   powerhungrypets: { cats: ['cartas', 'party', 'deduccion'], kw: 'mascotas animales rey gato love letter farol', cover: '/cards/pets/pet_10.jpg' },
-  camelup: { cats: ['party'], kw: 'camellos carreras apuestas dados piramide desierto' },
-  deadofwinter: { cats: ['estrategia', 'deduccion', 'coop'], kw: 'zombis supervivencia traidor invierno colonia' },
-  catan: { cats: ['estrategia'], kw: 'colonos isla recursos comercio madera trigo piedra ladrillo' },
-  iberia: { cats: ['estrategia'], kw: 'aventureros al tren espana portugal rutas ferrocarril' },
+  camelup: { cats: ['party'], kw: 'camellos carreras apuestas dados piramide desierto', coverArt: ['camel', 'camel_yellow'] },
+  deadofwinter: { cats: ['estrategia', 'deduccion', 'coop'], kw: 'zombis supervivencia traidor invierno colonia', coverArt: ['dow', 'loc_colony'] },
+  catan: { cats: ['estrategia'], kw: 'colonos isla recursos comercio madera trigo piedra ladrillo', coverArt: ['catan', 'dev_vp'] },
+  iberia: { cats: ['estrategia'], kw: 'aventureros al tren espana portugal rutas ferrocarril', coverArt: ['iberia', 'train_loco'] },
   kingoftokyo: { cats: ['estrategia', 'party'], kw: 'monstruos kaiju dados energia poderes tokio', cover: '/cards/tokyo/monster_gigazaur.jpg' },
   virus: { cats: ['cartas', 'party'], kw: 'organos medicinas tratamientos hospital contagio', cover: '/cards/virus/organ_wild.jpg' },
   munchkin: { cats: ['estrategia', 'cartas', 'party'], kw: 'mazmorra rol monstruos tesoros expansiones nivel 10', cover: '/cards/munchkin/m_dragon.jpg' },
   bang: { cats: ['cartas', 'party', 'deduccion'], kw: 'oeste sheriff forajidos renegado cartas dados roles', cover: '/cards/bang/bang.jpg' },
   sushigo: { cats: ['cartas'], kw: 'draft comida japonesa maki nigiri sashimi tempura wasabi pudin', cover: '/cards/sushi/maki3.jpg' },
   forbiddenisland: { cats: ['estrategia', 'coop'], kw: 'isla tesoros cooperativo inundacion helicoptero', cover: '/cards/island/fools_landing.jpg' },
-  hitster: { cats: ['party', 'coop'], kw: 'musica canciones anos timeline equipos tablet fiesta' },
-  awkwardguests: { cats: ['deduccion'], kw: 'cluedo mansion misterio pistas asesino detective' },
+  hitster: { cats: ['party', 'coop'], kw: 'musica canciones anos timeline equipos tablet fiesta', coverArt: ['covers', 'hitster'] },
+  awkwardguests: { cats: ['deduccion'], kw: 'cluedo mansion misterio pistas asesino detective', coverArt: ['guests', 'r_despacho'] },
   splendor: { cats: ['estrategia'], kw: 'gemas diamantes zafiros esmeraldas rubies nobles renacimiento', cover: '/cards/splendor/t1_white.jpg' },
-  codenames: { cats: ['party', 'deduccion', 'coop'], kw: 'palabras equipos espias pistas asesino' },
-  explodingkittens: { cats: ['cartas', 'party'], kw: 'gatos explosivos ruleta rusa cartas nope' },
-  dixit: { cats: ['cartas', 'party'], kw: 'imaginacion ilustraciones pistas cuentacuentos creativo' },
-  mus: { cats: ['cartas', 'coop', 'clasicos'], kw: 'baraja espanola parejas 2v2 ordago grande chica pares juego' },
-  parchis: { cats: ['clasicos'], kw: 'fichas tablero dado barreras tradicional espanol' },
-  domino: { cats: ['clasicos'], kw: 'fichas doble seis tradicional mesa' },
-  oca: { cats: ['clasicos'], kw: 'tablero dado carrera espiral tradicional' },
-  continental: { cats: ['cartas', 'clasicos'], kw: 'rummy trios escaleras 7 rondas baraja' },
-  kaboom: { cats: ['cartas', 'party', 'clasicos'], kw: 'memoria cartas boca abajo cactus cambio ciego' },
-  impostor: { cats: ['party', 'deduccion'], kw: 'palabra secreta infiltrado votacion social' },
-  sevenwonders: { cats: ['estrategia', 'cartas'], kw: 'maravillas draft eras civilizacion ciencia ejercito' },
-  citadels: { cats: ['estrategia', 'cartas', 'deduccion'], kw: 'roles ocultos distritos rey asesino ladron medieval' }
+  codenames: { cats: ['party', 'deduccion', 'coop'], kw: 'palabras equipos espias pistas asesino', coverArt: ['covers', 'codenames'] },
+  explodingkittens: { cats: ['cartas', 'party'], kw: 'gatos explosivos ruleta rusa cartas nope', coverArt: ['ek', 'explode'] },
+  dixit: { cats: ['cartas', 'party'], kw: 'imaginacion ilustraciones pistas cuentacuentos creativo', coverArt: ['dixit', 'd16'] },
+  mus: { cats: ['cartas', 'coop', 'clasicos'], kw: 'baraja espanola parejas 2v2 ordago grande chica pares juego', coverArt: ['covers', 'mus'] },
+  parchis: { cats: ['clasicos'], kw: 'fichas tablero dado barreras tradicional espanol', coverArt: ['covers', 'parchis'] },
+  domino: { cats: ['clasicos'], kw: 'fichas doble seis tradicional mesa', coverArt: ['covers', 'domino'] },
+  oca: { cats: ['clasicos'], kw: 'tablero dado carrera espiral tradicional', coverArt: ['covers', 'oca'] },
+  continental: { cats: ['cartas', 'clasicos'], kw: 'rummy trios escaleras 7 rondas baraja', coverArt: ['covers', 'continental'] },
+  kaboom: { cats: ['cartas', 'party', 'clasicos'], kw: 'memoria cartas boca abajo cactus cambio ciego', coverArt: ['covers', 'kaboom'] },
+  impostor: { cats: ['party', 'deduccion'], kw: 'palabra secreta infiltrado votacion social', coverArt: ['covers', 'impostor'] },
+  sevenwonders: { cats: ['estrategia', 'cartas'], kw: 'maravillas draft eras civilizacion ciencia ejercito', coverArt: ['sevenwonders', 'w_babylon'] },
+  citadels: { cats: ['estrategia', 'cartas', 'deduccion'], kw: 'roles ocultos distritos rey asesino ladron medieval', coverArt: ['citadels', 'd_castle'] }
 };
 
 function normalizeSearchText(str) {
@@ -961,9 +961,10 @@ function renderHomeGrid() {
   for (const game of visibleGames) {
     const count = stats?.byGame?.[game.id] || 0;
     const meta = HOME_GAME_META[game.id] || {};
+    const coverUrl = meta.cover || (meta.coverArt ? getGameArtUrl(meta.coverArt[0], meta.coverArt[1]) : null);
     const isFav = appState.favoriteGames.has(game.id);
-    const bannerStyle = meta.cover
-      ? `background-color:${game.accent};background-image:linear-gradient(125deg, rgba(8,12,24,0.72) 0%, rgba(8,12,24,0.34) 55%, rgba(8,12,24,0.72) 100%), url('${meta.cover}');`
+    const bannerStyle = coverUrl
+      ? `background-color:${game.accent};background-image:linear-gradient(125deg, rgba(8,12,24,0.72) 0%, rgba(8,12,24,0.34) 55%, rgba(8,12,24,0.72) 100%), url('${coverUrl}');`
       : `background:${game.gradient};`;
 
     const card = document.createElement('div');
@@ -973,7 +974,7 @@ function renderHomeGrid() {
     card.style.setProperty('--tile-accent', game.accent);
     card.style.setProperty('--tile-gradient', game.gradient);
     card.innerHTML = `
-      <div class="game-tile-banner${meta.cover ? ' has-cover' : ''}" style="${bannerStyle}">
+      <div class="game-tile-banner${coverUrl ? ' has-cover' : ''}" style="${bannerStyle}">
         <span class="game-tile-icon">${game.icon}</span>
         <div class="game-tile-banner-right">
           <span class="game-tile-badge">${game.badge}</span>
@@ -1908,13 +1909,21 @@ function renderCatanHUD() {
   } else {
     const devs = g.myDevCards || [];
     if (g.myVpCards > 0) {
+      const vpArt = getGameArtUrl('catan', 'dev_vp');
       const vpEl = document.createElement('div');
       vpEl.className = 'mk-card';
-      vpEl.style.width = '155px';
+      vpEl.style.width = vpArt ? '168px' : '155px';
       vpEl.innerHTML = `
         <div class="mk-card-head" style="background:#854d0e;"><span>🏛️ +1 PV Secreto</span><span>×${g.myVpCards}</span></div>
+        ${vpArt ? `<div class="pets-card-art-wrap is-compact" style="border-bottom-color:#facc15;"><img class="pets-card-art-img" src="${vpArt}" alt="Punto de Victoria" loading="lazy" /><span class="pets-zoom-btn" data-art-zoom="1" title="Ver ilustración en grande">🔍</span></div>` : ''}
         <div class="mk-card-body"><div class="mk-card-desc">Ya sumados automáticamente a tu puntuación secreta.</div></div>
       `;
+      if (vpArt) {
+        vpEl.querySelector('[data-art-zoom]')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openGenericCardPreviewModal({ badge: 'CATÁN · DESARROLLO', pill: '+1 PV', title: '🏛️ Punto de Victoria', desc: 'Sumado automáticamente a tu puntuación secreta.', footerLeft: `Tienes ×${g.myVpCards}`, artUrl: vpArt, accent: '#facc15', bg: '#451a03', emoji: '🏛️' });
+        });
+      }
       catanDockContent.appendChild(vpEl);
     }
     if (devs.length === 0 && g.myVpCards === 0) {
@@ -1923,19 +1932,27 @@ function renderCatanHUD() {
       devs.forEach((type) => {
         const def = CATAN_DEV_CARDS[type];
         const canPlay = mine && (g.phase === 'main' || g.phase === 'roll');
+        const dArt = getGameArtUrl('catan', `dev_${type}`);
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `mk-card ${canPlay ? 'can-buy' : 'disabled'}`;
-        btn.style.width = '165px';
+        btn.style.width = dArt ? '174px' : '165px';
         btn.innerHTML = `
           <div class="mk-card-head" style="background:#3b0764;border-bottom:2px solid #c084fc;">
             <span>${def.emoji} ${def.name}</span>
           </div>
+          ${dArt ? `<div class="pets-card-art-wrap is-compact" style="border-bottom-color:#c084fc;"><img class="pets-card-art-img" src="${dArt}" alt="${def.name}" loading="lazy" /><span class="pets-zoom-btn" data-art-zoom="1" title="Ver ilustración en grande">🔍</span></div>` : ''}
           <div class="mk-card-body">
             <div class="mk-card-desc">${def.desc}</div>
             <div class="mk-card-foot"><span style="color:${canPlay ? '#4ade80' : '#94a3b8'}">${canPlay ? '▶ Jugar' : 'Espera turno'}</span></div>
           </div>
         `;
+        if (dArt) {
+          btn.querySelector('[data-art-zoom]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openGenericCardPreviewModal({ badge: 'CATÁN · DESARROLLO', pill: def.emoji, title: def.name, desc: def.desc, footerLeft: 'Carta de Desarrollo', artUrl: dArt, accent: '#c084fc', bg: '#3b0764', emoji: def.emoji });
+          });
+        }
         if (canPlay) {
           btn.addEventListener('click', () =>
             client.send({ type: 'catan_play_dev', cardType: type, extraRes: appState.catanTradeGet })
@@ -2063,16 +2080,19 @@ function renderIberiaHUD() {
       const def = IBERIA_TRAIN_COLORS[col];
       const blockedLoco = col === 'loco' && g.drawsLeftThisTurn < 2;
       const canDraw = mine && !blockedLoco;
+      const tArt = getGameArtUrl('iberia', `train_${col}`);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `trio-hand-card ${canDraw ? 'actionable' : ''}`;
-      btn.style.background = `linear-gradient(155deg, ${def.bg}, #0b1120)`;
+      btn.style.background = tArt
+        ? `linear-gradient(180deg, rgba(11,17,32,0.52) 0%, rgba(11,17,32,0.88) 100%), url('${tArt}') center/cover`
+        : `linear-gradient(155deg, ${def.bg}, #0b1120)`;
       btn.style.borderColor = canDraw ? def.hex : 'rgba(255,255,255,0.18)';
-      btn.style.width = '98px';
+      btn.style.width = tArt ? '118px' : '98px';
       btn.innerHTML = `
-        <div style="font-size:11px;font-weight:700;color:#e2e8f0;">${def.name}</div>
-        <div class="trio-card-emoji">${def.emoji}</div>
-        <div class="trio-card-spicy">${col === 'loco' ? 'Cuenta ×2' : 'Robar'}</div>
+        <div style="font-size:11px;font-weight:800;color:#ffffff;text-shadow:0 1px 3px rgba(0,0,0,0.9);">${def.name}</div>
+        <div class="trio-card-emoji" style="text-shadow:0 2px 6px rgba(0,0,0,0.85);">${def.emoji}</div>
+        <div class="trio-card-spicy" style="background:rgba(15,23,42,0.72);padding:2px 6px;border-radius:6px;">${col === 'loco' ? 'Cuenta ×2' : 'Robar'}</div>
       `;
       if (canDraw) {
         btn.addEventListener('click', () => client.send({ type: 'iberia_draw_card', slotIndex: idx }));
@@ -2415,15 +2435,17 @@ function renderDeadOfWinterHUD() {
       for (const card of myHand) {
         const def = DOW_ITEM_TYPES[card.type] || DOW_ITEM_TYPES.junk;
         const matchesCrisis = g.currentCrisis?.needType === card.type;
+        const iArt = getGameArtUrl('dow', `item_${card.type}`);
         const el = document.createElement('div');
         el.className = 'mk-card';
-        el.style.width = '178px';
+        el.style.width = '184px';
         el.style.borderColor = matchesCrisis ? '#facc15' : def.color;
         el.innerHTML = `
           <div class="mk-card-head" style="background:${def.bg};border-bottom:2px solid ${def.color};">
             <span>${def.emoji} ${def.name}</span>
             <span>${matchesCrisis ? '⚠️ CRISIS' : ''}</span>
           </div>
+          ${iArt ? `<div class="pets-card-art-wrap is-compact" style="border-bottom-color:${def.color};"><img class="pets-card-art-img" src="${iArt}" alt="${def.name}" loading="lazy" /><span class="pets-zoom-btn" data-art-zoom="1" title="Ver ilustración en grande">🔍</span></div>` : ''}
           <div class="mk-card-body">
             <div class="mk-card-desc">${def.desc}</div>
             <div style="display:flex;gap:5px;margin-top:4px;">
@@ -2436,6 +2458,12 @@ function renderDeadOfWinterHUD() {
             </div>
           </div>
         `;
+        if (iArt) {
+          el.querySelector('[data-art-zoom]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openGenericCardPreviewModal({ badge: 'DEAD OF WINTER · OBJETO', pill: def.emoji, title: def.name, desc: def.desc, footerLeft: matchesCrisis ? '⚠️ Sirve para la Crisis actual' : 'Suministro de supervivencia', artUrl: iArt, accent: def.color, bg: def.bg, emoji: def.emoji });
+          });
+        }
         const useBtn = el.querySelector('.btn-use-item');
         if (useBtn) {
           useBtn.addEventListener('click', () =>
@@ -2453,15 +2481,17 @@ function renderDeadOfWinterHUD() {
     for (const loc of DOW_LOCATION_LIST) {
       const st = g.locations?.[loc.id] || { zombies: 0, barricades: 0, deckCount: 0 };
       const canMoveHere = mine && selSurv && !selSurv.movedThisRound && selSurv.location !== loc.id;
+      const lArt = getGameArtUrl('dow', `loc_${loc.id}`);
       const el = document.createElement('div');
       el.className = 'mk-card';
-      el.style.width = '175px';
+      el.style.width = '182px';
       el.style.borderColor = st.zombies >= loc.maxZombies ? '#ef4444' : loc.color;
       el.innerHTML = `
         <div class="mk-card-head" style="background:${loc.roofColor};border-bottom:2px solid ${loc.color};">
           <span>${loc.emoji} ${loc.name}</span>
           <span>🧟${st.zombies}/${loc.maxZombies}</span>
         </div>
+        ${lArt ? `<div class="pets-card-art-wrap is-compact" style="border-bottom-color:${loc.color};"><img class="pets-card-art-img" src="${lArt}" alt="${loc.name}" loading="lazy" /><span class="pets-zoom-btn" data-art-zoom="1" title="Ver ilustración en grande">🔍</span></div>` : ''}
         <div class="mk-card-body">
           <div class="mk-card-desc">${loc.specialty}<br/>🧱 Barricadas: ${st.barricades} ${loc.isColony ? '' : `· 📦 ${st.deckCount}`}</div>
           <div style="display:flex;gap:4px;margin-top:4px;">
@@ -2474,6 +2504,12 @@ function renderDeadOfWinterHUD() {
           </div>
         </div>
       `;
+      if (lArt) {
+        el.querySelector('[data-art-zoom]')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openGenericCardPreviewModal({ badge: 'DEAD OF WINTER · LOCALIZACIÓN', pill: `🧟 ${st.zombies}/${loc.maxZombies}`, title: `${loc.emoji} ${loc.name}`, desc: `${loc.specialty} · Barricadas: ${st.barricades}`, footerLeft: loc.isColony ? 'Refugio Principal' : `Mazo: ${st.deckCount} cartas`, artUrl: lArt, accent: loc.color, bg: loc.roofColor, emoji: loc.emoji });
+        });
+      }
       el.querySelector('.btn-mv').addEventListener('click', () =>
         client.send({ type: 'dow_move', survivorId: selSurv.id, targetLocId: loc.id, useFuel: false })
       );
@@ -2615,16 +2651,18 @@ function renderCamelHUD() {
       const stillInPyramid = (g.pyramidRemainingColors || []).includes(c.id);
       const canBuy = mine && topVal !== null;
 
+      const cArt = getGameArtUrl('camel', `camel_${c.id}`);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `mk-card ${canBuy ? 'can-buy' : 'disabled'}`;
-      btn.style.width = '166px';
+      btn.style.width = cArt ? '174px' : '166px';
       btn.style.borderColor = canBuy ? c.light : 'rgba(255,255,255,0.16)';
       btn.innerHTML = `
         <div class="mk-card-head" style="background:${c.dark};border-bottom:2px solid ${c.hex};">
           <span>${c.emoji} ${c.name}</span>
           <span style="color:#fde047">#${rankIdx + 1}</span>
         </div>
+        ${cArt ? `<div class="pets-card-art-wrap is-compact" style="border-bottom-color:${c.hex};"><img class="pets-card-art-img" src="${cArt}" alt="${c.name}" loading="lazy" /><span class="pets-zoom-btn" data-art-zoom="1" title="Ver ilustración en grande">🔍</span></div>` : ''}
         <div class="mk-card-body">
           <div class="mk-card-desc">
             ${stillInPyramid ? '🎲 Aún en pirámide' : '✅ Ya corrió esta etapa'}<br/>
@@ -2636,6 +2674,12 @@ function renderCamelHUD() {
           </div>
         </div>
       `;
+      if (cArt) {
+        btn.querySelector('[data-art-zoom]')?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openGenericCardPreviewModal({ badge: 'CAMEL UP · CAMELLO CORREDOR', pill: `#${rankIdx + 1}`, title: `${c.emoji} Camello ${c.name}`, desc: `Boletos disponibles: ${stack.length ? stack.join(' / ') : 'Agotados'}.`, footerLeft: stillInPyramid ? '🎲 En la pirámide' : '✅ Ya corrió', artUrl: cArt, accent: c.hex, bg: c.dark, emoji: c.emoji });
+        });
+      }
       if (canBuy) {
         btn.addEventListener('click', () => client.send({ type: 'camel_leg_bet', camelId: c.id }));
       }
@@ -3431,15 +3475,24 @@ function renderTavernHUD() {
       });
     } else {
       for (const c of Object.values(TAVERN_CLANS)) {
+        const tArt = getGameArtUrl('tavern', `clan_${c.id}`);
         const el = document.createElement('div');
         el.className = 'mk-card';
-        el.style.width = '155px';
+        el.style.width = tArt ? '172px' : '155px';
+        el.style.borderColor = c.color;
         el.innerHTML = `
           <div class="mk-card-head" style="background:${c.bg};border-bottom:2px solid ${c.color};">
             <span>${c.emoji} ${c.name}</span><span>×${c.copies}</span>
           </div>
+          ${tArt ? `<div class="pets-card-art-wrap is-compact" style="border-bottom-color:${c.color};"><img class="pets-card-art-img" src="${tArt}" alt="${c.name}" loading="lazy" /><span class="pets-zoom-btn" data-art-zoom="1" title="Ver ilustración en grande">🔍</span></div>` : ''}
           <div class="mk-card-body"><div class="mk-card-desc">${c.desc}</div></div>
         `;
+        if (tArt) {
+          el.querySelector('[data-art-zoom]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openGenericCardPreviewModal({ badge: 'LITTLE TAVERN · CLAN', pill: `×${c.copies}`, title: `${c.emoji} ${c.name}`, desc: c.desc, footerLeft: 'Cliente de la Taberna', artUrl: tArt, accent: c.color, bg: c.bg, emoji: c.emoji });
+          });
+        }
         tavernDockContent.appendChild(el);
       }
     }
@@ -3787,14 +3840,18 @@ function renderFujiHUD() {
       }
     }
 
+    const fArt = getGameArtUrl('fuji', `fuji_${v}`);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `trio-hand-card ${canPlay ? 'actionable' : ''}`;
-    btn.style.background = `linear-gradient(155deg, ${st.bg}, #0b1120)`;
+    btn.style.background = fArt
+      ? `linear-gradient(180deg, rgba(11,17,32,0.45) 0%, rgba(11,17,32,0.88) 100%), url('${fArt}') center/cover`
+      : `linear-gradient(155deg, ${st.bg}, #0b1120)`;
     btn.style.borderColor = canPlay ? (existing ? '#facc15' : st.border) : 'rgba(255,255,255,0.2)';
+    if (fArt) btn.style.width = '104px';
     btn.innerHTML = `
-      <div class="trio-card-num" style="color:${v >= 16 ? '#fde047' : '#fff'}">${v}</div>
-      <div class="trio-card-emoji">${st.emoji}</div>
+      <div class="trio-card-num" style="color:${v >= 16 ? '#fde047' : '#fff'};text-shadow:0 2px 6px rgba(0,0,0,0.95);">${v}</div>
+      <div class="trio-card-emoji" style="text-shadow:0 2px 6px rgba(0,0,0,0.9);">${st.emoji}</div>
       ${tagHtml}
     `;
     if (canPlay) {
@@ -3937,11 +3994,15 @@ function renderTrioHUD() {
       const actionable = canAct && !card.revealed && (isMin || isMax);
       const linked = getLinkedTrioNumbers(card.value);
 
+      const tArt = getGameArtUrl('trio', `trio_${card.value}`);
       const el = document.createElement('button');
       el.type = 'button';
       el.className = `trio-hand-card ${actionable ? 'actionable' : ''} ${card.revealed ? 'revealed-card' : ''}`;
-      el.style.background = `linear-gradient(155deg, ${def.bg}, #0b1120)`;
+      el.style.background = tArt
+        ? `linear-gradient(180deg, rgba(11,17,32,0.42) 0%, rgba(11,17,32,0.88) 100%), url('${tArt}') center/cover`
+        : `linear-gradient(155deg, ${def.bg}, #0b1120)`;
       el.style.borderColor = actionable ? '#facc15' : def.color;
+      if (tArt) el.style.width = '102px';
 
       const edgeLabel = isMin && isMax ? '↓/↑ Tocar' : isMin ? '↓ Menor' : isMax ? '↑ Mayor' : '';
       const bottomBadge = actionable
@@ -3949,8 +4010,8 @@ function renderTrioHUD() {
         : `<div class="trio-card-spicy">${def.isGolden ? '👑 GANA' : `🌶️ ${linked.join('·')}`}</div>`;
 
       el.innerHTML = `
-        <div class="trio-card-num" style="color:${def.isGolden ? '#fde047' : '#fff'}">${card.value}</div>
-        <div class="trio-card-emoji">${def.emoji}</div>
+        <div class="trio-card-num" style="color:${def.isGolden ? '#fde047' : '#fff'};text-shadow:0 2px 6px rgba(0,0,0,0.95);">${card.value}</div>
+        <div class="trio-card-emoji" style="text-shadow:0 2px 6px rgba(0,0,0,0.9);">${def.emoji}</div>
         ${bottomBadge}
       `;
 

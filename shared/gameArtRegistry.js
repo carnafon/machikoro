@@ -24,9 +24,12 @@ export const GAME_ART_SETS = {
     'wasabi', 'chopsticks', 'pudding'
   ]),
 
-  // 23 unique artworks covering all 75 Splendor dev cards (t1..t3 x 5 gems) + 8 Nobles (n1..n8) (2/23 so far)
+  // 23 unique artworks covering all 75 Splendor dev cards (t1..t3 x 5 gems) + 8 Nobles (n1..n8) (23/23 complete)
   splendor: new Set([
-    't1_white', 't1_blue'
+    't1_white', 't1_blue', 't1_green', 't1_red', 't1_black',
+    't2_white', 't2_blue', 't2_green', 't2_red', 't2_black',
+    't3_white', 't3_blue', 't3_green', 't3_red', 't3_black',
+    'n1', 'n2', 'n3', 'n4', 'n5', 'n6', 'n7', 'n8'
   ]),
 
   // 31 unique artworks covering 7 Treasure/Action cards + 24 Forbidden Island tiles (31/31 complete)
@@ -69,13 +72,37 @@ export const GAME_ART_SETS = {
     't_espada', 't_motosierra', 't_baston', 't_escudo', 't_rodilleras', 't_capa', 't_anillo',
     'p_fuego', 'p_bomba', 'p_hielo', 'p_muro',
     'g_soborno', 'g_hija', 'g_pocion'
-  ])
+  ]),
+
+  // Extended catalog (all remaining tabletop games + portal covers)
+  dixit: new Set([]),
+  ek: new Set([]),
+  tavern: new Set([]),
+  dow: new Set([]),
+  guests: new Set([]),
+  citadels: new Set([]),
+  sevenwonders: new Set([]),
+  catan: new Set([]),
+  trio: new Set([]),
+  fuji: new Set([]),
+  camel: new Set([]),
+  iberia: new Set([]),
+  covers: new Set([])
 };
 
 export function getGameArtUrl(gameKey, artId) {
   const set = GAME_ART_SETS[gameKey];
   if (!set || !artId || !set.has(artId)) return null;
   return `/cards/${gameKey}/${artId}.jpg`;
+}
+
+export function getGuestsArtKey(prefix, rawId) {
+  if (!rawId) return null;
+  const clean = String(rawId)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return `${prefix}_${clean}`;
 }
 
 export function getVirusCardArtKey(card) {

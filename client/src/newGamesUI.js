@@ -7,6 +7,7 @@
 import { VIRUS_COLORS, VIRUS_TREATMENTS } from '@shared/virusCards.js';
 import {
   getGameArtUrl,
+  getGuestsArtKey,
   getVirusCardArtKey,
   getSplendorCardArtKey,
   getIslandCardArtKey
@@ -115,7 +116,7 @@ export function renderExtraGameHUD(ctx) {
     case 'hitster':
       return renderHitster(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
     case 'awkwardguests':
-      return renderAwkwardGuests(g, me, isMyTurn, els, send, showToast, setTabs, rerender);
+      return renderAwkwardGuests(g, me, isMyTurn, els, send, showToast, setTabs, rerender, openCardPreview);
     case 'splendor':
       return renderSplendor(g, me, isMyTurn, els, send, showToast, setTabs, rerender, openCardPreview);
     case 'codenames':
@@ -1575,7 +1576,7 @@ function renderHitster(g, me, mine, els, send, _toast, setTabs, rerender) {
 // =========================================================================
 // 7. INCÓMODOS INVITADOS (AWKWARD GUESTS)
 // =========================================================================
-function renderAwkwardGuests(g, me, mine, els, send, _toast, setTabs, rerender) {
+function renderAwkwardGuests(g, me, mine, els, send, _toast, setTabs, rerender, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
 
@@ -1630,25 +1631,68 @@ function renderAwkwardGuests(g, me, mine, els, send, _toast, setTabs, rerender) 
   if (extraUIState.dockCollapsed) return;
 
   if (extraUIState.tab === 'main') {
-    const colBox = (title, items, elimArr) => {
+    const roomArt = room ? getGameArtUrl('guests', getGuestsArtKey('r', room.id)) : null;
+    if (room && roomArt) {
+      const sceneCard = document.createElement('div');
+      sceneCard.className = 'mk-card';
+      sceneCard.style.width = '186px';
+      sceneCard.style.borderColor = '#f43f5e';
+      sceneCard.innerHTML = `<div class="mk-card-head" style="background:#4c0519;"><span>🩸 Escena</span><span>Mansión</span></div>
+        ${cardArtHtml(roomArt, room.name, '#f43f5e', true)}
+        <div class="mk-card-body"><div class="mk-card-title">${room.name}</div><div class="mk-card-desc">Lugar del crimen en la Mansión Walton.</div></div>`;
+      attachArtZoom(sceneCard, openCardPreview, {
+        badge: 'INCÓMODOS INVITADOS · ESCENA DEL CRIMEN',
+        pill: '🩸',
+        title: room.name,
+        desc: 'Escena principal del crimen en la Mansión Walton.',
+        footerLeft: 'Estancia de la Mansión',
+        artUrl: roomArt,
+        accent: '#f43f5e',
+        bg: '#4c0519',
+        emoji: '🩸'
+      });
+      extraDockContent.appendChild(sceneCard);
+    }
+
+    const colBox = (title, items, elimArr, artPrefix = null) => {
       const set = new Set(elimArr || []);
       const card = document.createElement('div');
       card.className = 'mk-card';
-      card.style.width = '225px';
+      card.style.width = artPrefix ? '248px' : '225px';
       card.style.borderColor = '#f43f5e';
       card.innerHTML = `<div class="mk-card-head" style="background:#4c0519;"><span>${title}</span><span>${items.length - set.size} posibles</span></div>
-        <div class="mk-card-body" style="text-align:left;font-size:12px;">${items
-          .map((it) => {
-            const out = set.has(it.id);
-            return `<div style="margin-top:3px;text-decoration:${out ? 'line-through' : 'none'};opacity:${out ? 0.42 : 1};color:${out ? '#94a3b8' : '#fef08a'}">${it.emoji} ${it.name}</div>`;
-          })
-          .join('')}</div>`;
+        <div class="mk-card-body" style="text-align:left;font-size:12px;"></div>`;
+      const bodyEl = card.querySelector('.mk-card-body');
+      for (const it of items) {
+        const out = set.has(it.id);
+        const aUrl = artPrefix ? getGameArtUrl('guests', getGuestsArtKey(artPrefix, it.id)) : null;
+        const row = document.createElement('div');
+        row.style.cssText = `display:flex;align-items:center;gap:7px;margin-top:4px;opacity:${out ? 0.38 : 1};text-decoration:${out ? 'line-through' : 'none'};color:${out ? '#94a3b8' : '#fef08a'};cursor:${aUrl ? 'pointer' : 'default'};`;
+        row.innerHTML = `${aUrl ? `<img src="${aUrl}" alt="${it.name}" style="width:36px;height:24px;object-fit:cover;border-radius:4px;border:1px solid rgba(244,63,94,0.55);flex-shrink:0;" />` : ''}<span>${it.emoji} ${it.name}</span>`;
+        if (aUrl && openCardPreview) {
+          row.title = 'Toca para ampliar';
+          row.addEventListener('click', () =>
+            openCardPreview({
+              badge: `INCÓMODOS INVITADOS · ${title.toUpperCase()}`,
+              pill: it.emoji,
+              title: it.name,
+              desc: it.role || (out ? 'Descartado en tu cuaderno.' : 'Aún posible en tu investigación.'),
+              footerLeft: out ? '❌ Descartado' : '🔎 Posible',
+              artUrl: aUrl,
+              accent: '#f43f5e',
+              bg: '#4c0519',
+              emoji: it.emoji
+            })
+          );
+        }
+        bodyEl.appendChild(row);
+      }
       return card;
     };
     extraDockContent.append(
-      colBox('👤 Sospechosos', GUESTS_SUSPECTS, elim.suspect),
-      colBox('🗡️ Armas', GUESTS_WEAPONS, elim.weapon),
-      colBox('💡 Motivos', GUESTS_MOTIVES, elim.motive)
+      colBox('👤 Sospechosos', GUESTS_SUSPECTS, elim.suspect, 's'),
+      colBox('🗡️ Armas', GUESTS_WEAPONS, elim.weapon, 'w'),
+      colBox('💡 Motivos', GUESTS_MOTIVES, elim.motive, null)
     );
   } else if (extraUIState.tab === 'clues') {
     for (const c of g.myClues || []) {

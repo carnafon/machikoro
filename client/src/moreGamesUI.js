@@ -5,6 +5,26 @@
  */
 
 import { OCA_GEESE, OCA_SPECIALS, SW_RES_ICONS, SW_SCI_ICONS, CITADELS_ROLES, CITADELS_DISTRICT_COLORS } from '@shared/classicGamesData.js';
+import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+
+function moreCardArtHtml(artUrl, alt, accent = '#38bdf8', compact = true) {
+  if (!artUrl) return '';
+  return `<div class="pets-card-art-wrap${compact ? ' is-compact' : ''}" style="border-bottom-color:${accent};">
+    <img class="pets-card-art-img" src="${artUrl}" alt="${alt}" loading="lazy" />
+    <span class="pets-zoom-btn" data-art-zoom="1" title="Ver ilustración en grande">🔍</span>
+  </div>`;
+}
+
+function attachMoreArtZoom(containerEl, openCardPreview, payload) {
+  if (!containerEl || !openCardPreview || !payload?.artUrl) return;
+  const z = containerEl.querySelector('[data-art-zoom]');
+  if (!z) return;
+  z.addEventListener('click', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    openCardPreview(payload);
+  });
+}
 
 const uiMem = {
   dixitClue: '',
@@ -40,10 +60,10 @@ function mkBtn(text, cls, onClick, style = '') {
 }
 
 export function renderMoreGamesHUD(ctx, setTabs) {
-  const { game: g, me, isMyTurn: mine, els, send, rerender } = ctx;
+  const { game: g, me, isMyTurn: mine, els, send, rerender, openCardPreview } = ctx;
   switch (g.gameType) {
-    case 'explodingkittens': return renderEK(g, me, mine, els, send, setTabs);
-    case 'dixit': return renderDixit(g, me, els, send, setTabs, rerender);
+    case 'explodingkittens': return renderEK(g, me, mine, els, send, setTabs, openCardPreview);
+    case 'dixit': return renderDixit(g, me, els, send, setTabs, rerender, openCardPreview);
     case 'mus': return renderMus(g, me, mine, els, send, setTabs, rerender);
     case 'parchis': return renderParchis(g, me, mine, els, send, setTabs);
     case 'domino': return renderDomino(g, me, mine, els, send, setTabs);
@@ -51,8 +71,8 @@ export function renderMoreGamesHUD(ctx, setTabs) {
     case 'continental': return renderContinental(g, me, mine, els, send, setTabs, rerender);
     case 'kaboom': return renderKaboom(g, me, mine, els, send, setTabs, rerender);
     case 'impostor': return renderImpostor(g, me, mine, els, send, setTabs, rerender);
-    case 'sevenwonders': return renderSevenWonders(g, me, els, send, setTabs);
-    case 'citadels': return renderCitadels(g, me, mine, els, send, setTabs, rerender);
+    case 'sevenwonders': return renderSevenWonders(g, me, els, send, setTabs, openCardPreview);
+    case 'citadels': return renderCitadels(g, me, mine, els, send, setTabs, rerender, openCardPreview);
     default: return false;
   }
 }
@@ -60,7 +80,7 @@ export function renderMoreGamesHUD(ctx, setTabs) {
 // =========================================================================
 // 1. EXPLODING KITTENS
 // =========================================================================
-function renderEK(g, me, mine, els, send, setTabs) {
+function renderEK(g, me, mine, els, send, setTabs, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
   const isDefusing = g.phase === 'defuse_insert' && g.pendingDefuseSeat === me?.seatIndex;
@@ -104,13 +124,25 @@ function renderEK(g, me, mine, els, send, setTabs) {
   const hand = me?.hand || [];
   hand.forEach((c) => {
     const canPlay = mine && g.phase === 'playing' && c.id !== 'defuse' && c.id !== 'nope' && c.id !== 'explode';
+    const artUrl = getGameArtUrl('ek', c.id);
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = `mk-card ${canPlay ? 'clickable' : ''}`;
-    card.style.cssText = `width:136px;border-color:${c.color};text-align:left;`;
-    card.disabled = !canPlay;
-    card.innerHTML = `<div class="mk-card-head" style="background:#1c1917;"><span>${c.emoji}</span><span style="font-size:11px;color:${c.color}">${c.name}</span></div>
-      <div class="mk-card-body" style="font-size:10.5px;color:#cbd5e1;">${c.desc}</div>`;
+    card.className = `mk-card ${canPlay ? 'can-buy' : 'disabled'}`;
+    card.style.cssText = `width:${artUrl ? '162px' : '142px'};border-color:${c.color};text-align:left;`;
+    card.innerHTML = `<div class="mk-card-head" style="background:#1c1917;border-bottom:2px solid ${c.color};"><span>${c.emoji}</span><span style="font-size:11px;color:${c.color}">${c.name}</span></div>
+      ${moreCardArtHtml(artUrl, c.name, c.color, true)}
+      <div class="mk-card-body"><div class="mk-card-desc">${c.desc}</div></div>`;
+    attachMoreArtZoom(card, openCardPreview, {
+      badge: 'EXPLODING KITTENS',
+      pill: c.emoji,
+      title: c.name,
+      desc: c.desc,
+      footerLeft: canPlay ? '▶ Jugable ahora' : 'Carta pasiva / reactiva',
+      artUrl,
+      accent: c.color,
+      bg: '#1c1917',
+      emoji: c.emoji
+    });
     if (canPlay) card.addEventListener('click', () => send({ type: 'ek_play', cardUid: c.uid }));
     extraDockContent.appendChild(card);
   });
@@ -120,7 +152,7 @@ function renderEK(g, me, mine, els, send, setTabs) {
 // =========================================================================
 // 2. DIXIT
 // =========================================================================
-function renderDixit(g, me, els, send, setTabs, rerender) {
+function renderDixit(g, me, els, send, setTabs, rerender, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const st = g.players[g.storytellerSeat];
   const amStoryteller = me && me.seatIndex === g.storytellerSeat;
@@ -174,13 +206,31 @@ function renderDixit(g, me, els, send, setTabs, rerender) {
     const canSubmit = g.phase === 'submit' && !amStoryteller && !alreadySubmitted;
     const canSelectSt = g.phase === 'storyteller' && amStoryteller;
     const selected = canSelectSt && uiMem.dixitCardId === c.id;
+    const artUrl = getGameArtUrl('dixit', c.id);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `mk-card ${canVote || canSubmit || canSelectSt ? 'clickable' : ''}`;
-    btn.style.cssText = `width:142px;background:${c.bg};border:2px solid ${selected ? '#fde047' : c.accent};text-align:center;`;
-    btn.innerHTML = `<div style="font-size:34px;padding:10px 0 4px;">${c.emoji}</div>
-      <div style="font-size:12px;font-weight:800;color:#f8fafc;padding:0 6px 8px;">${c.title}</div>
-      ${c.isMine ? '<div style="font-size:10px;color:#fde047;padding-bottom:6px;">(Tu carta)</div>' : ''}`;
+    btn.className = `mk-card ${canVote || canSubmit || canSelectSt ? 'can-buy' : ''}`;
+    btn.style.cssText = `width:${artUrl ? '174px' : '142px'};background:${c.bg};border:2px solid ${selected ? '#fde047' : c.accent};text-align:center;`;
+    btn.innerHTML = artUrl
+      ? `${moreCardArtHtml(artUrl, c.title, selected ? '#fde047' : c.accent, false)}
+         <div class="mk-card-body" style="align-items:center;padding:6px 8px;">
+           <div class="mk-card-title" style="font-size:12px;">${c.emoji} ${c.title}</div>
+           ${c.isMine ? '<div style="font-size:10px;color:#fde047;font-weight:700;">(Tu carta)</div>' : ''}
+         </div>`
+      : `<div style="font-size:34px;padding:10px 0 4px;">${c.emoji}</div>
+         <div style="font-size:12px;font-weight:800;color:#f8fafc;padding:0 6px 8px;">${c.title}</div>
+         ${c.isMine ? '<div style="font-size:10px;color:#fde047;padding-bottom:6px;">(Tu carta)</div>' : ''}`;
+    attachMoreArtZoom(btn, openCardPreview, {
+      badge: 'DIXIT · OBRA ONÍRICA',
+      pill: c.emoji,
+      title: c.title,
+      desc: g.clue ? `Pista actual: "${g.clue}"` : 'Observa los detalles simbólicos para dar o adivinar la pista perfecta.',
+      footerLeft: c.isMine ? 'Tu carta enviada' : 'Carta ilustrada Dixit',
+      artUrl,
+      accent: c.accent || '#c084fc',
+      bg: '#1e1b4b',
+      emoji: c.emoji
+    });
     if (canSelectSt) {
       btn.addEventListener('click', () => { uiMem.dixitCardId = c.id; rerender(); });
     } else if (canSubmit) {
@@ -649,7 +699,7 @@ function renderImpostor(g, me, mine, els, send, setTabs) {
 // =========================================================================
 // 10. 7 WONDERS
 // =========================================================================
-function renderSevenWonders(g, me, els, send, setTabs) {
+function renderSevenWonders(g, me, els, send, setTabs, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const picked = me && (g.pickedSeats || []).includes(me.seatIndex);
 
@@ -689,19 +739,34 @@ function renderSevenWonders(g, me, els, send, setTabs) {
       ef.res ? Object.entries(ef.res).map(([r, q]) => `+${q}${SW_RES_ICONS[r]}`).join('') : ''
     ].filter(Boolean).join(' ');
 
+    const artUrl = getGameArtUrl('sevenwonders', c.id);
     const card = document.createElement('div');
     card.className = 'mk-card';
-    card.style.cssText = `width:154px;border:2px solid ${c.color};padding:6px;`;
-    card.innerHTML = `<div style="font-size:12px;font-weight:800;color:#f8fafc;">${c.name}</div>
-      <div style="font-size:11px;color:#94a3b8;margin:2px 0;">Coste: ${costStr}${c.tradeCoins > 0 && c.tradeCoins < 99 ? ` (${c.tradeCoins}🪙)` : ''}</div>
-      <div style="font-size:13px;font-weight:800;color:#fde047;margin-bottom:6px;">${efStr || 'Bonus'}</div>`;
+    card.style.cssText = `width:${artUrl ? '176px' : '154px'};border:2px solid ${c.color};`;
+    card.innerHTML = `<div class="mk-card-head" style="background:${c.color};"><span>${c.name}</span><span>Era ${c.age || g.age}</span></div>
+      ${moreCardArtHtml(artUrl, c.name, c.color, true)}
+      <div class="mk-card-body">
+        <div style="font-size:11px;color:#cbd5e1;">Coste: ${costStr}${c.tradeCoins > 0 && c.tradeCoins < 99 ? ` (${c.tradeCoins}🪙)` : ''}</div>
+        <div style="font-size:13px;font-weight:800;color:#fde047;">${efStr || 'Bonus'}</div>
+      </div>`;
+    attachMoreArtZoom(card, openCardPreview, {
+      badge: `7 WONDERS · ERA ${c.age || g.age}`,
+      pill: efStr || '🏛️',
+      title: c.name,
+      desc: `Coste: ${costStr}. Efecto: ${efStr || 'Bonus de civilización'}.`,
+      footerLeft: me?.wonder?.name || 'Civilización',
+      artUrl,
+      accent: c.color,
+      bg: '#1c1917',
+      emoji: '🏛️'
+    });
     if (!picked && g.phase === 'draft') {
       const row = document.createElement('div');
-      row.style.cssText = 'display:flex;gap:3px;flex-wrap:wrap;';
-      if (canBuild) row.appendChild(mkBtn('🏗️', 'var-btn active', () => send({ type: 'sw_pick', cardUid: c.uid, action: 'build' }), 'padding:3px 7px;font-size:11px;flex:1;'));
-      if (canWonder) row.appendChild(mkBtn('🏛️', 'var-btn active', () => send({ type: 'sw_pick', cardUid: c.uid, action: 'wonder' }), 'padding:3px 7px;font-size:11px;flex:1;'));
-      row.appendChild(mkBtn('+3🪙', 'var-btn', () => send({ type: 'sw_pick', cardUid: c.uid, action: 'sell' }), 'padding:3px 6px;font-size:10.5px;'));
-      card.appendChild(row);
+      row.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;';
+      if (canBuild) row.appendChild(mkBtn('🏗️', 'var-btn active', () => send({ type: 'sw_pick', cardUid: c.uid, action: 'build' }), 'padding:4px 7px;font-size:11px;flex:1;'));
+      if (canWonder) row.appendChild(mkBtn('🏛️', 'var-btn active', () => send({ type: 'sw_pick', cardUid: c.uid, action: 'wonder' }), 'padding:4px 7px;font-size:11px;flex:1;'));
+      row.appendChild(mkBtn('+3🪙', 'var-btn', () => send({ type: 'sw_pick', cardUid: c.uid, action: 'sell' }), 'padding:4px 6px;font-size:10.5px;'));
+      card.querySelector('.mk-card-body').appendChild(row);
     }
     extraDockContent.appendChild(card);
   });
@@ -711,7 +776,7 @@ function renderSevenWonders(g, me, els, send, setTabs) {
 // =========================================================================
 // 11. CIUDADELAS (CITADELS)
 // =========================================================================
-function renderCitadels(g, me, mine, els, send, setTabs, rerender) {
+function renderCitadels(g, me, mine, els, send, setTabs, rerender, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
 
@@ -761,9 +826,22 @@ function renderCitadels(g, me, mine, els, send, setTabs, rerender) {
 
   if (g.phase === 'draft_role' && mine) {
     (g.availableRoles || []).forEach((r) => {
-      const btn = mkBtn('', 'mk-card clickable', () => send({ type: 'cit_pick_role', rank: r.rank }), `width:155px;border:2px solid ${r.color};text-align:left;`);
-      btn.innerHTML = `<div class="mk-card-head" style="background:#1e1b4b;"><span>${r.icon} #${r.rank}</span><span>${r.name}</span></div>
-        <div class="mk-card-body" style="font-size:10.5px;color:#cbd5e1;">${r.desc}</div>`;
+      const artUrl = getGameArtUrl('citadels', `role_${r.rank}`);
+      const btn = mkBtn('', 'mk-card can-buy', () => send({ type: 'cit_pick_role', rank: r.rank }), `width:${artUrl ? '174px' : '155px'};border:2px solid ${r.color};text-align:left;`);
+      btn.innerHTML = `<div class="mk-card-head" style="background:#1e1b4b;border-bottom:2px solid ${r.color};"><span>${r.icon} #${r.rank}</span><span>${r.name}</span></div>
+        ${moreCardArtHtml(artUrl, r.name, r.color, true)}
+        <div class="mk-card-body"><div class="mk-card-desc">${r.desc}</div></div>`;
+      attachMoreArtZoom(btn, openCardPreview, {
+        badge: `CIUDADELAS · PERSONAJE #${r.rank}`,
+        pill: r.icon,
+        title: r.name,
+        desc: r.desc,
+        footerLeft: `Orden de turno #${r.rank}`,
+        artUrl,
+        accent: r.color,
+        bg: '#1e1b4b',
+        emoji: r.icon
+      });
       extraDockContent.appendChild(btn);
     });
     return true;
@@ -774,13 +852,25 @@ function renderCitadels(g, me, mine, els, send, setTabs, rerender) {
   cards.forEach((d) => {
     const colDef = CITADELS_DISTRICT_COLORS[d.color] || { hex: '#94a3b8', icon: '🏰' };
     const canBuild = !showingCity && mine && g.phase === 'turn' && g.hasTakenIncome && g.buildsLeft > 0 && (me?.gold || 0) >= d.cost && !(me?.city || []).some((x) => x.id === d.id);
+    const artUrl = getGameArtUrl('citadels', `d_${d.id}`);
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = `mk-card ${canBuild ? 'clickable' : ''}`;
-    card.disabled = !canBuild;
-    card.style.cssText = `width:136px;border:2px solid ${colDef.hex};text-align:left;`;
-    card.innerHTML = `<div class="mk-card-head" style="background:#1e1b4b;"><span>${colDef.icon} ${d.name}</span><span style="color:#fde047">${d.cost}🪙</span></div>
-      <div class="mk-card-body" style="font-size:11px;color:#cbd5e1;">Valor: ${d.vp} ⭐${canBuild ? '<div style="color:#4ade80;font-weight:800;margin-top:4px;">🏗️ CONSTRUIR</div>' : ''}</div>`;
+    card.className = `mk-card ${canBuild ? 'can-buy' : 'disabled'}`;
+    card.style.cssText = `width:${artUrl ? '166px' : '142px'};border:2px solid ${colDef.hex};text-align:left;`;
+    card.innerHTML = `<div class="mk-card-head" style="background:#1e1b4b;border-bottom:2px solid ${colDef.hex};"><span>${colDef.icon} ${d.name}</span><span style="color:#fde047">${d.cost}🪙</span></div>
+      ${moreCardArtHtml(artUrl, d.name, colDef.hex, true)}
+      <div class="mk-card-body"><div class="mk-card-foot"><span>Valor: ${d.vp} ⭐</span>${canBuild ? '<span style="color:#4ade80;font-weight:800;">🏗️ Construir</span>' : ''}</div></div>`;
+    attachMoreArtZoom(card, openCardPreview, {
+      badge: 'CIUDADELAS · DISTRITO',
+      pill: `${d.cost}🪙`,
+      title: `${colDef.icon} ${d.name}`,
+      desc: `Coste: ${d.cost} monedas de oro · Puntos de prestigio: ${d.vp} ⭐.`,
+      footerLeft: showingCity ? 'Construido en tu ciudad' : 'En tu mano',
+      artUrl,
+      accent: colDef.hex,
+      bg: '#1e1b4b',
+      emoji: colDef.icon
+    });
     if (canBuild) card.addEventListener('click', () => send({ type: 'cit_build', cardUid: d.uid }));
     extraDockContent.appendChild(card);
   });
