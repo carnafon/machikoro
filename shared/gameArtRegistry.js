@@ -75,10 +75,35 @@ export const GAME_ART_SETS = {
   ]),
 
   // Extended catalog (all remaining tabletop games + portal covers)
-  dixit: new Set([]),
-  ek: new Set([]),
-  tavern: new Set([]),
-  dow: new Set([]),
+  // 48 surreal dreamlike Dixit artworks (48/48 complete)
+  dixit: new Set([
+    'd01', 'd02', 'd03', 'd04', 'd05', 'd06', 'd07', 'd08',
+    'd09', 'd10', 'd11', 'd12', 'd13', 'd14', 'd15', 'd16',
+    'd17', 'd18', 'd19', 'd20', 'd21', 'd22', 'd23', 'd24',
+    'd25', 'd26', 'd27', 'd28', 'd29', 'd30', 'd31', 'd32',
+    'd33', 'd34', 'd35', 'd36', 'd37', 'd38', 'd39', 'd40',
+    'd41', 'd42', 'd43', 'd44', 'd45', 'd46', 'd47', 'd48'
+  ]),
+
+  // 12 wacky Exploding Kittens artworks (12/12 complete)
+  ek: new Set([
+    'explode', 'defuse', 'attack', 'skip', 'favor', 'shuffle',
+    'future', 'nope', 'cat_taco', 'cat_melon', 'cat_beard', 'cat_rainbow'
+  ]),
+
+  // 13 cozy Little Tavern artworks (13/13 complete)
+  tavern: new Set([
+    'clan_elf', 'clan_dwarf', 'clan_goblin', 'clan_billy',
+    'clan_noble', 'clan_romantic', 'clan_witch', 'clan_adventurer',
+    'ev_kick_guest', 'ev_swap_guests', 'ev_steal_guest', 'ev_shove_guest', 'ev_round_bonus'
+  ]),
+
+  // 13 snowy Dead of Winter artworks (13/13 complete)
+  dow: new Set([
+    'loc_colony', 'loc_police', 'loc_grocery', 'loc_hospital',
+    'loc_gas', 'loc_school', 'loc_library',
+    'item_food', 'item_medicine', 'item_weapon', 'item_fuel', 'item_tool', 'item_junk'
+  ]),
   guests: new Set([]),
   citadels: new Set([]),
   sevenwonders: new Set([]),
