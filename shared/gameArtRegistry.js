@@ -58,8 +58,18 @@ export const GAME_ART_SETS = {
     'even_bigger', 'solar_powered', 'jets', 'nova_breath', 'regeneration', 'complete_destruction'
   ]),
 
-  // Munchkin Door & Treasure cards keyed by card.id (45 base cards + expansions)
-  munchkin: new Set([])
+  // Munchkin Door & Treasure cards keyed by card.id (45/45 base cards complete)
+  munchkin: new Set([
+    'm_planta', 'm_babosa', 'm_goblin', 'm_ratas', 'm_pitbull', 'm_orco', 'm_troll',
+    'm_vampiro', 'm_balrog', 'm_dragon', 'm_arana', 'm_golem', 'm_hipogrifo', 'm_esqueleto',
+    'r_elf', 'r_dwarf', 'r_halfling',
+    'c_warrior', 'c_wizard', 'c_cleric', 'c_thief',
+    'cur_pollo', 'cur_impuesto', 'enh_enraged', 'enh_baby',
+    't_casco', 't_corona', 't_armadura', 't_mithril', 't_botas', 't_sandalias',
+    't_espada', 't_motosierra', 't_baston', 't_escudo', 't_rodilleras', 't_capa', 't_anillo',
+    'p_fuego', 'p_bomba', 'p_hielo', 'p_muro',
+    'g_soborno', 'g_hija', 'g_pocion'
+  ])
 };
 
 export function getGameArtUrl(gameKey, artId) {

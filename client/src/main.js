@@ -790,7 +790,7 @@ const HOME_GAME_META = {
   iberia: { cats: ['estrategia'], kw: 'aventureros al tren espana portugal rutas ferrocarril' },
   kingoftokyo: { cats: ['estrategia', 'party'], kw: 'monstruos kaiju dados energia poderes tokio', cover: '/cards/tokyo/monster_gigazaur.jpg' },
   virus: { cats: ['cartas', 'party'], kw: 'organos medicinas tratamientos hospital contagio', cover: '/cards/virus/organ_wild.jpg' },
-  munchkin: { cats: ['estrategia', 'cartas', 'party'], kw: 'mazmorra rol monstruos tesoros expansiones nivel 10' },
+  munchkin: { cats: ['estrategia', 'cartas', 'party'], kw: 'mazmorra rol monstruos tesoros expansiones nivel 10', cover: '/cards/munchkin/m_dragon.jpg' },
   bang: { cats: ['cartas', 'party', 'deduccion'], kw: 'oeste sheriff forajidos renegado cartas dados roles', cover: '/cards/bang/bang.jpg' },
   sushigo: { cats: ['cartas'], kw: 'draft comida japonesa maki nigiri sashimi tempura wasabi pudin', cover: '/cards/sushi/maki3.jpg' },
   forbiddenisland: { cats: ['estrategia', 'coop'], kw: 'isla tesoros cooperativo inundacion helicoptero', cover: '/cards/island/fools_landing.jpg' },
