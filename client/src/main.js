@@ -788,7 +788,7 @@ const HOME_GAME_META = {
   deadofwinter: { cats: ['estrategia', 'deduccion', 'coop'], kw: 'zombis supervivencia traidor invierno colonia' },
   catan: { cats: ['estrategia'], kw: 'colonos isla recursos comercio madera trigo piedra ladrillo' },
   iberia: { cats: ['estrategia'], kw: 'aventureros al tren espana portugal rutas ferrocarril' },
-  kingoftokyo: { cats: ['estrategia', 'party'], kw: 'monstruos kaiju dados energia poderes tokio' },
+  kingoftokyo: { cats: ['estrategia', 'party'], kw: 'monstruos kaiju dados energia poderes tokio', cover: '/cards/tokyo/monster_gigazaur.jpg' },
   virus: { cats: ['cartas', 'party'], kw: 'organos medicinas tratamientos hospital contagio', cover: '/cards/virus/organ_wild.jpg' },
   munchkin: { cats: ['estrategia', 'cartas', 'party'], kw: 'mazmorra rol monstruos tesoros expansiones nivel 10' },
   bang: { cats: ['cartas', 'party', 'deduccion'], kw: 'oeste sheriff forajidos renegado cartas dados roles', cover: '/cards/bang/bang.jpg' },

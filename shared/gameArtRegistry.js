@@ -46,8 +46,17 @@ export const GAME_ART_SETS = {
     'char_willy', 'char_bart', 'char_calamity', 'char_paul', 'char_rose', 'char_slab', 'char_suzy'
   ]),
 
-  // 36 unique artworks covering 6 Kaiju portraits (monster_<id>) + 30 Power Cards
-  tokyo: new Set([]),
+  // 36 unique artworks covering 6 Kaiju portraits (monster_<id>) + 30 Power Cards (36/36 complete)
+  tokyo: new Set([
+    'monster_gigazaur', 'monster_king', 'monster_mekadragon',
+    'monster_cyberkitty', 'monster_spacepenguin', 'monster_alienoid',
+    'corner_store', 'commuter_train', 'apartment_building', 'skyscraper', 'heal',
+    'nuclear_power_plant', 'national_guard', 'jet_fighters', 'high_altitude_bombing',
+    'gas_refinery', 'vast_storm', 'evacuation_orders', 'frenzy', 'tank',
+    'acid_attack', 'spiked_tail', 'armor_plating', 'extra_head', 'giant_brain',
+    'urbavore', 'alpha_monster', 'herbivore', 'energy_hoarder', 'friend_of_children',
+    'even_bigger', 'solar_powered', 'jets', 'nova_breath', 'regeneration', 'complete_destruction'
+  ]),
 
   // Munchkin Door & Treasure cards keyed by card.id (45 base cards + expansions)
   munchkin: new Set([])
