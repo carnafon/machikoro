@@ -519,11 +519,11 @@ wss.on('connection', (ws) => {
       else if (msg.type === 'cont_discard') res = game.discardCard(playerId, msg.cardUid);
       else return;
     } else if (currentRoom.gameType === 'kaboom') {
-      if (msg.type === 'kab_draw') res = game.draw(playerId, Boolean(msg.fromDiscard));
-      else if (msg.type === 'kab_swap') res = game.swapWithSlot(playerId, msg.slotIndex);
-      else if (msg.type === 'kab_discard') res = game.discardDrawn(playerId);
-      else if (msg.type === 'kab_power') res = game.usePower(playerId, msg.params || {});
-      else if (msg.type === 'kab_call') res = game.callKaboom(playerId);
+      if (msg.type === 'kab_rescue') res = game.rescueDino(playerId, msg.cardUid);
+      else if (msg.type === 'kab_action') res = game.playActionCard(playerId, msg.cardUid, msg.params || {});
+      else if (msg.type === 'kab_draw') res = game.drawFromDeck(playerId);
+      else if (msg.type === 'kab_react') res = game.resolveThreat(playerId, msg.params || {});
+      else if (msg.type === 'kab_end_turn') res = game.endTurn(playerId);
       else return;
     } else if (currentRoom.gameType === 'impostor') {
       if (msg.type === 'imp_clue') res = game.giveClue(playerId, msg.text);

@@ -423,19 +423,20 @@ export const GAME_RULES = {
   },
 
   kaboom: {
-    objective: 'Consigue la menor suma de puntos posible entre tus 4 cartas ocultas (2×2) usando tu memoria y poderes especiales antes de gritar ¡KABOOM!.',
-    setup: 'Cada jugador recibe 4 cartas boca abajo en cuadrícula 2×2. Al empezar solo conoces tus 2 cartas inferiores (las de abajo).',
+    objective: 'Eres un cazarrecompensas alienígena hace 66 millones de años: rescata las 5 especies de dinosaurios en tu plataforma de teletransporte y suma más Kréditos de Kroom antes de que caiga el asteroide ¡KABOOM!.',
+    setup: 'Cada jugador empieza con 3 cartas seguras en la mano y una plataforma vacía de 5 plazas. La carta ¡KABOOM! se esconde en la mitad inferior del mazo.',
     turnSteps: [
-      'En tu turno roba del Mazo (o del Descarte) O grita "¡KABOOM!" si crees tener la puntuación más baja.',
-      'Si robas del Mazo puedes cambiar esa carta por cualquiera de tus 4 cartas ocultas, o descartarla directamente.',
-      'Si descartas una carta con poder especial (7–8, 9–10 o J–Q) activas su habilidad.'
+      'En tu turno dispones de 2 acciones a elegir entre: Rescatar 1 dinosaurio (máx. 1 por turno), Jugar una carta de Acción, o Robar 1 carta del mazo.',
+      'Si al robar sale una Lluvia de Meteoritos, NO gasta acción: golpea al que la robó y a sus dos vecinos con el dado de 12 caras (d12) por cada dinosaurio.',
+      'Con el dado d12, sacar 1–6 salva al dinosaurio; sacar 7–12 lo hiere (y un segundo impacto lo extingue).'
     ],
     specialRules: [
-      '7 u 8: espía una de tus propias cartas · 9 o 10: espía una carta de un rival · J o Q: intercambia una carta tuya por una rival a ciegas.',
-      'Los Reyes Rojos valen 0 puntos (¡oro puro!), mientras que los Reyes Negros valen 13 puntos.'
+      '🛡️ Escudo Rebote (Reacción): juégalo fuera de turno para salvar a TODOS tus dinosaurios de un meteorito o Rayo Láser y rebotar el golpe al rival que elijas.',
+      '🔫 Rayo Láser hiere/extingue dinos rivales · 🛸 Rayo Tractor roba un dino rival · 🩹 Botiquín cura todos tus dinos heridos · 🔄 Intercambio Cuántico cambia un dino tuyo por uno rival · 📡 Sonda Espacial roba 2 cartas.',
+      'Kréditos al final de cada ronda (2 rondas): +1 por dinosaurio, +1 por cada especie única, +2 por cada pareja igual y +3 BONUS si reúnes las 5 especies distintas.'
     ],
-    victory: 'Cuando alguien canta ¡KABOOM!, el resto juega un último turno, se destapan todas las cartas y gana quien sume MENOS puntos.',
-    tip: 'No olvides jamás tus cartas iniciales de abajo y cambia primero tus cartas desconocidas de arriba por cartas bajas (0–4).'
+    victory: 'Cada ronda acaba al instante si sale la carta ¡KABOOM! o si alguien reúne las 5 especies distintas. Tras 2 rondas gana quien acumule más Kréditos.',
+    tip: 'Guarda un Escudo Rebote en la mano cuando tu plataforma tenga 3 o más dinosaurios: ¡rebotar un meteorito al líder puede cambiar la ronda entera!'
   },
 
   impostor: {

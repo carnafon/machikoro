@@ -121,7 +121,7 @@ const THEME_CONFIGS = {
   domino: { bg: 0x0b1517, top: '#0f172a', mid: '#134e4a', bot: '#09090b', particle: 0xe2e8f0, table: 0x1e293b, rim: 0x14b8a6 },
   oca: { bg: 0x0f1a0a, top: '#365314', mid: '#166534', bot: '#14532d', particle: 0xfde047, table: 0x1a2e05, rim: 0xfacc15 },
   continental: { bg: 0x061326, top: '#0c4a6e', mid: '#1e1b4b', bot: '#0f172a', particle: 0x38bdf8, table: 0x0f2942, rim: 0x0ea5e9 },
-  kaboom: { bg: 0x1d0618, top: '#500724', mid: '#701a75', bot: '#0f172a', particle: 0xf472b6, table: 0x1f1024, rim: 0xec4899 },
+  kaboom: { bg: 0x081322, top: '#1e1b4b', mid: '#0e7490', bot: '#4c1d95', particle: 0x22d3ee, table: 0x0f2537, rim: 0x06b6d4 },
   impostor: { bg: 0x190612, top: '#4c0519', mid: '#1e1b4b', bot: '#09090b', particle: 0xfb7185, table: 0x18181b, rim: 0xf43f5e },
   sevenwonders: { bg: 0x1a1207, top: '#451a03', mid: '#78350f', bot: '#0f172a', particle: 0xfbbf24, table: 0x291d12, rim: 0xd97706 },
   citadels: { bg: 0x100a24, top: '#2e1065', mid: '#4c1d95', bot: '#1c1917', particle: 0xfacc15, table: 0x1e1b4b, rim: 0x8b5cf6 }
@@ -323,6 +323,37 @@ export class ExtraGamesScene {
         capturedTreasures: { earth: false, wind: false, fire: false, ocean: false },
         players: []
       });
+    } else if (type === 'kaboom') {
+      this.syncState({
+        gameType: 'kaboom',
+        round: 1,
+        maxRounds: 2,
+        deckCount: 34,
+        topDiscard: { id: 'meteor', name: 'Lluvia de Meteoritos', emoji: '☄️', color: '#f97316' },
+        players: [
+          {
+            seatIndex: 0,
+            name: 'Kroom',
+            color: '#06b6d4',
+            kredits: 6,
+            platform: [
+              { id: 'dino_trex', name: 'T-Rex', emoji: '🦖', color: '#ef4444', injured: false },
+              { id: 'dino_tricera', name: 'Triceratops', emoji: '🦕', color: '#f59e0b', injured: false },
+              { id: 'dino_stego', name: 'Estegosaurio', emoji: '🦎', color: '#22c55e', injured: true }
+            ]
+          },
+          {
+            seatIndex: 1,
+            name: 'Zorg',
+            color: '#ec4899',
+            kredits: 5,
+            platform: [
+              { id: 'dino_bronto', name: 'Brontosaurio', emoji: '🦕', color: '#38bdf8', injured: false },
+              { id: 'dino_ptero', name: 'Pterodáctilo', emoji: '🦅', color: '#a855f7', injured: false }
+            ]
+          }
+        ]
+      });
     } else if (THEME_CONFIGS[type]) {
       this.syncState({
         gameType: type,
@@ -375,7 +406,8 @@ export class ExtraGamesScene {
         p.seatIndex, p.level, p.hp, p.alive, p.tileId, p.character?.id,
         p.body?.map((o) => [o.color, o.viruses?.length || 0, o.medicines?.length || 0, o.immune ? 1 : 0]),
         p.timeline?.length, p.played?.map((c) => c.id),
-        p.vp, p.score, p.square, p.pawns, p.wonder?.id, p.wonderStage, p.built?.map((c) => c.id), p.city?.map((d) => d.id), p.cards?.length
+        p.vp, p.score, p.kredits, p.square, p.pawns, p.wonder?.id, p.wonderStage, p.built?.map((c) => c.id), p.city?.map((d) => d.id),
+        p.platform?.map((d) => `${d.id}:${d.injured ? 1 : 0}`), p.cards?.length
       ]),
       bk: gameState.bank,
       rw: gameState.rows ? [1, 2, 3].map((k) => (gameState.rows[k] || []).map((c) => `${c.bonus}:${c.vp}`)) : null,
@@ -386,6 +418,8 @@ export class ExtraGamesScene {
       ml: gameState.tableMelds?.length,
       tc: gameState.tableCards?.map((c) => c.id || c.title),
       td: gameState.topDiscard?.id,
+      dk: gameState.deckCount,
+      pt: gameState.pendingThreatSeat,
       cl: gameState.clues?.length,
       ps: gameState.pairScores,
       cr: gameState.crimeRoomId

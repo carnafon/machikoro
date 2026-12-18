@@ -657,51 +657,133 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
     }
 
     case 'kaboom': {
-      // Glowing Neon Illustrated KABOOM Button in Center + Each Player's 2x2 Card Grid!
-      const coreSide = new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0xdb2777, emissiveIntensity: 0.55, roughness: 0.25 });
-      const coreTop = createTableMedallionMaterial({
-        cacheKey: 'kaboom:coreArt',
-        artUrl: getGameArtUrl('covers', 'kaboom'),
-        baseHex: '#701a75',
-        rimHex: '#f472b6',
-        artOpacity: 0.94,
-        size: 320,
-        roughness: 0.25
-      });
-      const core = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.3, 3.6, 0.9, 32),
-        [coreSide, coreTop, coreSide]
+      // KABOOM UNIVERSE: Hovering Alien UFO Saucer + Tractor Beam + Fiery Asteroid + Player Dinosaur Teleport Platforms!
+      const ufo = new THREE.Group();
+      const saucer = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.6, 3.5, 0.72, 28),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.22 })
       );
-      core.position.set(0, 0.85, 0);
-      dynamicGroup.add(core);
-      spinners.push(core);
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(1.55, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.65, roughness: 0.12, metalness: 0.3 })
+      );
+      dome.position.y = 0.3;
+      const ufoRing = new THREE.Mesh(
+        new THREE.TorusGeometry(3.15, 0.14, 10, 32),
+        new THREE.MeshBasicMaterial({ color: 0xec4899 })
+      );
+      ufoRing.rotation.x = Math.PI / 2;
+      const beam = new THREE.Mesh(
+        new THREE.ConeGeometry(2.8, 5.2, 24, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.2, side: THREE.DoubleSide })
+      );
+      beam.position.y = -2.8;
+      ufo.add(saucer, dome, ufoRing, beam);
+      ufo.position.set(0, 5.5, 0);
+      dynamicGroup.add(ufo);
+      spinners.push(ufo);
 
+      // Orbiting Fiery Meteorite Hazard
+      const meteorPivot = new THREE.Group();
+      const meteorRock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(1.05, 0),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xdc2626, emissiveIntensity: 0.75, roughness: 0.5 })
+      );
+      meteorRock.position.set(5.2, 4.4, 0);
+      meteorPivot.add(meteorRock);
+      dynamicGroup.add(meteorPivot);
+      spinners.push(meteorPivot);
+
+      // Illustrated Draw Deck & Top Discard Card in center
+      const deckMat = createArtTileMaterial({
+        cacheKey: `ku:deck:${g.deckCount ?? 30}`,
+        artUrl: getGameArtUrl('kaboom', 'kaboom'),
+        width: 300,
+        height: 390,
+        title: 'KABOOM',
+        subtitle: `🃏 ${g.deckCount ?? 30} cartas`,
+        emoji: '💥',
+        borderColor: '#ec4899',
+        bgColor: '#500724'
+      });
+      const deckMesh = createFlatArtMesh(3.2, 1.1, 4.2, deckMat, 0x500724);
+      deckMesh.position.set(-3.1, 0.9, 1.6);
+      deckMesh.castShadow = true;
+      dynamicGroup.add(deckMesh);
+
+      const topDisc = g.topDiscard || { id: 'meteor', name: 'Meteoritos', emoji: '☄️', color: '#f97316' };
+      const discMat = createArtTileMaterial({
+        cacheKey: `ku:disc:${topDisc.id || 'meteor'}`,
+        artUrl: getGameArtUrl('kaboom', topDisc.id || 'meteor'),
+        width: 300,
+        height: 390,
+        title: topDisc.name || 'Descarte',
+        emoji: topDisc.emoji || '☄️',
+        borderColor: topDisc.color || '#f97316',
+        bgColor: '#1e293b'
+      });
+      const discMesh = createFlatArtMesh(3.2, 0.35, 4.2, discMat, 0x1e293b);
+      discMesh.position.set(3.1, 0.54, 1.6);
+      discMesh.rotation.y = 0.14;
+      discMesh.castShadow = true;
+      dynamicGroup.add(discMesh);
+
+      // Each Alien Player's 5-Slot Teleport Platform + Rescued 3D Illustrated Dinosaurs!
       players.forEach((p, idx) => {
         const a = (idx / Math.max(1, players.length)) * Math.PI * 2;
-        const cx = Math.sin(a) * 13.0;
-        const cz = Math.cos(a) * 13.0;
-        const backMat = createArtTileMaterial({
-          cacheKey: `kaboom:back:${p.color || idx}`,
-          artUrl: getGameArtUrl('covers', 'kaboom'),
-          width: 224,
-          height: 300,
-          borderColor: p.color || '#ec4899',
-          bgColor: '#500724',
-          fullBleed: true
+        const cx = Math.sin(a) * 13.6;
+        const cz = Math.cos(a) * 13.6;
+        const isThreatened = g.pendingThreatSeat === p.seatIndex;
+
+        // Circular glowing Alien Teleport Platform Pad
+        const padSide = new THREE.MeshStandardMaterial({ color: isThreatened ? 0xf97316 : 0x0f172a, roughness: 0.4, metalness: 0.55 });
+        const padTop = createTableMedallionMaterial({
+          cacheKey: `ku:pad:${p.color || idx}:${isThreatened ? 'warn' : 'ok'}`,
+          artUrl: getGameArtUrl('kaboom', 'platform'),
+          baseHex: '#083344',
+          rimHex: isThreatened ? '#f97316' : p.color || '#06b6d4',
+          artOpacity: 0.92,
+          size: 320,
+          roughness: 0.32
         });
-        for (let ci = 0; ci < 4; ci++) {
-          const ox = (ci % 2 === 0 ? -1.15 : 1.15);
-          const oz = (ci < 2 ? -1.45 : 1.45);
-          const cObj = p.cards?.[ci];
-          const card = cObj && !cObj.hidden
-            ? new THREE.Mesh(
-                new THREE.BoxGeometry(1.8, 0.16, 2.4),
-                makeLabelMaterial(cObj.label || String(cObj.value ?? '?'), 'Vista', '#f8fafc', p.color || '#ec4899', '#0f172a')
-              )
-            : createFlatArtMesh(1.8, 0.16, 2.4, backMat, 0x500724);
-          card.position.set(cx + ox, 0.55, cz + oz);
-          dynamicGroup.add(card);
-        }
+        const pad = new THREE.Mesh(
+          new THREE.CylinderGeometry(4.4, 4.7, 0.34, 28),
+          [padSide, padTop, padSide]
+        );
+        pad.position.set(cx, 0.5, cz);
+        pad.receiveShadow = true;
+        dynamicGroup.add(pad);
+
+        // Rescued Dinosaurs standing proudly in an arc on the teleport platform!
+        const dinos = (p.platform || []).slice(0, 5);
+        dinos.forEach((d, di) => {
+          const offsetAngle = (di - (dinos.length - 1) / 2) * 0.48;
+          const localR = 2.15;
+          const dx = cx + Math.sin(a + Math.PI + offsetAngle) * localR;
+          const dz = cz + Math.cos(a + Math.PI + offsetAngle) * localR;
+          const dMat = createArtTileMaterial({
+            cacheKey: `ku:dino:${d.id}:${d.injured ? 'inj' : 'ok'}`,
+            artUrl: getGameArtUrl('kaboom', d.id),
+            width: 288,
+            height: 360,
+            title: d.name || 'Dino',
+            subtitle: d.injured ? '🩹 HERIDO' : '✅ SANO',
+            emoji: d.emoji || '🦖',
+            borderColor: d.injured ? '#ef4444' : d.color || '#22c55e',
+            bgColor: d.bg || '#0f172a',
+            topLeftPill: d.injured ? '🩹 HERIDO' : '',
+            topLeftBg: 'rgba(185, 28, 28, 0.94)',
+            topLeftBorder: '#fca5a5',
+            tintOverlay: d.injured ? 'rgba(220, 38, 38, 0.24)' : null
+          });
+          const standee = createStandeeArtMesh(2.25, 2.85, 0.16, dMat, d.injured ? 0x991b1b : 0x0e7490);
+          standee.position.set(dx, 2.08, dz);
+          standee.lookAt(0, 2.08, 0);
+          if (d.injured) standee.rotation.z = 0.22;
+          standee.castShadow = true;
+          dynamicGroup.add(standee);
+          floaters.push({ mesh: standee, baseY: 2.08, phase: idx * 1.1 + di * 0.6 });
+        });
       });
       break;
     }

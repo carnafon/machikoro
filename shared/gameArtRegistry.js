@@ -170,6 +170,13 @@ export const GAME_ART_SETS = {
   oca: new Set([
     'start', 'goose', 'bridge', 'inn', 'dice', 'well', 'maze', 'prison', 'death', 'goal',
     'path_meadow', 'path_windmill', 'path_forest', 'path_village', 'path_river', 'path_castle'
+  ]),
+
+  // 14 sci-fi prehistoric artworks for Kaboom Universe (5 Dinos, 5 Actions, Reaction, Meteor, Kaboom, Platform)
+  kaboom: new Set([
+    'dino_trex', 'dino_tricera', 'dino_stego', 'dino_bronto', 'dino_ptero',
+    'act_laser', 'act_abduct', 'act_medkit', 'act_swap', 'act_spy',
+    'react_deflect', 'meteor', 'kaboom', 'platform'
   ])
 };
 

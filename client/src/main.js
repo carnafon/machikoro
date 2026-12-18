@@ -827,7 +827,7 @@ const HOME_GAME_META = {
   domino: { cats: ['clasicos'], kw: 'fichas doble seis tradicional mesa', coverArt: ['covers', 'domino'] },
   oca: { cats: ['clasicos'], kw: 'tablero dado carrera espiral tradicional', coverArt: ['covers', 'oca'] },
   continental: { cats: ['cartas', 'clasicos'], kw: 'rummy trios escaleras 7 rondas baraja', coverArt: ['covers', 'continental'] },
-  kaboom: { cats: ['cartas', 'party', 'clasicos'], kw: 'memoria cartas boca abajo cactus cambio ciego', coverArt: ['covers', 'kaboom'] },
+  kaboom: { cats: ['cartas', 'party', 'estrategia'], kw: 'kaboom universe dinosaurios alienigenas ovnis meteoritos dado d12 rescate kredits cartas', coverArt: ['covers', 'kaboom'] },
   impostor: { cats: ['party', 'deduccion'], kw: 'palabra secreta infiltrado votacion social', coverArt: ['covers', 'impostor'] },
   sevenwonders: { cats: ['estrategia', 'cartas'], kw: 'maravillas draft eras civilizacion ciencia ejercito', coverArt: ['sevenwonders', 'w_babylon'] },
   citadels: { cats: ['estrategia', 'cartas', 'deduccion'], kw: 'roles ocultos distritos rey asesino ladron medieval', coverArt: ['citadels', 'd_castle'] }
@@ -4592,7 +4592,7 @@ function renderVictoryModal() {
                   : g.gameType === 'continental'
                     ? (a.score || 0) - (b.score || 0)
                     : g.gameType === 'kaboom'
-                      ? (a.finalScore ?? 999) - (b.finalScore ?? 999)
+                      ? (b.kredits || 0) - (a.kredits || 0)
                       : g.gameType === 'parchis'
                         ? (b.inGoal || 0) - (a.inGoal || 0)
                         : g.gameType === 'oca'
@@ -4666,7 +4666,7 @@ function renderVictoryModal() {
                                                     : g.gameType === 'continental'
                                                       ? `🂡 ${p.score} pts (menor gana)`
                                                       : g.gameType === 'kaboom'
-                                                        ? `💥 ${p.finalScore ?? 0} pts (menor gana)`
+                                                        ? `🛸 🪙 ${p.kredits || 0} Kréditos · 🦖 ${(p.platform || []).length} dinos`
                                                         : g.gameType === 'impostor'
                                                           ? `${p.seatIndex === g.impostorSeat ? '🔪 Impostor' : '🕵️ Tripulante'} · ⭐ ${p.score || 0} pts`
                                                           : g.gameType === 'sevenwonders'

@@ -33,6 +33,9 @@ const uiMem = {
   impClue: '',
   contSelectedCard: null,
   kabTargetSeat: null,
+  kabTab: 'hand',
+  kabPendingActionUid: null,
+  kabOwnDinoUid: null,
   citTargetRank: 4,
   citTargetSeat: null
 };
@@ -69,7 +72,7 @@ export function renderMoreGamesHUD(ctx, setTabs) {
     case 'domino': return renderDomino(g, me, mine, els, send, setTabs);
     case 'oca': return renderOca(g, me, mine, els, send, setTabs, openCardPreview);
     case 'continental': return renderContinental(g, me, mine, els, send, setTabs, rerender);
-    case 'kaboom': return renderKaboom(g, me, mine, els, send, setTabs, rerender);
+    case 'kaboom': return renderKaboom(g, me, mine, els, send, setTabs, rerender, openCardPreview);
     case 'impostor': return renderImpostor(g, me, mine, els, send, setTabs, rerender);
     case 'sevenwonders': return renderSevenWonders(g, me, els, send, setTabs, openCardPreview);
     case 'citadels': return renderCitadels(g, me, mine, els, send, setTabs, rerender, openCardPreview);
@@ -603,74 +606,257 @@ function renderContinental(g, me, mine, els, send, setTabs, rerender) {
 }
 
 // =========================================================================
-// 8. EL KABOOM
+// 8. KABOOM UNIVERSE (ALIENÍGENAS, DINOSAURIOS Y METEORITOS d12)
 // =========================================================================
-function renderKaboom(g, me, mine, els, send, setTabs, rerender) {
+function renderKaboom(g, me, mine, els, send, setTabs, rerender, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
+  const pendingThreat = g.myPendingThreat;
+  const threatPlayer = g.pendingThreatSeat !== null && g.pendingThreatSeat !== undefined ? g.players[g.pendingThreatSeat] : null;
 
-  chipBar(playersBar, g, me, (p) =>
-    p.finalScore !== null ? `<span style="color:#fde047">🏁 ${p.finalScore} pts</span>` : `<span>🃏 4 cartas</span>${g.kaboomCallerSeat === p.seatIndex ? '<span>💥</span>' : ''}`
-  );
+  chipBar(playersBar, g, me, (p) => {
+    const warn = g.pendingThreatSeat === p.seatIndex ? ' <span style="color:#fb923c">☄️¡IMPACTO!</span>' : '';
+    return `<span style="color:#fde047">🪙 ${p.kredits || 0} Kr</span><span>🦖 ${(p.platform || []).length}/5 (${p.uniqueSpecies || 0} esp.)</span>${warn}`;
+  });
 
   turnBanner.innerHTML =
     g.phase === 'finished'
       ? `<strong>🏆 ${g.winReason}</strong>`
-      : mine
-        ? g.phase === 'draw'
-          ? `<strong>💥 ¡Tu turno en El Kaboom!</strong> · Roba carta o grita ¡KABOOM!`
-          : g.phase === 'decide'
-            ? `<strong>🃏 Robaste ${g.drawnCard?.label} (${g.drawnCard?.pts} pts)</strong> · Cámbiala por una de tus 4 cartas o descártala`
-            : `<strong>⚡ Poder especial (${g.pendingPower?.cardLabel})</strong> · Elige objetivo`
-        : `<span>⏳ Turno de <strong>${active?.name}</strong>...</span>`;
+      : pendingThreat
+        ? `<strong style="color:#fde047">☄️ ¡${pendingThreat.type === 'meteor' ? 'LLUVIA DE METEORITOS' : 'RAYO LÁSER'} SOBRE TU PLATAFORMA!</strong> · ${pendingThreat.canDeflect ? 'Usa 🛡️ Escudo Rebote o acepta el impacto' : 'Tira el dado d12'}`
+        : g.phase === 'threat_react' && threatPlayer
+          ? `<span>☄️ Esperando reacción de <strong>${threatPlayer.name}</strong> ante ${g.pendingThreatType === 'meteor' ? 'el Meteorito' : 'el Rayo Láser'}...</span>`
+          : mine
+            ? `<strong>🛸 ¡Tu turno en Kaboom Universe!</strong> · Te quedan <b>${g.actionsLeft} acc.</b> (${g.rescuedThisTurn ? 'ya rescataste 1 dino' : 'puedes rescatar 1 dino'}, jugar acción o robar)`
+            : `<span>⏳ Turno de <strong>${active?.name}</strong> (${g.actionsLeft} acc.)...</span>`;
 
-  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#ec4899;gap:10px;flex-wrap:wrap;">
-    <span>🃏 Mazo: ${g.deckCount}</span>
-    ${g.topDiscard ? `<span>| Descarte: <b>${g.topDiscard.label} (${g.topDiscard.pts} pts)</b></span>` : ''}
-    ${g.tempPeek ? `<span style="color:#fde047">| ${g.tempPeek}</span>` : ''}
+  const lastRollsTxt = (g.lastDiceRolls || []).length
+    ? `| 🎲 Último d12: ${g.lastDiceRolls.map((r) => `${r.dinoEmoji}${r.roll}${r.killed ? '💥' : r.hit ? '🩹' : '✅'}`).join(' ')}`
+    : '';
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#06b6d4;gap:10px;flex-wrap:wrap;">
+    <span>🌌 Ronda <b>${g.round || 1}/${g.maxRounds || 2}</b></span>
+    <span>| 🃏 Mazo: <b>${g.deckCount ?? 0}</b></span>
+    ${g.topDiscard ? `<span>| Descarte: ${g.topDiscard.emoji || ''} <b>${g.topDiscard.name}</b></span>` : ''}
+    ${lastRollsTxt ? `<span style="color:#fdba74">${lastRollsTxt}</span>` : ''}
   </div>`;
 
-  if (mine && g.phase === 'draw') {
+  // Clear pending action selection if card is no longer in hand or turn ended
+  const selectedActCard = (g.myHand || []).find((c) => c.uid === uiMem.kabPendingActionUid);
+  if (!mine || g.phase !== 'playing' || !selectedActCard) {
+    uiMem.kabPendingActionUid = null;
+    uiMem.kabOwnDinoUid = null;
+  }
+
+  // Action bar: Threat Reaction OR Normal Turn Actions OR Targeted Action Picker
+  if (pendingThreat) {
     actionBar.classList.remove('hidden');
-    actionBar.appendChild(mkBtn('📥 Robar del Mazo', 'act-btn act-roll-2', () => send({ type: 'kab_draw', fromDiscard: false })));
-    if (g.topDiscard) actionBar.appendChild(mkBtn(`♻️ Coger ${g.topDiscard.label}`, 'act-btn act-roll-1', () => send({ type: 'kab_draw', fromDiscard: true })));
-    if (g.kaboomCallerSeat === null) actionBar.appendChild(mkBtn('💥 ¡GRITAR KABOOM!', 'act-btn act-roll-1', () => send({ type: 'kab_call' }), 'background:#db2777;'));
-  } else if (mine && g.phase === 'decide' && g.drawnCard) {
+    const acceptLabel = pendingThreat.type === 'meteor' ? '🎲 Tirar Dado d12 (Aceptar)' : '💥 Aceptar Rayo Láser';
+    actionBar.appendChild(mkBtn(acceptLabel, 'act-btn act-roll-1', () => send({ type: 'kab_react', params: { deflect: false } }), 'background:#ea580c;'));
+
+    if (pendingThreat.canDeflect) {
+      const rivalsWithDinos = (g.players || []).filter((r) => r.id !== me?.id && (r.platform || []).length > 0);
+      if (rivalsWithDinos.length > 0) {
+        const chosen = rivalsWithDinos.find((r) => r.seatIndex === uiMem.kabTargetSeat) || rivalsWithDinos[0];
+        uiMem.kabTargetSeat = chosen.seatIndex;
+        rivalsWithDinos.forEach((rv) => {
+          actionBar.appendChild(
+            mkBtn(`${rv.seatIndex === chosen.seatIndex ? '🎯 ' : ''}${rv.name} (${rv.platform.length}🦖)`, 'var-btn', () => {
+              uiMem.kabTargetSeat = rv.seatIndex;
+              rerender();
+            })
+          );
+        });
+        actionBar.appendChild(
+          mkBtn(
+            `🛡️ ¡REBOTAR a ${chosen.name}!`,
+            'act-btn act-roll-2',
+            () => send({ type: 'kab_react', params: { deflect: true, targetSeat: chosen.seatIndex } }),
+            'background:linear-gradient(135deg,#eab308,#f59e0b);color:#111827;'
+          )
+        );
+      } else {
+        actionBar.appendChild(
+          mkBtn('🛡️ ¡Desviar al espacio!', 'act-btn act-roll-2', () => send({ type: 'kab_react', params: { deflect: true } }))
+        );
+      }
+    }
+  } else if (mine && g.phase === 'playing') {
     actionBar.classList.remove('hidden');
-    actionBar.appendChild(mkBtn(`🗑️ Descartar ${g.drawnCard.label}${g.drawnCard.power ? ' (Activar Poder!)' : ''}`, 'act-btn act-roll-1', () => send({ type: 'kab_discard' })));
-  } else if (mine && g.phase === 'power' && g.pendingPower) {
-    actionBar.classList.remove('hidden');
-    const type = g.pendingPower.type;
-    const rivals = g.players.filter((p) => p.id !== me?.id);
-    if (type === 'peek_own') {
-      [0, 1, 2, 3].forEach((s) => actionBar.appendChild(mkBtn(`👁️ Mirar mi #${s + 1}`, 'act-btn act-roll-2', () => send({ type: 'kab_power', params: { mySlot: s } }))));
-    } else if (type === 'peek_rival') {
-      const r = rivals.find((x) => x.seatIndex === uiMem.kabTargetSeat) || rivals[0];
-      rivals.forEach((rv) => actionBar.appendChild(mkBtn(`${rv.seatIndex === r.seatIndex ? '☑️' : ''} ${rv.name}`, 'var-btn', () => { uiMem.kabTargetSeat = rv.seatIndex; rerender(); })));
-      [0, 1, 2, 3].forEach((s) => actionBar.appendChild(mkBtn(`🔎 Espiar #${s + 1}`, 'act-btn act-roll-2', () => send({ type: 'kab_power', params: { targetSeat: r.seatIndex, targetSlot: s } }))));
+    if (selectedActCard) {
+      const rivalsWithDinos = (g.players || []).filter((r) => r.id !== me?.id && (r.platform || []).length > 0);
+      if (selectedActCard.needsOwnDino && (me?.platform || []).length > 0) {
+        const ownChosen = me.platform.find((d) => d.uid === uiMem.kabOwnDinoUid) || me.platform[0];
+        uiMem.kabOwnDinoUid = ownChosen.uid;
+        me.platform.forEach((d) => {
+          actionBar.appendChild(
+            mkBtn(`Tu ${d.emoji}${d.name.slice(0, 6)}${d.uid === ownChosen.uid ? ' ✓' : ''}`, 'var-btn', () => {
+              uiMem.kabOwnDinoUid = d.uid;
+              rerender();
+            })
+          );
+        });
+      }
+      rivalsWithDinos.forEach((rv) => {
+        (rv.platform || []).forEach((d) => {
+          actionBar.appendChild(
+            mkBtn(
+              `${selectedActCard.emoji} ${rv.name.slice(0, 8)}: ${d.emoji}${d.name.slice(0, 7)}${d.injured ? '🩹' : ''}`,
+              'act-btn act-roll-1',
+              () => {
+                send({
+                  type: 'kab_action',
+                  cardUid: selectedActCard.uid,
+                  params: { targetSeat: rv.seatIndex, targetDinoUid: d.uid, ownDinoUid: uiMem.kabOwnDinoUid }
+                });
+                uiMem.kabPendingActionUid = null;
+                uiMem.kabOwnDinoUid = null;
+              }
+            )
+          );
+        });
+      });
+      actionBar.appendChild(
+        mkBtn('✕ Cancelar', 'act-btn act-pass', () => {
+          uiMem.kabPendingActionUid = null;
+          rerender();
+        })
+      );
     } else {
-      const r = rivals.find((x) => x.seatIndex === uiMem.kabTargetSeat) || rivals[0];
-      rivals.forEach((rv) => actionBar.appendChild(mkBtn(`${rv.seatIndex === r.seatIndex ? '☑️' : ''} ${rv.name}`, 'var-btn', () => { uiMem.kabTargetSeat = rv.seatIndex; rerender(); })));
-      [0, 1, 2, 3].forEach((s) => actionBar.appendChild(mkBtn(`🔀 Cambiar mi #${s + 1} ↔ #1 de ${r.name}`, 'act-btn act-roll-2', () => send({ type: 'kab_power', params: { mySlot: s, targetSeat: r.seatIndex, targetSlot: 0 } }))));
-      actionBar.appendChild(mkBtn('Pasar poder', 'act-btn act-pass', () => send({ type: 'kab_power', params: { skip: true } })));
+      actionBar.appendChild(mkBtn('📥 Robar Carta (1 acc.)', 'act-btn act-roll-2', () => send({ type: 'kab_draw' })));
+      actionBar.appendChild(mkBtn('⏭️ Terminar Turno', 'act-btn act-pass', () => send({ type: 'kab_end_turn' })));
     }
   } else {
     actionBar.classList.add('hidden');
   }
 
-  setTabs([{ id: 'main', label: '🃏 Tus 4 Cartas (Rey Negro=0 · 7/8 Mirar · 9/10 Espiar · J/Q Cambiar)' }]);
-  (me?.cards || []).forEach((c, idx) => {
-    const canSwap = mine && g.phase === 'decide';
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `mk-card ${canSwap ? 'clickable' : ''}`;
-    btn.disabled = !canSwap;
-    btn.style.cssText = `width:128px;border:2px solid ${canSwap ? '#ec4899' : '#475569'};text-align:center;`;
-    btn.innerHTML = `<div class="mk-card-head" style="background:#3b0764;justify-content:center;">Carta #${idx + 1}</div>
-      <div style="font-size:26px;font-weight:900;padding:10px 0;color:${c.hidden ? '#94a3b8' : c.color};">${c.hidden ? '🂠' : c.label}</div>
-      <div style="font-size:11px;color:#cbd5e1;padding-bottom:8px;">${c.hidden ? 'Oculta' : `${c.pts} pts`}${canSwap ? ' · 🔄 Cambiar' : ''}</div>`;
-    if (canSwap) btn.addEventListener('click', () => send({ type: 'kab_swap', slotIndex: idx }));
-    extraDockContent.appendChild(btn);
+  setTabs([{ id: 'main', label: `🛸 Kaboom Universe · Mano (${(g.myHand || []).length}) y Plataformas` }]);
+
+  // Clean inline switcher between Your Hand and All Teleport Platforms
+  const switcher = document.createElement('div');
+  switcher.style.cssText = 'display:flex;flex-direction:column;gap:6px;min-width:128px;justify-content:center;';
+  switcher.appendChild(
+    mkBtn(`🃏 Tu Mano (${(g.myHand || []).length})`, `var-btn ${uiMem.kabTab === 'hand' ? 'active' : ''}`, () => {
+      uiMem.kabTab = 'hand';
+      rerender();
+    })
+  );
+  switcher.appendChild(
+    mkBtn(`🦖 Plataformas`, `var-btn ${uiMem.kabTab === 'platforms' ? 'active' : ''}`, () => {
+      uiMem.kabTab = 'platforms';
+      rerender();
+    })
+  );
+  extraDockContent.appendChild(switcher);
+
+  if (uiMem.kabTab === 'platforms') {
+    (g.players || []).forEach((p) => {
+      const box = document.createElement('div');
+      box.className = 'mk-card';
+      box.style.cssText = `width:215px;border:2px solid ${p.color};padding:0;`;
+      const dinosHtml = (p.platform || []).length
+        ? p.platform
+            .map((d) => {
+              const dArt = getGameArtUrl('kaboom', d.id);
+              return `<div style="display:flex;align-items:center;gap:6px;padding:3px 5px;border-radius:6px;background:rgba(15,23,42,0.85);border:1px solid ${d.injured ? '#ef4444' : d.color};">
+                ${dArt ? `<img src="${dArt}" alt="${d.name}" style="width:32px;height:22px;object-fit:cover;border-radius:4px;" />` : `<span>${d.emoji}</span>`}
+                <span style="font-size:11px;font-weight:700;color:#f8fafc;flex:1;">${d.name}</span>
+                <span style="font-size:10px;font-weight:800;color:${d.injured ? '#f87171' : '#4ade80'};">${d.injured ? '🩹' : '✅'}</span>
+              </div>`;
+            })
+            .join('')
+        : '<div style="font-size:11px;color:#94a3b8;padding:6px 0;text-align:center;">Plataforma vacía (0/5)</div>';
+
+      box.innerHTML = `<div class="mk-card-head" style="background:${p.color};color:#0f172a;font-weight:800;">
+          <span>${p.name}${p.id === me?.id ? ' (Tú)' : ''}</span>
+          <span>🪙${p.kredits} (+${p.roundEstimate || 0})</span>
+        </div>
+        <div class="mk-card-body" style="display:flex;flex-direction:column;gap:4px;">
+          ${dinosHtml}
+        </div>`;
+      extraDockContent.appendChild(box);
+    });
+    return true;
+  }
+
+  // Tab: Your Hand (full illustrated cards!)
+  const myDinos = me?.platform || [];
+  const rivalsWithDinos = (g.players || []).filter((r) => r.id !== me?.id && (r.platform || []).length > 0);
+  (g.myHand || []).forEach((c) => {
+    const artUrl = getGameArtUrl('kaboom', c.id);
+    const card = document.createElement('div');
+    card.className = 'mk-card';
+    const isSel = uiMem.kabPendingActionUid === c.uid;
+    card.style.cssText = `width:176px;border:2px solid ${isSel ? '#facc15' : c.color};`;
+
+    const kindBadge = c.kind === 'dino' ? 'DINO' : c.kind === 'reaction' ? 'REACCIÓN' : 'ACCIÓN';
+    card.innerHTML = `<div class="mk-card-head" style="background:${c.bg};border-bottom:1px solid ${c.color};">
+        <span>${c.emoji} ${kindBadge}</span>
+        <span style="color:${c.color};font-size:10px;">${c.kind === 'dino' ? `${myDinos.length}/5` : ''}</span>
+      </div>
+      ${moreCardArtHtml(artUrl, c.name, c.color, true)}
+      <div class="mk-card-body">
+        <div class="mk-card-title">${c.name}</div>
+        <div class="mk-card-desc">${c.desc}</div>
+        <div class="ku-btn-slot" style="margin-top:6px;"></div>
+      </div>`;
+
+    attachMoreArtZoom(card, openCardPreview, {
+      badge: `KABOOM UNIVERSE · ${kindBadge}`,
+      pill: c.emoji,
+      title: c.name,
+      desc: c.desc,
+      footerLeft: c.kind === 'dino' ? '🛸 Rescata en plataforma (máx. 5)' : c.kind === 'reaction' ? '🛡️ Juega ante Meteorito o Láser' : '⚡ Carta de Acción',
+      artUrl,
+      accent: c.color,
+      bg: c.bg,
+      emoji: c.emoji
+    });
+
+    const slot = card.querySelector('.ku-btn-slot');
+    if (mine && g.phase === 'playing' && g.actionsLeft > 0) {
+      if (c.kind === 'dino') {
+        const canRescue = !g.rescuedThisTurn && myDinos.length < 5;
+        const btn = mkBtn(
+          canRescue ? '🛸 Rescatar (1 acc.)' : g.rescuedThisTurn ? '⏳ 1 dino/turno' : '🚫 Llena (5/5)',
+          `var-btn ${canRescue ? 'active' : ''}`,
+          () => canRescue && send({ type: 'kab_rescue', cardUid: c.uid }),
+          'width:100%;padding:5px;font-size:11px;'
+        );
+        btn.disabled = !canRescue;
+        slot.appendChild(btn);
+      } else if (c.kind === 'action') {
+        const hasInjured = myDinos.some((d) => d.injured);
+        const canPlay =
+          c.id === 'act_medkit'
+            ? hasInjured
+            : c.id === 'act_spy'
+              ? true
+              : c.id === 'act_abduct'
+                ? myDinos.length < 5 && rivalsWithDinos.length > 0
+                : c.id === 'act_swap'
+                  ? myDinos.length > 0 && rivalsWithDinos.length > 0
+                  : rivalsWithDinos.length > 0;
+        const btn = mkBtn(
+          c.needsTargetDino ? (isSel ? '🎯 Elige arriba...' : `${c.emoji} Elegir Objetivo`) : `${c.emoji} Usar (1 acc.)`,
+          `var-btn ${canPlay ? 'active' : ''}`,
+          () => {
+            if (!canPlay) return;
+            if (c.needsTargetDino) {
+              uiMem.kabPendingActionUid = isSel ? null : c.uid;
+              rerender();
+            } else {
+              send({ type: 'kab_action', cardUid: c.uid });
+            }
+          },
+          'width:100%;padding:5px;font-size:11px;'
+        );
+        btn.disabled = !canPlay;
+        slot.appendChild(btn);
+      } else if (c.kind === 'reaction') {
+        slot.innerHTML = '<div style="font-size:10px;color:#fde047;text-align:center;font-weight:700;">🛡️ Se activa ante Meteorito/Láser</div>';
+      }
+    }
+    extraDockContent.appendChild(card);
   });
   return true;
 }
