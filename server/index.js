@@ -439,6 +439,7 @@ wss.on('connection', (ws) => {
       if (msg.type === 'munchkin_set_expansions') res = game.setExpansions(playerId, msg.expansions || []);
       else if (msg.type === 'munchkin_kick_door') res = game.kickDoor(playerId);
       else if (msg.type === 'munchkin_play') res = game.playCard(playerId, msg.cardUid, msg.targetSide || 'hero');
+      else if (msg.type === 'munchkin_unequip') res = game.unequipCard(playerId, msg.cardUid);
       else if (msg.type === 'munchkin_sell') res = game.sellCardForLevel(playerId, msg.cardUid);
       else if (msg.type === 'munchkin_win_combat') res = game.resolveCombat(playerId);
       else if (msg.type === 'munchkin_run') res = game.runAway(playerId);

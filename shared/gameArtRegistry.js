@@ -59,8 +59,9 @@ export const GAME_ART_SETS = {
     'even_bigger', 'solar_powered', 'jets', 'nova_breath', 'regeneration', 'complete_destruction'
   ]),
 
-  // Munchkin Door & Treasure cards keyed by card.id (45/45 base cards complete)
+  // Munchkin Door & Treasure cards keyed by card.id (90/90 complete: 45 base + 45 across all 8 expansions)
   munchkin: new Set([
+    // Base (45)
     'm_planta', 'm_babosa', 'm_goblin', 'm_ratas', 'm_pitbull', 'm_orco', 'm_troll',
     'm_vampiro', 'm_balrog', 'm_dragon', 'm_arana', 'm_golem', 'm_hipogrifo', 'm_esqueleto',
     'r_elf', 'r_dwarf', 'r_halfling',
@@ -69,7 +70,23 @@ export const GAME_ART_SETS = {
     't_casco', 't_corona', 't_armadura', 't_mithril', 't_botas', 't_sandalias',
     't_espada', 't_motosierra', 't_baston', 't_escudo', 't_rodilleras', 't_capa', 't_anillo',
     'p_fuego', 'p_bomba', 'p_hielo', 'p_muro',
-    'g_soborno', 'g_hija', 'g_pocion'
+    'g_soborno', 'g_hija', 'g_pocion',
+    // Exp 2: Hacha Descomunal (7)
+    'e2_orc', 'e2_m1', 'e2_m2', 'e2_enh', 'e2_axe', 'e2_belt', 'e2_gual',
+    // Exp 3: Pifias Clericales (7)
+    'e3_gnome', 'e3_bard', 'e3_m1', 'e3_m2', 'e3_lute', 'e3_hat', 'e3_pot',
+    // Exp 4: ¡Qué Locura de Monturas! (6)
+    'e4_st1', 'e4_st2', 'e4_st3', 'e4_m1', 'e4_saddle', 'e4_spurs',
+    // Exp 5: Exploradores Explotadores (5)
+    'e5_ranger', 'e5_m1', 'e5_m2', 'e5_bow', 'e5_cloak',
+    // Exp 6: Mazmorras Majaretas (6)
+    'e6_d1', 'e6_d2', 'e6_d3', 'e6_m1', 'e6_key', 'e6_gual',
+    // Exp 7: Más Trampas (4)
+    'e7_enh1', 'e7_m1', 'e7_cheat', 'e7_pot',
+    // Exp 8: Mitad de Caballo (5)
+    'e8_centaur', 'e8_lizard', 'e8_m1', 'e8_lance', 'e8_scale',
+    // Exp 9: Jurásico Muerto (5)
+    'e9_st1', 'e9_m1', 'e9_m2', 'e9_club', 'e9_amber'
   ]),
 
   // Extended catalog (all remaining tabletop games + portal covers)

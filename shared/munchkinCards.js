@@ -23,17 +23,17 @@ export const MUNCHKIN_BASE_DOORS = [
   { id: 'm_pitbull', kind: 'monster', name: 'Pitbull Alado', level: 4, treasures: 2, levelsGain: 1, badStuff: 'Pierdes 1 Nivel.', badEffect: 'lose_level', icon: '🐕' },
   { id: 'm_orco', kind: 'monster', name: '3.872 Orcos', level: 10, treasures: 3, levelsGain: 1, badStuff: 'Pierdes 2 Niveles.', badEffect: 'lose_2levels', icon: '👹' },
   { id: 'm_troll', kind: 'monster', name: 'Troll de Internet', level: 8, treasures: 2, levelsGain: 1, badStuff: 'Pierdes tu mejor objeto.', badEffect: 'lose_item', icon: '🧌' },
-  { id: 'm_vampiro', kind: 'monster', name: 'Vampiro Horripilante', level: 12, treasures: 3, levelsGain: 1, badStuff: 'Pierdes 2 Niveles.', badEffect: 'lose_2levels', icon: '🧛' },
+  { id: 'm_vampiro', kind: 'monster', name: 'Vampiro Horripilante', level: 12, treasures: 3, levelsGain: 1, undead: true, badStuff: 'Pierdes 2 Niveles.', badEffect: 'lose_2levels', icon: '🧛' },
   { id: 'm_balrog', kind: 'monster', name: 'Balrog', level: 18, treasures: 5, levelsGain: 2, badStuff: '¡Mueres! Pierdes equipo y mano (vuelves a Nivel 1 no, conservas nivel y robas 4).', badEffect: 'death', icon: '🔥' },
   { id: 'm_dragon', kind: 'monster', name: 'Dragón de Plutonio', level: 20, treasures: 5, levelsGain: 2, badStuff: '¡Frito al instante! Pierdes tu equipo y mano.', badEffect: 'death', icon: '🐉' },
   { id: 'm_arana', kind: 'monster', name: 'Araña Gigante', level: 6, treasures: 2, levelsGain: 1, badStuff: 'Pierdes 1 Nivel.', badEffect: 'lose_level', icon: '🕷️' },
   { id: 'm_golem', kind: 'monster', name: 'Gólem de Piedra', level: 14, treasures: 4, levelsGain: 1, badStuff: 'Pierdes 2 Niveles.', badEffect: 'lose_2levels', icon: '🗿' },
   { id: 'm_hipogrifo', kind: 'monster', name: 'Hipogrifo', level: 16, treasures: 4, levelsGain: 2, badStuff: 'Pierdes 2 objetos.', badEffect: 'lose_item', icon: '🦅' },
-  { id: 'm_esqueleto', kind: 'monster', name: 'Sr. Huesos', level: 3, treasures: 1, levelsGain: 1, badStuff: 'Pierdes 1 Nivel.', badEffect: 'lose_level', icon: '💀' },
+  { id: 'm_esqueleto', kind: 'monster', name: 'Sr. Huesos', level: 3, treasures: 1, levelsGain: 1, undead: true, badStuff: 'Pierdes 1 Nivel.', badEffect: 'lose_level', icon: '💀' },
 
   // Races & Classes (Base)
   { id: 'r_elf', kind: 'race', raceName: 'Elfo', name: 'Raza: Elfo', desc: '+1 a Huir y +1 Nivel cuando ayudas a alguien en combate.', icon: '🧝' },
-  { id: 'r_dwarf', kind: 'race', raceName: 'Enano', name: 'Raza: Enano', desc: '+1 Fuerza en combate y puedes guardar 6 cartas en mano.', icon: '⛏️' },
+  { id: 'r_dwarf', kind: 'race', raceName: 'Enano', name: 'Raza: Enano', desc: '+1 Fuerza, 6 cartas en mano y Objetos Grandes sin límite.', icon: '⛏️' },
   { id: 'r_halfling', kind: 'race', raceName: 'Mediano', name: 'Raza: Mediano', desc: 'Vendes objetos al doble de valor (+1 Nivel cada 500 oro).', icon: '🍀' },
   { id: 'c_warrior', kind: 'class', className: 'Guerrero', name: 'Clase: Guerrero', desc: 'Ganas los empates en combate y +1 Fuerza pasiva.', icon: '⚔️' },
   { id: 'c_wizard', kind: 'class', className: 'Mago', name: 'Clase: Mago', desc: '+2 a Huir y +1 Fuerza arcana en combate.', icon: '🧙' },
@@ -48,17 +48,17 @@ export const MUNCHKIN_BASE_DOORS = [
 ];
 
 export const MUNCHKIN_BASE_TREASURES = [
-  // Equipment (Head, Armor, Foot, Hand, Bonus)
+  // Equipment (Head, Armor, Foot, Hand [1H/2H], Bonus)
   { id: 't_casco', kind: 'item', slot: 'head', name: 'Casco con Cuernos', bonus: 2, gold: 400, icon: '🪖' },
   { id: 't_corona', kind: 'item', slot: 'head', name: 'Yelmo del Valor', bonus: 3, gold: 600, icon: '👑' },
   { id: 't_armadura', kind: 'item', slot: 'armor', name: 'Armadura Babosa', bonus: 2, gold: 300, icon: '🛡️' },
-  { id: 't_mithril', kind: 'item', slot: 'armor', name: 'Cota de Mithril', bonus: 3, gold: 600, icon: '🦺' },
+  { id: 't_mithril', kind: 'item', slot: 'armor', big: true, name: 'Cota de Mithril', bonus: 3, gold: 600, icon: '🦺' },
   { id: 't_botas', kind: 'item', slot: 'foot', name: 'Botas de Patear Traseros', bonus: 2, gold: 400, icon: '👢' },
-  { id: 't_sandalias', kind: 'item', slot: 'foot', name: 'Botas de Correr Muy Rápido', bonus: 1, gold: 300, icon: '👟' },
-  { id: 't_espada', kind: 'item', slot: 'hand', name: 'Espada Ancha', bonus: 3, gold: 500, icon: '⚔️' },
-  { id: 't_motosierra', kind: 'item', slot: 'hand', name: 'Motosierra de Mutilación', bonus: 4, gold: 700, icon: '🪚' },
-  { id: 't_baston', kind: 'item', slot: 'hand', name: 'Bastón de Napalm', bonus: 5, gold: 800, icon: '🔥' },
-  { id: 't_escudo', kind: 'item', slot: 'hand', name: 'Escudo de Ubicuidad', bonus: 4, gold: 600, icon: '🔰' },
+  { id: 't_sandalias', kind: 'item', slot: 'foot', runBonus: 1, name: 'Botas de Correr Muy Rápido', bonus: 1, gold: 300, desc: '+1 Fuerza y +1 a Huir.', icon: '👟' },
+  { id: 't_espada', kind: 'item', slot: 'hand', hands: 1, name: 'Espada Ancha', bonus: 3, gold: 500, icon: '⚔️' },
+  { id: 't_motosierra', kind: 'item', slot: 'hand', hands: 2, big: true, name: 'Motosierra de Mutilación', bonus: 4, gold: 700, icon: '🪚' },
+  { id: 't_baston', kind: 'item', slot: 'hand', hands: 2, big: true, name: 'Bastón de Napalm', bonus: 5, gold: 800, icon: '🔥' },
+  { id: 't_escudo', kind: 'item', slot: 'hand', hands: 1, big: true, name: 'Escudo de Ubicuidad', bonus: 4, gold: 600, icon: '🔰' },
   { id: 't_rodilleras', kind: 'item', slot: 'bonus', name: 'Rodilleras de Seducción', bonus: 2, gold: 400, icon: '🦵' },
   { id: 't_capa', kind: 'item', slot: 'bonus', name: 'Capa de Oscuridad', bonus: 3, gold: 500, icon: '🧛' },
   { id: 't_anillo', kind: 'item', slot: 'bonus', name: 'Anillo de Poder Dudoso', bonus: 2, gold: 400, icon: '💍' },
@@ -84,7 +84,7 @@ export const MUNCHKIN_EXPANSION_CARDS = {
       { id: 'e2_enh', kind: 'enhancer', name: 'Monstruo Descomunal (+8)', bonus: 8, extraTreasures: 2, desc: '+8 al monstruo (+2 Tesoros).', icon: '🌋' }
     ],
     treasures: [
-      { id: 'e2_axe', kind: 'item', slot: 'hand', name: 'Hacha Descomunal', bonus: 5, gold: 900, icon: '🪓' },
+      { id: 'e2_axe', kind: 'item', slot: 'hand', hands: 2, big: true, name: 'Hacha Descomunal', bonus: 5, gold: 900, icon: '🪓' },
       { id: 'e2_belt', kind: 'item', slot: 'bonus', name: 'Cinturón de Fuerza Ogro', bonus: 3, gold: 500, icon: '🥋' },
       { id: 'e2_gual', kind: 'gual', name: 'Afila tu Hacha (+1 Nivel)', gold: 0, desc: 'Sube 1 Nivel (hasta Nivel 9).', icon: '⬆️' }
     ]
@@ -97,7 +97,7 @@ export const MUNCHKIN_EXPANSION_CARDS = {
       { id: 'e3_m2', kind: 'monster', name: 'Gato de Schrödinger', level: 11, treasures: 3, levelsGain: 1, badStuff: 'Pierdes 1 Nivel.', badEffect: 'lose_level', icon: '🐈‍⬛' }
     ],
     treasures: [
-      { id: 'e3_lute', kind: 'item', slot: 'hand', name: 'Laúd Ensordecedor', bonus: 4, gold: 600, icon: '🎸' },
+      { id: 'e3_lute', kind: 'item', slot: 'hand', hands: 2, name: 'Laúd Ensordecedor', bonus: 4, gold: 600, icon: '🎸' },
       { id: 'e3_hat', kind: 'item', slot: 'head', name: 'Sombrero de Pluma Épica', bonus: 3, gold: 500, icon: '🎩' },
       { id: 'e3_pot', kind: 'oneshot', name: 'Poción de Pifia (+4)', bonus: 4, gold: 300, desc: '+4 en combate.', icon: '⚗️' }
     ]
@@ -106,7 +106,7 @@ export const MUNCHKIN_EXPANSION_CARDS = {
     doors: [
       { id: 'e4_st1', kind: 'steed', name: 'Montura: Dragón Domesticado', bonus: 4, desc: 'Montura fiel que otorga +4 Fuerza permanente.', icon: '🐲' },
       { id: 'e4_st2', kind: 'steed', name: 'Montura: Tigre Dientes de Sable', bonus: 3, desc: 'Montura salvaje (+3 Fuerza).', icon: '🐯' },
-      { id: 'e4_st3', kind: 'steed', name: 'Montura: Águila Gigante', bonus: 3, desc: 'Montura voladora (+3 Fuerza y +1 Huir).', icon: '🦅' },
+      { id: 'e4_st3', kind: 'steed', runBonus: 1, name: 'Montura: Águila Gigante', bonus: 3, desc: 'Montura voladora (+3 Fuerza y +1 Huir).', icon: '🦅' },
       { id: 'e4_m1', kind: 'monster', name: 'Caballo de Troya', level: 13, treasures: 4, levelsGain: 1, badStuff: 'Pierdes 1 Nivel.', badEffect: 'lose_level', icon: '🐴' }
     ],
     treasures: [
@@ -121,7 +121,7 @@ export const MUNCHKIN_EXPANSION_CARDS = {
       { id: 'e5_m2', kind: 'monster', name: 'Cobra Real de las Ruinas', level: 15, treasures: 4, levelsGain: 2, badStuff: 'Pierdes 2 Niveles.', badEffect: 'lose_2levels', icon: '🐍' }
     ],
     treasures: [
-      { id: 'e5_bow', kind: 'item', slot: 'hand', name: 'Arco Largo Élfico', bonus: 4, gold: 700, icon: '🏹' },
+      { id: 'e5_bow', kind: 'item', slot: 'hand', hands: 2, name: 'Arco Largo Élfico', bonus: 4, gold: 700, icon: '🏹' },
       { id: 'e5_cloak', kind: 'item', slot: 'armor', name: 'Armadura de Camuflaje', bonus: 4, gold: 600, icon: '🌿' }
     ]
   },
@@ -143,7 +143,7 @@ export const MUNCHKIN_EXPANSION_CARDS = {
       { id: 'e7_m1', kind: 'monster', name: 'Mímico Tramposo', level: 9, treasures: 3, levelsGain: 1, badStuff: 'Pierdes 1 objeto.', badEffect: 'lose_item', icon: '🧰' }
     ],
     treasures: [
-      { id: 'e7_cheat', kind: 'item', slot: 'bonus', name: '¡Hacer Trampas a Dos Manos!', bonus: 5, gold: 800, icon: '🃏' },
+      { id: 'e7_cheat', kind: 'item', slot: 'bonus', extraHands: 2, extraBig: 1, name: '¡Hacer Trampas a Dos Manos!', bonus: 5, gold: 800, desc: '+5 Fuerza, +2 Manos extra (hasta 4) y +1 Objeto Grande.', icon: '🃏' },
       { id: 'e7_pot', kind: 'oneshot', name: 'Poción de Caos Total (+6)', bonus: 6, gold: 400, desc: '+6 en combate.', icon: '💥' }
     ]
   },
@@ -154,8 +154,8 @@ export const MUNCHKIN_EXPANSION_CARDS = {
       { id: 'e8_m1', kind: 'monster', name: 'Minotauro del Laberinto', level: 12, treasures: 3, levelsGain: 1, badStuff: 'Pierdes 2 Niveles.', badEffect: 'lose_2levels', icon: '🐂' }
     ],
     treasures: [
-      { id: 'e8_lance', kind: 'item', slot: 'hand', name: 'Lanza de Justa Real', bonus: 4, gold: 700, icon: '🔱' },
-      { id: 'e8_scale', kind: 'item', slot: 'armor', name: 'Escamas de Dragón Menor', bonus: 4, gold: 700, icon: '🐉' }
+      { id: 'e8_lance', kind: 'item', slot: 'hand', hands: 1, big: true, name: 'Lanza de Justa Real', bonus: 4, gold: 700, icon: '🔱' },
+      { id: 'e8_scale', kind: 'item', slot: 'armor', big: true, name: 'Escamas de Dragón Menor', bonus: 4, gold: 700, icon: '🐉' }
     ]
   },
   exp9_jurasico: {
@@ -165,11 +165,122 @@ export const MUNCHKIN_EXPANSION_CARDS = {
       { id: 'e9_m2', kind: 'monster', name: 'Pterodáctilo Picador', level: 7, treasures: 2, levelsGain: 1, badStuff: 'Pierdes 1 Nivel.', badEffect: 'lose_level', icon: '🦅' }
     ],
     treasures: [
-      { id: 'e9_club', kind: 'item', slot: 'hand', name: 'Garrote de Hueso Gigante', bonus: 5, gold: 800, icon: '🦴' },
+      { id: 'e9_club', kind: 'item', slot: 'hand', hands: 2, big: true, name: 'Garrote de Hueso Gigante', bonus: 5, gold: 800, icon: '🦴' },
       { id: 'e9_amber', kind: 'oneshot', name: 'Ámbar Explosivo (+5)', bonus: 5, gold: 300, desc: '+5 en combate.', icon: '🟠' }
     ]
   }
 };
+
+export const MUNCHKIN_SLOT_LABELS = {
+  head: '🪖 Cabeza',
+  armor: '🛡️ Armadura',
+  foot: '👢 Calzado',
+  hand: '⚔️ Mano',
+  bonus: '✨ Sin ranura',
+  steed: '🐉 Montura'
+};
+
+export function getMunchkinCardSlotLabel(card) {
+  if (!card) return '';
+  if (card.kind === 'steed') return '🐉 Montura';
+  if (card.kind !== 'item') return '';
+  if (card.slot === 'hand') {
+    const h = card.hands === 2 ? '🙌 2 Manos' : '✋ 1 Mano';
+    return card.big ? `${h} · 📦 Grande` : h;
+  }
+  const base = MUNCHKIN_SLOT_LABELS[card.slot] || card.slot || '✨ Sin ranura';
+  return card.big ? `${base} · 📦 Grande` : base;
+}
+
+export function getMunchkinEquipLimits(player) {
+  const eq = player?.equipped || { head: null, armor: null, foot: null, hand: [], bonus: [] };
+  const handsArr = Array.isArray(eq.hand) ? eq.hand : [];
+  const bonusArr = Array.isArray(eq.bonus) ? eq.bonus : [];
+  const allItems = [eq.head, eq.armor, eq.foot, ...handsArr, ...bonusArr].filter(Boolean);
+
+  const usedHands = handsArr.reduce((sum, item) => sum + (item.hands || 1), 0);
+  const extraHands = allItems.reduce((sum, item) => sum + (item.extraHands || 0), 0);
+  const maxHands = 2 + extraHands;
+
+  const bigItems = allItems.filter((item) => item.big);
+  const usedBig = bigItems.length;
+  const isDwarf = player?.race?.raceName === 'Enano';
+  const extraBig = allItems.reduce((sum, item) => sum + (item.extraBig || 0), 0);
+  const maxBig = isDwarf ? null : 1 + extraBig; // null = unlimited (Enano)
+
+  return {
+    usedHands,
+    maxHands,
+    usedBig,
+    maxBig,
+    unlimitedBig: isDwarf,
+    bigNames: bigItems.map((i) => i.name),
+    hasHead: Boolean(eq.head),
+    hasArmor: Boolean(eq.armor),
+    hasFoot: Boolean(eq.foot),
+    hasSteed: Boolean(player?.steed)
+  };
+}
+
+export function canEquipMunchkinCard(player, card) {
+  if (!player || !card) return { ok: false, reason: 'invalid', error: 'Carta o jugador inválido.' };
+  const eq = player.equipped || { head: null, armor: null, foot: null, hand: [], bonus: [] };
+  const limits = getMunchkinEquipLimits(player);
+
+  if (card.kind === 'steed') {
+    if (player.steed) {
+      return {
+        ok: false,
+        reason: 'slot_steed',
+        error: `Solo puedes llevar 1 Montura a la vez (llevas ${player.steed.name}). Desequípala primero en 🛡️ Tu Equipo.`
+      };
+    }
+    return { ok: true };
+  }
+
+  if (card.kind !== 'item') return { ok: true };
+
+  if (card.slot === 'head' || card.slot === 'armor' || card.slot === 'foot') {
+    if (eq[card.slot]) {
+      const slotName = MUNCHKIN_SLOT_LABELS[card.slot] || card.slot;
+      return {
+        ok: false,
+        reason: `slot_${card.slot}`,
+        error: `Solo puedes llevar 1 objeto de ${slotName} (llevas ${eq[card.slot].name}). Desequípalo primero en 🛡️ Tu Equipo.`
+      };
+    }
+  }
+
+  if (card.slot === 'hand') {
+    const needHands = card.hands || 1;
+    if (limits.usedHands + needHands > limits.maxHands) {
+      const held = (eq.hand || []).map((w) => `${w.name} (${w.hands || 1}M)`).join(' + ');
+      return {
+        ok: false,
+        reason: 'hands',
+        error: `No tienes suficientes manos libres: ${card.name} ocupa ${needHands} ${needHands === 1 ? 'mano' : 'manos'} y ya usas ${limits.usedHands}/${limits.maxHands}${held ? ` (${held})` : ''}. Desequipa un arma en 🛡️ Tu Equipo.`
+      };
+    }
+  }
+
+  if (card.big && !limits.unlimitedBig && limits.usedBig + 1 > limits.maxBig) {
+    return {
+      ok: false,
+      reason: 'big',
+      error: `Solo puedes llevar ${limits.maxBig} Objeto Grande a la vez (salvo si eres Enano). Ya llevas: ${limits.bigNames.join(', ')}. Desequípalo primero en 🛡️ Tu Equipo.`
+    };
+  }
+
+  if (card.extraHands && (eq.bonus || []).some((x) => x.id === card.id)) {
+    return {
+      ok: false,
+      reason: 'duplicate_cheat',
+      error: `Ya tienes equipada la carta ${card.name}.`
+    };
+  }
+
+  return { ok: true };
+}
 
 export function buildMunchkinDecks(enabledExpansionIds = []) {
   const doors = [];

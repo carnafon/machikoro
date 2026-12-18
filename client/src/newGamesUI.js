@@ -12,7 +12,12 @@ import {
   getSplendorCardArtKey,
   getIslandCardArtKey
 } from '@shared/gameArtRegistry.js';
-import { MUNCHKIN_EXPANSIONS } from '@shared/munchkinCards.js';
+import {
+  MUNCHKIN_EXPANSIONS,
+  canEquipMunchkinCard,
+  getMunchkinCardSlotLabel,
+  getMunchkinEquipLimits
+} from '@shared/munchkinCards.js';
 import { BANG_DICE_INFO } from '@shared/bangCards.js';
 import { ISLAND_TREASURES } from '@shared/islandCards.js';
 import { GUESTS_SUSPECTS, GUESTS_WEAPONS, GUESTS_MOTIVES, GUESTS_ROOMS } from '@shared/guestsCards.js';
@@ -750,8 +755,12 @@ function renderMunchkin(g, me, mine, els, send, _toast, setTabs, openCardPreview
   }
 
   const expNames = (g.enabledExpansions || []).length;
-  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#f97316;gap:9px;">
-    <span>🪓 Expansiones activas: <b>${expNames}</b></span>
+  const myLim = me?.equipLimits || getMunchkinEquipLimits(me);
+  const bigLabel = myLim.unlimitedBig ? `${myLim.usedBig}/∞` : `${myLim.usedBig}/${myLim.maxBig}`;
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#f97316;gap:9px;flex-wrap:wrap;">
+    <span>🪓 Expansiones: <b>${expNames}</b></span>
+    <span>| ✋ Manos: <b>${myLim.usedHands}/${myLim.maxHands}</b></span>
+    <span>· 📦 Grandes: <b>${bigLabel}</b></span>
     ${g.activeDungeon ? `<span>| 🏰 <b>${g.activeDungeon.name}</b>: ${g.activeDungeon.desc}</span>` : ''}
     <span>| 🚪 ${g.doorDeckCount} · 💰 ${g.treasureDeckCount}</span>
   </div>`;
@@ -795,25 +804,39 @@ function renderMunchkin(g, me, mine, els, send, _toast, setTabs, openCardPreview
   if (extraUIState.dockCollapsed) return;
 
   if (extraUIState.tab === 'main') {
+    const minSellGold = me?.race?.raceName === 'Mediano' ? 250 : 500;
     for (const card of g.myHand || []) {
       const canInterfere = g.phase === 'combat' && (card.kind === 'enhancer' || card.kind === 'oneshot');
-      const canUse = mine || canInterfere;
+      const isGearCard = card.kind === 'item' || card.kind === 'steed';
+      const inCombatBlocked = g.phase === 'combat' && (isGearCard || card.kind === 'race' || card.kind === 'class' || card.kind === 'dungeon');
+      const equipCheck = isGearCard && me ? canEquipMunchkinCard(me, card) : { ok: true };
+      const canUse = canInterfere || (mine && !inCombatBlocked);
       const el = document.createElement('div');
-      el.className = `mk-card ${canUse ? 'can-buy' : ''}`;
+      el.className = `mk-card ${canUse && equipCheck.ok ? 'can-buy' : ''}`;
       el.style.width = '195px';
       el.style.borderColor = card.kind === 'monster' ? '#ef4444' : card.kind === 'item' ? '#facc15' : '#a855f7';
+      const slotBadge = getMunchkinCardSlotLabel(card);
       const sub = card.kind === 'monster'
-        ? `Monstruo Nv.${card.level} · ${card.treasures} Tesoros`
+        ? `Monstruo Nv.${card.level} · ${card.treasures} Tesoros${card.undead ? ' · 💀 No-Muerto' : ''}`
         : card.kind === 'item'
-          ? `+${card.bonus} Fuerza (${card.slot}) · ${card.gold} oro`
-          : card.desc || card.kind;
+          ? `+${card.bonus} Fuerza · ${slotBadge} · ${card.gold} oro${card.desc ? ` · ${card.desc}` : ''}`
+          : card.kind === 'steed'
+            ? `${slotBadge} · ${card.desc || `+${card.bonus} Fuerza`}`
+            : card.desc || card.kind;
 
       const mArtUrl = getGameArtUrl('munchkin', card.id);
       const mAccent = card.kind === 'monster' ? '#ef4444' : card.kind === 'item' ? '#facc15' : '#a855f7';
+      const headRight = card.kind === 'item' && card.slot === 'hand'
+        ? `+${card.bonus} · ${card.hands === 2 ? '🙌2M' : '✋1M'}`
+        : card.bonus
+          ? `+${card.bonus}`
+          : card.level
+            ? `Nv.${card.level}`
+            : '';
       el.innerHTML = `
         <div class="mk-card-head" style="background:#1e1b4b;">
-          <span>${card.icon || '🃏'} ${card.kind.toUpperCase()}</span>
-          <span>${card.bonus ? `+${card.bonus}` : card.level ? `Nv.${card.level}` : ''}</span>
+          <span>${card.icon || '🃏'} ${card.kind === 'item' ? (card.big ? 'GRANDE' : 'EQUIPO') : card.kind.toUpperCase()}</span>
+          <span>${headRight}</span>
         </div>
         ${cardArtHtml(mArtUrl, card.name, mAccent, true)}
         <div class="mk-card-body">
@@ -823,7 +846,7 @@ function renderMunchkin(g, me, mine, els, send, _toast, setTabs, openCardPreview
         </div>
       `;
       attachArtZoom(el, openCardPreview, {
-        badge: `MUNCHKIN · ${card.kind.toUpperCase()}`,
+        badge: slotBadge ? `MUNCHKIN · ${slotBadge}` : `MUNCHKIN · ${card.kind.toUpperCase()}`,
         pill: card.bonus ? `+${card.bonus}` : card.level ? `Nv.${card.level}` : card.icon || '🃏',
         title: `${card.icon || ''} ${card.name}`,
         desc: card.badStuff ? `${sub} · Mal Rollo: ${card.badStuff}` : sub,
@@ -837,22 +860,37 @@ function renderMunchkin(g, me, mine, els, send, _toast, setTabs, openCardPreview
       if (canUse) {
         const bPlay = document.createElement('button');
         bPlay.type = 'button';
-        bPlay.className = 'btn-accent';
+        bPlay.className = equipCheck.ok ? 'btn-accent' : 'btn-secondary';
         bPlay.style.cssText = 'flex:1;padding:5px;font-size:11px;';
-        bPlay.textContent =
-          g.phase === 'combat' && !mine
-            ? '😈 Al Monstruo'
-            : card.kind === 'item'
-              ? '🛡️ Equipar'
-              : card.kind === 'monster'
-                ? '⚔️ Buscar Lío'
-                : '▶ Jugar';
-        bPlay.addEventListener('click', () =>
-          send({ type: 'munchkin_play', cardUid: card.uid, targetSide: g.phase === 'combat' && !mine ? 'monster' : 'hero' })
-        );
+        if (!equipCheck.ok) {
+          bPlay.style.opacity = '0.72';
+          bPlay.title = equipCheck.error;
+          bPlay.textContent =
+            equipCheck.reason === 'hands'
+              ? `🚫 Manos (${myLim.usedHands}/${myLim.maxHands})`
+              : equipCheck.reason === 'big'
+                ? '🚫 Máx. Grandes'
+                : '🚫 Ranura llena';
+          bPlay.addEventListener('click', () => {
+            if (_toast) _toast(equipCheck.error, 'error');
+            send({ type: 'munchkin_play', cardUid: card.uid, targetSide: 'hero' });
+          });
+        } else {
+          bPlay.textContent =
+            g.phase === 'combat' && !mine
+              ? '😈 Al Monstruo'
+              : isGearCard
+                ? '🛡️ Equipar'
+                : card.kind === 'monster'
+                  ? '⚔️ Buscar Lío'
+                  : '▶ Jugar';
+          bPlay.addEventListener('click', () =>
+            send({ type: 'munchkin_play', cardUid: card.uid, targetSide: g.phase === 'combat' && !mine ? 'monster' : 'hero' })
+          );
+        }
         btnRow.appendChild(bPlay);
 
-        if (mine && g.phase !== 'combat' && (card.gold || 0) >= 500 && (me?.level || 1) < 9) {
+        if (mine && g.phase !== 'combat' && (card.gold || 0) >= minSellGold && (me?.level || 1) < 9) {
           const bSell = document.createElement('button');
           bSell.type = 'button';
           bSell.className = 'btn-secondary';
@@ -865,18 +903,86 @@ function renderMunchkin(g, me, mine, els, send, _toast, setTabs, openCardPreview
       extraDockContent.appendChild(el);
     }
   } else {
-    const eq = me?.equipped || {};
-    const rows = [
-      `🧑 Raza: <b>${me?.race?.raceName || 'Humano'}</b>`,
-      `🎭 Clase: <b>${me?.classCard?.className || 'Ninguna'}</b>`,
-      `🐉 Montura: <b>${me?.steed ? `${me.steed.name} (+${me.steed.bonus})` : 'Ninguna'}</b>`,
-      `🪖 Cabeza: <b>${eq.head ? `${eq.head.name} (+${eq.head.bonus})` : '-'}</b>`,
-      `🛡️ Armadura: <b>${eq.armor ? `${eq.armor.name} (+${eq.armor.bonus})` : '-'}</b>`,
-      `👢 Calzado: <b>${eq.foot ? `${eq.foot.name} (+${eq.foot.bonus})` : '-'}</b>`,
-      `⚔️ Manos: <b>${(eq.hand || []).map((x) => `${x.name} (+${x.bonus})`).join(', ') || '-'}</b>`,
-      `✨ Extras: <b>${(eq.bonus || []).map((x) => `${x.name} (+${x.bonus})`).join(', ') || '-'}</b>`
-    ];
-    extraDockContent.innerHTML = `<div style="padding:10px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px 16px;width:100%;font-size:12px;color:#e2e8f0;">${rows.map((r) => `<div>${r}</div>`).join('')}</div>`;
+    const eq = me?.equipped || { head: null, armor: null, foot: null, hand: [], bonus: [] };
+    const canManage = mine && g.phase !== 'combat' && g.phase !== 'finished';
+    const minSellGold = me?.race?.raceName === 'Mediano' ? 250 : 500;
+
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'padding:8px 12px;width:100%;display:flex;flex-direction:column;gap:8px;font-size:12px;color:#e2e8f0;';
+
+    // Top live equipment limits bar
+    const bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 14px;padding:6px 10px;border-radius:10px;background:rgba(15,23,42,0.72);border:1px solid rgba(249,115,22,0.45);align-items:center;';
+    bar.innerHTML = `
+      <span>🧑 Raza: <b>${me?.race?.raceName || 'Humano'}</b></span>
+      <span>🎭 Clase: <b>${me?.classCard?.className || 'Ninguna'}</b></span>
+      <span>✋ Manos: <b style="color:${myLim.usedHands >= myLim.maxHands ? '#facc15' : '#4ade80'}">${myLim.usedHands}/${myLim.maxHands}</b></span>
+      <span>🪖 Cabeza: <b>${eq.head ? '1/1' : '0/1'}</b></span>
+      <span>🛡️ Armadura: <b>${eq.armor ? '1/1' : '0/1'}</b></span>
+      <span>👢 Calzado: <b>${eq.foot ? '1/1' : '0/1'}</b></span>
+      <span>🐉 Montura: <b>${me?.steed ? '1/1' : '0/1'}</b></span>
+      <span>📦 Grandes: <b style="color:${!myLim.unlimitedBig && myLim.usedBig >= myLim.maxBig ? '#facc15' : '#4ade80'}">${bigLabel}</b>${myLim.unlimitedBig ? ' (Enano)' : ''}</span>
+    `;
+    wrap.appendChild(bar);
+
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;';
+
+    const equippedList = [
+      me?.steed ? { slotLabel: '🐉 Montura (1/1)', card: me.steed } : null,
+      eq.head ? { slotLabel: '🪖 Cabeza (1/1)', card: eq.head } : null,
+      eq.armor ? { slotLabel: '🛡️ Armadura (1/1)', card: eq.armor } : null,
+      eq.foot ? { slotLabel: '👢 Calzado (1/1)', card: eq.foot } : null,
+      ...(eq.hand || []).map((w) => ({ slotLabel: w.hands === 2 ? '🙌 2 Manos' : '✋ 1 Mano', card: w })),
+      ...(eq.bonus || []).map((x) => ({ slotLabel: '✨ Sin ranura', card: x }))
+    ].filter(Boolean);
+
+    if (equippedList.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'padding:8px 10px;color:#94a3b8;font-style:italic;';
+      empty.textContent = 'No llevas ningún objeto equipado todavía. Equipa cartas desde la pestaña 🃏 Tu Mano.';
+      grid.appendChild(empty);
+    } else {
+      for (const entry of equippedList) {
+        const c = entry.card;
+        const itemBox = document.createElement('div');
+        itemBox.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:rgba(30,27,75,0.85);border:1px solid rgba(250,204,21,0.4);min-width:210px;';
+        const info = document.createElement('div');
+        info.style.cssText = 'flex:1;line-height:1.25;';
+        info.innerHTML = `
+          <div style="font-size:10px;color:#fbbf24;font-weight:700;">${entry.slotLabel}${c.big ? ' · 📦 Grande' : ''}</div>
+          <div style="font-weight:700;color:#fff;">${c.icon || '🛡️'} ${c.name} <span style="color:#4ade80;">+${c.bonus}</span></div>
+          ${c.gold ? `<div style="font-size:10px;color:#cbd5e1;">💰 ${c.gold} oro</div>` : ''}
+        `;
+        itemBox.appendChild(info);
+        if (canManage) {
+          const btnCol = document.createElement('div');
+          btnCol.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+          const bUneq = document.createElement('button');
+          bUneq.type = 'button';
+          bUneq.className = 'btn-secondary';
+          bUneq.style.cssText = 'padding:3px 7px;font-size:10px;white-space:nowrap;';
+          bUneq.textContent = '↩ Desequipar';
+          bUneq.addEventListener('click', () => send({ type: 'munchkin_unequip', cardUid: c.uid }));
+          btnCol.appendChild(bUneq);
+
+          if ((c.gold || 0) >= minSellGold && (me?.level || 1) < 9) {
+            const bSell = document.createElement('button');
+            bSell.type = 'button';
+            bSell.className = 'btn-secondary';
+            bSell.style.cssText = 'padding:3px 7px;font-size:10px;white-space:nowrap;';
+            bSell.textContent = '💰 Vender +1Nv';
+            bSell.addEventListener('click', () => send({ type: 'munchkin_sell', cardUid: c.uid }));
+            btnCol.appendChild(bSell);
+          }
+          itemBox.appendChild(btnCol);
+        }
+        grid.appendChild(itemBox);
+      }
+    }
+
+    wrap.appendChild(grid);
+    extraDockContent.appendChild(wrap);
   }
 }
 

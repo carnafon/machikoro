@@ -192,7 +192,8 @@ export const GAME_RULES = {
       'Si no hay monstruo, puedes Saquear la Habitación para robar otra carta.'
     ],
     specialRules: [
-      'Durante el combate puedes usar pociones de un solo uso para subir tu fuerza (¡o los rivales pueden potenciar al monstruo!).',
+      'Límites oficiales de equipo: máx. 1 Cabeza, 1 Armadura, 1 Calzado, 1 Montura, 2 Manos en total (dos armas de 1 Mano o una de 2 Manos) y 1 Objeto Grande (los Enanos llevan Grandes sin límite). Puedes desequipar objetos en Tu Equipo fuera de combate.',
+      'Durante el combate puedes usar pociones de un solo uso para subir tu fuerza (¡o los rivales pueden potenciar al monstruo!), pero no cambiarte el equipo.',
       'Si pierdes un combate debes Huir con el dado (5 o 6 escapas); si fallas sufres el Mal Rollo del monstruo.'
     ],
     victory: 'Gana el primero en alcanzar Nivel 10 (recuerda: el nivel 10 debe ganarse venciendo a un monstruo, no vendiendo objetos).',

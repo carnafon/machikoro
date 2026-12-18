@@ -1,5 +1,10 @@
 import { BaseTableGame, DEFAULT_SEAT_COLORS, shuffle } from './BaseTableGame.js';
-import { MUNCHKIN_EXPANSIONS, buildMunchkinDecks } from '../shared/munchkinCards.js';
+import {
+  MUNCHKIN_EXPANSIONS,
+  buildMunchkinDecks,
+  getMunchkinEquipLimits,
+  canEquipMunchkinCard
+} from '../shared/munchkinCards.js';
 
 const AI_NAMES = ['BarbaroBot (IA)', 'ElfoTrol (IA)', 'MagoBot (IA)', 'PícaroIA (IA)', 'EnanoBot (IA)'];
 
@@ -131,6 +136,58 @@ export class MunchkinGame extends BaseTableGame {
     return this.treasureDeck.pop() || null;
   }
 
+  discardCard(card) {
+    if (!card) return;
+    if (card.kind === 'item' || card.kind === 'oneshot' || card.kind === 'gual') {
+      this.treasureDiscard.push(card);
+    } else {
+      this.doorDiscard.push(card);
+    }
+  }
+
+  enforceEquipmentLimits(player) {
+    if (!player || !player.equipped) return;
+    const eq = player.equipped;
+
+    // 1. Enforce max hands (2 normally, or 4 with ¡Hacer Trampas a Dos Manos!)
+    let limits = getMunchkinEquipLimits(player);
+    while (limits.usedHands > limits.maxHands && eq.hand.length > 0) {
+      // Return lowest-bonus hand item back to hand
+      let minIdx = 0;
+      for (let i = 1; i < eq.hand.length; i++) {
+        if ((eq.hand[i].bonus || 0) < (eq.hand[minIdx].bonus || 0)) minIdx = i;
+      }
+      const [removed] = eq.hand.splice(minIdx, 1);
+      player.hand.push(removed);
+      this.pushLog(`↩️ ${player.name} supera el límite de manos y devuelve ${removed.icon} ${removed.name} a su mano.`, '#f59e0b');
+      limits = getMunchkinEquipLimits(player);
+    }
+
+    // 2. Enforce max Big items (1 normally, unlimited for Enano)
+    limits = getMunchkinEquipLimits(player);
+    while (!limits.unlimitedBig && limits.usedBig > limits.maxBig) {
+      const candidates = [];
+      for (const s of ['head', 'armor', 'foot']) {
+        if (eq[s]?.big) candidates.push({ loc: s, item: eq[s] });
+      }
+      eq.hand.forEach((item, idx) => {
+        if (item.big) candidates.push({ loc: 'hand', idx, item });
+      });
+      eq.bonus.forEach((item, idx) => {
+        if (item.big) candidates.push({ loc: 'bonus', idx, item });
+      });
+      if (candidates.length === 0) break;
+      candidates.sort((a, b) => (a.item.bonus || 0) - (b.item.bonus || 0));
+      const drop = candidates[0];
+      if (drop.loc === 'hand') eq.hand.splice(drop.idx, 1);
+      else if (drop.loc === 'bonus') eq.bonus.splice(drop.idx, 1);
+      else eq[drop.loc] = null;
+      player.hand.push(drop.item);
+      this.pushLog(`↩️ ${player.name} supera el límite de Objetos Grandes y devuelve ${drop.item.icon} ${drop.item.name} a su mano.`, '#f59e0b');
+      limits = getMunchkinEquipLimits(player);
+    }
+  }
+
   getGearBonus(player) {
     if (!player || !player.equipped) return 0;
     let b = 0;
@@ -169,9 +226,13 @@ export class MunchkinGame extends BaseTableGame {
     const active = this.currentPlayer();
     if (!active || !this.combat) return 0;
     let total = this.getCombatStrength(active) + this.combat.heroBonus;
+    if (this.combat.monster?.undead && active.classCard?.className === 'Clérigo') total += 3;
     if (this.combat.helperSeat !== null) {
       const helper = this.players[this.combat.helperSeat];
-      if (helper) total += this.getCombatStrength(helper);
+      if (helper) {
+        total += this.getCombatStrength(helper);
+        if (this.combat.monster?.undead && helper.classCard?.className === 'Clérigo') total += 3;
+      }
     }
     return total;
   }
@@ -312,11 +373,16 @@ export class MunchkinGame extends BaseTableGame {
       return { ok: true };
     }
 
+    if (this.phase === 'combat') {
+      return { ok: false, error: 'No puedes cambiar tu equipo, raza o clase durante un combate.' };
+    }
+
     if (card.kind === 'race') {
       player.hand.splice(idx, 1);
       if (player.race) this.doorDiscard.push(player.race);
       player.race = card;
       this.pushLog(`${card.icon} ${player.name} adopta la raza ${card.raceName}.`, player.color);
+      this.enforceEquipmentLimits(player);
       this.lastActivity = Date.now();
       return { ok: true };
     }
@@ -331,8 +397,9 @@ export class MunchkinGame extends BaseTableGame {
     }
 
     if (card.kind === 'steed') {
+      const check = canEquipMunchkinCard(player, card);
+      if (!check.ok) return { ok: false, error: check.error };
       player.hand.splice(idx, 1);
-      if (player.steed) this.doorDiscard.push(player.steed);
       player.steed = card;
       this.pushLog(`${card.icon} ${player.name} cabalga a ${card.name} (+${card.bonus} Fuerza)!`, '#22c55e');
       this.lastActivity = Date.now();
@@ -340,17 +407,19 @@ export class MunchkinGame extends BaseTableGame {
     }
 
     if (card.kind === 'item') {
+      const check = canEquipMunchkinCard(player, card);
+      if (!check.ok) return { ok: false, error: check.error };
       player.hand.splice(idx, 1);
       if (card.slot === 'head' || card.slot === 'armor' || card.slot === 'foot') {
-        if (player.equipped[card.slot]) this.treasureDiscard.push(player.equipped[card.slot]);
         player.equipped[card.slot] = card;
       } else if (card.slot === 'hand') {
-        if (player.equipped.hand.length >= 2) this.treasureDiscard.push(player.equipped.hand.shift());
         player.equipped.hand.push(card);
       } else {
         player.equipped.bonus.push(card);
       }
-      this.pushLog(`🛡️ ${player.name} equipa ${card.icon} ${card.name} (+${card.bonus}).`, '#38bdf8');
+      const handTag = card.slot === 'hand' ? ` · ${card.hands === 2 ? '2 Manos' : '1 Mano'}` : '';
+      const bigTag = card.big ? ' · Grande' : '';
+      this.pushLog(`🛡️ ${player.name} equipa ${card.icon} ${card.name} (+${card.bonus}${handTag}${bigTag}).`, '#38bdf8');
       this.lastActivity = Date.now();
       return { ok: true };
     }
@@ -366,25 +435,87 @@ export class MunchkinGame extends BaseTableGame {
     return { ok: false, error: 'Esa carta no se puede jugar en esta fase.' };
   }
 
+  removeEquippedCard(player, cardUid) {
+    if (!player || !player.equipped) return null;
+    if (player.steed && player.steed.uid === cardUid) {
+      const c = player.steed;
+      player.steed = null;
+      return c;
+    }
+    for (const s of ['head', 'armor', 'foot']) {
+      if (player.equipped[s] && player.equipped[s].uid === cardUid) {
+        const c = player.equipped[s];
+        player.equipped[s] = null;
+        return c;
+      }
+    }
+    const hIdx = player.equipped.hand.findIndex((c) => c.uid === cardUid);
+    if (hIdx !== -1) return player.equipped.hand.splice(hIdx, 1)[0];
+    const bIdx = player.equipped.bonus.findIndex((c) => c.uid === cardUid);
+    if (bIdx !== -1) return player.equipped.bonus.splice(bIdx, 1)[0];
+    return null;
+  }
+
+  unequipCard(playerId, cardUid) {
+    const active = this.currentPlayer();
+    if (!active || active.id !== playerId) return { ok: false, error: 'Solo puedes desequipar objetos en tu turno.' };
+    if (this.phase === 'combat') return { ok: false, error: 'No puedes desequipar objetos durante un combate.' };
+
+    const removed = this.removeEquippedCard(active, cardUid);
+    if (!removed) return { ok: false, error: 'No llevas ese objeto equipado.' };
+
+    active.hand.push(removed);
+    this.pushLog(`↩️ ${active.name} desequipa ${removed.icon} ${removed.name} y lo devuelve a su mano.`, '#94a3b8');
+    this.enforceEquipmentLimits(active);
+    this.lastActivity = Date.now();
+    return { ok: true };
+  }
+
   sellCardForLevel(playerId, cardUid) {
     const active = this.currentPlayer();
     if (!active || active.id !== playerId) return { ok: false, error: 'No es tu turno.' };
     if (this.phase === 'combat') return { ok: false, error: 'No puedes vender durante un combate.' };
     if (active.level >= 9) return { ok: false, error: 'No puedes comprar el Nivel 10 vendiendo objetos.' };
 
+    let card = null;
+    let fromEquipped = false;
     const idx = active.hand.findIndex((c) => c.uid === cardUid);
-    if (idx === -1) return { ok: false, error: 'Carta no encontrada.' };
-    const card = active.hand[idx];
+    if (idx !== -1) {
+      card = active.hand[idx];
+    } else {
+      card = this.findEquippedCard(active, cardUid);
+      fromEquipped = Boolean(card);
+    }
+    if (!card) return { ok: false, error: 'Carta no encontrada.' };
+
     const mult = active.race?.raceName === 'Mediano' ? 2 : 1;
     const goldVal = (card.gold || 0) * mult;
     if (goldVal < 500) return { ok: false, error: 'Solo puedes vender objetos de ≥500 de oro (o ≥250 si eres Mediano) para subir Nivel.' };
 
-    active.hand.splice(idx, 1);
-    this.treasureDiscard.push(card);
+    if (fromEquipped) {
+      this.removeEquippedCard(active, cardUid);
+    } else {
+      active.hand.splice(idx, 1);
+    }
+    this.discardCard(card);
     active.level += 1;
     this.pushLog(`💰 ${active.name} vendió ${card.name} (${goldVal} oro) y sube a Nivel ${active.level}!`, '#facc15');
+    if (fromEquipped) this.enforceEquipmentLimits(active);
     this.lastActivity = Date.now();
     return { ok: true };
+  }
+
+  findEquippedCard(player, cardUid) {
+    if (!player || !player.equipped) return null;
+    if (player.steed?.uid === cardUid) return player.steed;
+    for (const s of ['head', 'armor', 'foot']) {
+      if (player.equipped[s]?.uid === cardUid) return player.equipped[s];
+    }
+    return (
+      player.equipped.hand.find((c) => c.uid === cardUid) ||
+      player.equipped.bonus.find((c) => c.uid === cardUid) ||
+      null
+    );
   }
 
   resolveCombat(playerId) {
@@ -437,6 +568,8 @@ export class MunchkinGame extends BaseTableGame {
     if (active.race?.raceName === 'Elfo' || active.race?.raceName === 'Gnomo' || active.race?.raceName === 'Centauro') bonus += 1;
     if (active.classCard?.className === 'Mago') bonus += 2;
     if (active.classCard?.className === 'Explorador') bonus += 1;
+    if (active.steed?.runBonus) bonus += active.steed.runBonus;
+    if (active.equipped?.foot?.runBonus) bonus += active.equipped.foot.runBonus;
     const total = roll + bonus;
     const m = this.combat.monster;
 
@@ -447,8 +580,19 @@ export class MunchkinGame extends BaseTableGame {
       if (m.badEffect === 'lose_level') active.level = Math.max(1, active.level - 1);
       else if (m.badEffect === 'lose_2levels') active.level = Math.max(1, active.level - 2);
       else if (m.badEffect === 'lose_item') this.stripRandomItem(active);
-      else if (m.badEffect === 'lose_card' && active.hand.length > 0) this.doorDiscard.push(active.hand.pop());
+      else if (m.badEffect === 'lose_card' && active.hand.length > 0) this.discardCard(active.hand.pop());
       else if (m.badEffect === 'death') {
+        const lostEq = [
+          active.steed,
+          active.equipped.head,
+          active.equipped.armor,
+          active.equipped.foot,
+          ...(active.equipped.hand || []),
+          ...(active.equipped.bonus || [])
+        ].filter(Boolean);
+        for (const c of lostEq) this.discardCard(c);
+        for (const c of active.hand) this.discardCard(c);
+        active.steed = null;
         active.equipped = { head: null, armor: null, foot: null, hand: [], bonus: [] };
         active.hand = [];
         for (let i = 0; i < 2; i++) {
@@ -487,12 +631,77 @@ export class MunchkinGame extends BaseTableGame {
       const limit = active.race?.raceName === 'Enano' ? 6 : 5;
       while (active.hand.length > limit) {
         const dropped = active.hand.pop();
-        if (dropped) this.doorDiscard.push(dropped);
+        if (dropped) this.discardCard(dropped);
       }
     }
     this.turnIndex = (this.turnIndex + 1) % this.players.length;
     this.turnNumber += 1;
     this.phase = 'kick_door';
+  }
+
+  aiTryImproveGear(active) {
+    // 1. Play free level ups, race, class, or directly-equippable items/steeds
+    for (const c of [...active.hand]) {
+      if (c.kind === 'gual' && active.level < 9) {
+        if (this.playCard(active.id, c.uid).ok) return true;
+      }
+      if ((c.kind === 'race' && !active.race) || (c.kind === 'class' && !active.classCard)) {
+        if (this.playCard(active.id, c.uid).ok) return true;
+      }
+      if ((c.kind === 'steed' || c.kind === 'item') && canEquipMunchkinCard(active, c).ok) {
+        if (this.playCard(active.id, c.uid).ok) return true;
+      }
+    }
+
+    // 2. Try upgrading occupied slots with strictly stronger items in hand (respecting all limits!)
+    const eq = active.equipped;
+    const limits = getMunchkinEquipLimits(active);
+    for (const c of [...active.hand]) {
+      if (c.kind === 'steed' && active.steed && (c.bonus || 0) > (active.steed.bonus || 0)) {
+        if (this.unequipCard(active.id, active.steed.uid).ok && this.playCard(active.id, c.uid).ok) return true;
+      }
+      if (c.kind !== 'item') continue;
+
+      // Single-slot upgrade (head, armor, foot)
+      if ((c.slot === 'head' || c.slot === 'armor' || c.slot === 'foot') && eq[c.slot]) {
+        const cur = eq[c.slot];
+        const bigFits = !c.big || limits.unlimitedBig || limits.usedBig - (cur.big ? 1 : 0) + 1 <= limits.maxBig;
+        if ((c.bonus || 0) > (cur.bonus || 0) && bigFits) {
+          if (this.unequipCard(active.id, cur.uid).ok && this.playCard(active.id, c.uid).ok) return true;
+        }
+      }
+
+      // Hand weapon upgrade (1H or 2H)
+      if (c.slot === 'hand' && eq.hand.length > 0) {
+        const need = c.hands || 1;
+        const curHandBonus = eq.hand.reduce((s, w) => s + (w.bonus || 0), 0);
+        const curHandBig = eq.hand.filter((w) => w.big).length;
+        if (need === 2 && need <= limits.maxHands) {
+          const bigFits = !c.big || limits.unlimitedBig || limits.usedBig - curHandBig + 1 <= limits.maxBig;
+          if ((c.bonus || 0) > curHandBonus && bigFits) {
+            const toRemove = [...eq.hand];
+            for (const w of toRemove) this.unequipCard(active.id, w.uid);
+            if (this.playCard(active.id, c.uid).ok) return true;
+          }
+        } else if (need === 1) {
+          const sorted = [...eq.hand].sort((a, b) => (a.bonus || 0) - (b.bonus || 0));
+          const weakest = sorted[0];
+          const bigFits = !c.big || limits.unlimitedBig || limits.usedBig - (weakest.big ? 1 : 0) + 1 <= limits.maxBig;
+          if ((c.bonus || 0) > (weakest.bonus || 0) && bigFits) {
+            if (this.unequipCard(active.id, weakest.uid).ok && this.playCard(active.id, c.uid).ok) return true;
+          }
+        }
+      }
+    }
+
+    // 3. Sell spare unequipped items worth >=500 gold (250 for Mediano) for a free level!
+    if (active.level < 9) {
+      const minGold = active.race?.raceName === 'Mediano' ? 250 : 500;
+      const sellable = active.hand.find((c) => c.kind === 'item' && (c.gold || 0) >= minGold && !canEquipMunchkinCard(active, c).ok);
+      if (sellable && this.sellCardForLevel(active.id, sellable.uid).ok) return true;
+    }
+
+    return false;
   }
 
   stepAI() {
@@ -502,20 +711,7 @@ export class MunchkinGame extends BaseTableGame {
 
     // Equip useful items/races/classes/steeds/GUAL first!
     if (this.phase !== 'combat') {
-      for (const c of [...active.hand]) {
-        if (c.kind === 'gual' && active.level < 9) {
-          this.playCard(active.id, c.uid);
-          return true;
-        }
-        if ((c.kind === 'race' && !active.race) || (c.kind === 'class' && !active.classCard) || (c.kind === 'steed' && (!active.steed || c.bonus > active.steed.bonus))) {
-          this.playCard(active.id, c.uid);
-          return true;
-        }
-        if (c.kind === 'item') {
-          this.playCard(active.id, c.uid);
-          return true;
-        }
-      }
+      if (this.aiTryImproveGear(active)) return true;
     }
 
     if (this.phase === 'kick_door') {
@@ -597,6 +793,7 @@ export class MunchkinGame extends BaseTableGame {
         classCard: p.classCard || null,
         steed: p.steed || null,
         equipped: p.equipped || { head: null, armor: null, foot: null, hand: [], bonus: [] },
+        equipLimits: getMunchkinEquipLimits(p),
         handCount: p.hand?.length || 0
       })),
       log: this.log,
