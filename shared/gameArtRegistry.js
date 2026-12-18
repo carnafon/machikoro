@@ -104,9 +104,34 @@ export const GAME_ART_SETS = {
     'loc_gas', 'loc_school', 'loc_library',
     'item_food', 'item_medicine', 'item_weapon', 'item_fuel', 'item_tool', 'item_junk'
   ]),
-  guests: new Set([]),
-  citadels: new Set([]),
-  sevenwonders: new Set([]),
+  // 18 noir mystery Incómodos Invitados artworks (18/18 complete)
+  guests: new Set([
+    's_angelica', 's_bernardo', 's_gregorio', 's_mortimer', 's_susana', 's_stanley',
+    'w_veneno', 'w_candelabro', 'w_punal', 'w_cuerda', 'w_pistola', 'w_estatuilla',
+    'r_despacho', 'r_salon', 'r_cocina', 'r_biblioteca', 'r_invernadero', 'r_bodega'
+  ]),
+
+  // 31 medieval fantasy Citadels artworks: 8 Roles + 23 Districts (31/31 complete)
+  citadels: new Set([
+    'role_1', 'role_2', 'role_3', 'role_4', 'role_5', 'role_6', 'role_7', 'role_8',
+    'd_manor', 'd_castle', 'd_palace', 'd_temple', 'd_church', 'd_monastery', 'd_cathedral',
+    'd_tavern', 'd_market', 'd_trading_post', 'd_docks', 'd_harbor', 'd_town_hall',
+    'd_watchtower', 'd_prison', 'd_battlefield', 'd_fortress',
+    'd_haunted', 'd_keep', 'd_laboratory', 'd_library', 'd_university', 'd_dragon_gate'
+  ]),
+
+  // 58 ancient-world 7 Wonders artworks: 7 Wonders + 51 Era I-III Buildings (58/58 complete)
+  sevenwonders: new Set([
+    'w_rhodes', 'w_alexandria', 'w_ephesus', 'w_babylon', 'w_olympia', 'w_halicarnassus', 'w_gizah',
+    'lumber_yard', 'stone_pit', 'clay_pool', 'ore_vein', 'glassworks', 'press', 'loom',
+    'altar', 'theater', 'baths', 'tavern', 'marketplace', 'stockade', 'barracks', 'guard_tower',
+    'apothecary', 'workshop', 'scriptorium',
+    'sawmill', 'quarry', 'brickyard', 'foundry', 'aqueduct', 'temple', 'statue', 'courthouse',
+    'caravansery', 'vineyard', 'walls', 'stables', 'archery', 'dispensary', 'laboratory', 'library',
+    'pantheon', 'gardens', 'town_hall', 'palace', 'senate', 'fortifications', 'circus', 'arsenal',
+    'siege', 'lodge', 'observatory', 'university', 'haven', 'arena',
+    'builders_guild', 'scientists_guild', 'magistrates_guild'
+  ]),
   catan: new Set([]),
   trio: new Set([]),
   fuji: new Set([]),
