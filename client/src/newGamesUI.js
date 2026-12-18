@@ -127,7 +127,7 @@ export function renderExtraGameHUD(ctx) {
     case 'splendor':
       return renderSplendor(g, me, isMyTurn, els, send, showToast, setTabs, rerender, openCardPreview);
     case 'codenames':
-      return renderCodenames(g, me, els, send, showToast, setTabs, rerender);
+      return renderCodenames(g, me, els, send, showToast, setTabs, openCardPreview);
     default:
       return renderMoreGamesHUD({ ...ctx, activeTab: extraUIState.tab }, setTabs);
   }
@@ -2091,12 +2091,13 @@ function renderSplendor(g, me, mine, els, send, _toast, setTabs, rerender, openC
 }
 
 // =========================================================================
-// 9. CÓDIGO SECRETO (CODENAMES 5x5)
+// 9. CÓDIGO SECRETO (CODENAMES: PALABRAS 5×5 & IMÁGENES 5×4)
 // =========================================================================
-function renderCodenames(g, me, els, send, _toast, setTabs) {
+function renderCodenames(g, me, els, send, _toast, setTabs, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const isMyTeamTurn = g.activeTeam === g.myTeam && g.phase !== 'finished';
   const iAmSpymaster = g.myRole === 'spymaster';
+  const isPics = g.mode === 'pictures';
 
   playersBar.innerHTML = `
     <div class="player-chip ${g.activeTeam === 'red' ? 'active-turn' : ''}" style="border-top-color:#ef4444;">
@@ -2124,8 +2125,10 @@ function renderCodenames(g, me, els, send, _toast, setTabs) {
     turnBanner.innerHTML = `<strong>💬 PISTA ${g.activeTeam === 'red' ? '🔴' : '🔵'}: "${g.currentClue?.word}" · ${g.currentClue?.count}</strong> (intentos restantes: ${g.currentClue?.guessesLeft})`;
   }
 
-  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:${g.activeTeam === 'red' ? '#ef4444' : '#3b82f6'};gap:10px;">
-    <span>${iAmSpymaster ? '👁️ Ves la clave secreta de colores' : '🕵️ Toca una palabra en el tablero 3D o abajo'}</span>
+  fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:${g.activeTeam === 'red' ? '#ef4444' : '#3b82f6'};gap:10px;flex-wrap:wrap;">
+    <span>${isPics ? '🖼️ Modo Imágenes (5×4)' : '📝 Modo Palabras (5×5)'}</span>
+    <span>|</span>
+    <span>${iAmSpymaster ? '👁️ Ves la clave secreta de colores' : isPics ? '🕵️ Toca una imagen en el tablero 3D o abajo (🔍 para ampliar)' : '🕵️ Toca una palabra en el tablero 3D o abajo'}</span>
   </div>`;
 
   actionBar.classList.remove('hidden');
@@ -2143,7 +2146,7 @@ function renderCodenames(g, me, els, send, _toast, setTabs) {
   actionBar.appendChild(bSwap);
 
   setTabs([
-    { id: 'main', label: '🕵️ Tablero 5×5 (25 Palabras)' },
+    { id: 'main', label: isPics ? '🖼️ Tablero 5×4 (20 Imágenes)' : '🕵️ Tablero 5×5 (25 Palabras)' },
     { id: 'clue', label: '💬 Dar Pista (Jefe de Espías)' }
   ]);
   if (extraUIState.dockCollapsed) return;
@@ -2168,31 +2171,64 @@ function renderCodenames(g, me, els, send, _toast, setTabs) {
     extraDockContent.appendChild(form);
   } else {
     const grid = document.createElement('div');
-    grid.style.cssText = 'display:grid;grid-template-columns:repeat(5,minmax(108px,1fr));gap:6px;width:100%;padding:4px;';
+    grid.style.cssText = isPics
+      ? 'display:grid;grid-template-columns:repeat(5,minmax(122px,1fr));gap:6px;width:100%;padding:4px;'
+      : 'display:grid;grid-template-columns:repeat(5,minmax(108px,1fr));gap:6px;width:100%;padding:4px;';
     const canGuess = g.phase === 'guess' && isMyTeamTurn && !iAmSpymaster;
+    const bgMap = {
+      red: '#7f1d1d',
+      blue: '#1e3a8a',
+      neutral: '#57534e',
+      assassin: '#09090b',
+      hidden: '#1e293b'
+    };
+    const bdMap = {
+      red: '#ef4444',
+      blue: '#3b82f6',
+      neutral: '#a8a29e',
+      assassin: '#f43f5e',
+      hidden: 'rgba(148,163,184,0.35)'
+    };
+    const badgeEmoji = { red: '🔴', blue: '🔵', neutral: '🟡', assassin: '☠️', hidden: '' };
+
     for (const c of g.board || []) {
-      const bgMap = {
-        red: '#7f1d1d',
-        blue: '#1e3a8a',
-        neutral: '#57534e',
-        assassin: '#09090b',
-        hidden: '#1e293b'
-      };
-      const bdMap = {
-        red: '#ef4444',
-        blue: '#3b82f6',
-        neutral: '#a8a29e',
-        assassin: '#f43f5e',
-        hidden: 'rgba(148,163,184,0.35)'
-      };
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.style.cssText = `padding:8px 5px;border-radius:10px;border:2px solid ${bdMap[c.team]};background:${bgMap[c.team]};color:#fff;font-size:11px;font-weight:800;cursor:${canGuess && !c.revealed ? 'pointer' : 'default'};opacity:${c.revealed ? 0.58 : 1};`;
-      btn.textContent = `${c.revealed ? (c.team === 'red' ? '🔴 ' : c.team === 'blue' ? '🔵 ' : c.team === 'assassin' ? '☠️ ' : '🟡 ') : ''}${c.word}`;
-      if (canGuess && !c.revealed) {
-        btn.addEventListener('click', () => send({ type: 'codenames_guess', cardIndex: c.index }));
+      if (isPics && c.artId) {
+        const artUrl = getGameArtUrl('codenames', c.artId);
+        const cardEl = document.createElement('div');
+        cardEl.style.cssText = `position:relative;border-radius:10px;overflow:hidden;border:3px solid ${bdMap[c.team]};background:${bgMap[c.team]};cursor:${canGuess && !c.revealed ? 'pointer' : 'default'};height:84px;box-shadow:0 3px 10px rgba(0,0,0,0.4);`;
+        cardEl.innerHTML = `
+          ${artUrl ? `<img src="${artUrl}" alt="Imagen ${c.word}" style="width:100%;height:100%;object-fit:cover;display:block;opacity:${c.revealed ? 0.36 : 1};" loading="lazy" />` : ''}
+          <span style="position:absolute;top:3px;left:4px;background:rgba(15,23,42,0.86);color:#f8fafc;border:1px solid ${bdMap[c.team]};border-radius:6px;padding:1px 5px;font-size:10px;font-weight:800;">${c.word}${c.team !== 'hidden' ? ` ${badgeEmoji[c.team]}` : ''}</span>
+          ${c.revealed ? `<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px;text-align:center;font-weight:900;font-size:11px;color:#fff;text-shadow:0 2px 6px #000;"><span>${badgeEmoji[c.team]} ${c.team === 'red' ? 'ROJO' : c.team === 'blue' ? 'AZUL' : c.team === 'assassin' ? 'ASESINO' : 'CIVIL'}</span>${c.label ? `<span style="font-size:9.5px;font-weight:700;opacity:0.9;">${c.label}</span>` : ''}</div>` : ''}
+          ${artUrl ? `<button type="button" data-art-zoom="1" title="Ampliar imagen" style="position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:6px;border:1px solid rgba(255,255,255,0.4);background:rgba(15,23,42,0.82);color:#fff;font-size:11px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;">🔍</button>` : ''}
+        `;
+        attachArtZoom(cardEl, openCardPreview, {
+          badge: `CÓDIGO SECRETO · IMAGEN ${c.word}`,
+          pill: c.team !== 'hidden' ? `${badgeEmoji[c.team]} ${c.team.toUpperCase()}` : '🖼️',
+          title: c.label ? `${c.word} · ${c.label}` : `Imagen ${c.word}`,
+          desc: c.revealed
+            ? `Revelada: ${c.team === 'red' ? 'Agente Rojo' : c.team === 'blue' ? 'Agente Azul' : c.team === 'assassin' ? 'Asesino' : 'Transeúnte inocente'}.`
+            : 'Observa todos los detalles de la ilustración para conectarla con la pista del Jefe de Espías.',
+          footerLeft: '🕵️ Código Secreto: Imágenes',
+          artUrl,
+          accent: bdMap[c.team],
+          bg: bgMap[c.team],
+          emoji: '🖼️'
+        });
+        if (canGuess && !c.revealed) {
+          cardEl.addEventListener('click', () => send({ type: 'codenames_guess', cardIndex: c.index }));
+        }
+        grid.appendChild(cardEl);
+      } else {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.style.cssText = `padding:8px 5px;border-radius:10px;border:2px solid ${bdMap[c.team]};background:${bgMap[c.team]};color:#fff;font-size:11px;font-weight:800;cursor:${canGuess && !c.revealed ? 'pointer' : 'default'};opacity:${c.revealed ? 0.58 : 1};`;
+        btn.textContent = `${c.revealed ? `${badgeEmoji[c.team]} ` : ''}${c.word}`;
+        if (canGuess && !c.revealed) {
+          btn.addEventListener('click', () => send({ type: 'codenames_guess', cardIndex: c.index }));
+        }
+        grid.appendChild(btn);
       }
-      grid.appendChild(btn);
     }
     extraDockContent.appendChild(grid);
   }

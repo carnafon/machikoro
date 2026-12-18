@@ -298,19 +298,19 @@ export const GAME_RULES = {
   },
 
   codenames: {
-    objective: 'Compite por equipos (Rojo vs Azul) para contactar con todos vuestros agentes secretos sobre el tablero de 25 palabras antes que el equipo rival.',
-    setup: 'Cada equipo tiene un Jefe de Espías (que ve los colores secretos de las 25 palabras) y uno o más Agentes de campo.',
+    objective: 'Compite por equipos (Rojo vs Azul) para contactar con todos vuestros agentes secretos antes que el equipo rival, eligiendo Modo Palabras (5×5) o Modo Imágenes (5×4).',
+    setup: 'Antes de empezar elegís Modo Palabras (25 palabras de un banco de 300: 9 Rojas y 8 Azules) o Modo Imágenes (20 ilustraciones surrealistas de un repertorio de 80: 8 Rojas y 7 Azules). Cada equipo tiene un Jefe de Espías (que ve la clave de colores) y Agentes de campo.',
     turnSteps: [
-      'El Jefe de Espías da una pista de UNA sola palabra y un número (ej. "Océano · 2") que conecte varias palabras de su color.',
-      'Los Agentes tocan las palabras del tablero de una en una.',
+      'El Jefe de Espías da una pista de UNA sola palabra y un número (ej. "Océano · 2") que conecte varias palabras o imágenes de su color.',
+      'Los Agentes tocan las cartas en el tablero 3D o abajo (en Imágenes puedes pulsar 🔍 para ampliar cualquier ilustración).',
       'Si aciertan su color pueden seguir intentando (hasta número + 1); si tocan un civil o agente rival, termina el turno.'
     ],
     specialRules: [
-      '¡Cuidado con el ASESINO (carta negra)! Si cualquier equipo toca la palabra del Asesino, PIERDE la partida al instante.',
-      'Puedes pulsar "Pasar turno" en cualquier momento tras haber hecho al menos 1 intento.'
+      '¡Cuidado con el ASESINO (carta negra)! Si cualquier equipo toca la carta del Asesino, PIERDE la partida al instante.',
+      'En Modo Imágenes cada ilustración combina 2 o 3 conceptos visuales distintos para permitir pistas muy creativas.'
     ],
-    victory: 'Gana el equipo que descubra todas sus palabras primero (o si el equipo contrario toca al Asesino).',
-    tip: 'Como Jefe de Espías, comprueba siempre que tu pista no se parezca en nada a la palabra del Asesino.'
+    victory: 'Gana el equipo que descubra todos sus agentes primero (o si el equipo contrario toca al Asesino).',
+    tip: 'Como Jefe de Espías, comprueba siempre que tu pista no recuerde ni por asomo a la carta del Asesino.'
   },
 
   explodingkittens: {

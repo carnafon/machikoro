@@ -486,24 +486,30 @@ export class ExtraGamesScene {
     }
   }
 
-  // === 1. CODENAMES 5x5 INTERACTIVE 3D GRID ===
+  // === 1. CODENAMES 5x5 WORDS OR 5x4 PICTURES INTERACTIVE 3D GRID ===
   buildCodenames3D(g) {
     const board = g.board || [];
-    const spacingX = 5.4;
-    const spacingZ = 3.2;
+    const isPics = g.mode === 'pictures';
+    const cols = 5;
+    const rows = isPics ? 4 : 5;
+    const spacingX = isPics ? 5.85 : 5.4;
+    const spacingZ = isPics ? 4.35 : 3.2;
+    const tileW = isPics ? 5.35 : 4.8;
+    const tileD = isPics ? 3.85 : 2.7;
+
     board.forEach((card, idx) => {
-      const r = Math.floor(idx / 5);
-      const c = idx % 5;
-      const x = (c - 2) * spacingX;
-      const z = (r - 2) * spacingZ;
+      const r = Math.floor(idx / cols);
+      const c = idx % cols;
+      const x = (c - (cols - 1) / 2) * spacingX;
+      const z = (r - (rows - 1) / 2) * spacingZ;
 
       const palette = {
-        red: { bg: '#7f1d1d', border: '#ef4444', text: '#ffffff' },
-        blue: { bg: '#1e3a8a', border: '#3b82f6', text: '#ffffff' },
-        neutral: { bg: '#78716c', border: '#d6d3d1', text: '#f5f5f4' },
-        assassin: { bg: '#09090b', border: '#f43f5e', text: '#fca5a5' },
-        hidden: { bg: '#1e293b', border: '#94a3b8', text: '#f8fafc' }
-      }[card.team] || { bg: '#1e293b', border: '#94a3b8', text: '#f8fafc' };
+        red: { bg: '#7f1d1d', border: '#ef4444', text: '#ffffff', tint: 'rgba(220, 38, 38, 0.52)', badge: '🔴' },
+        blue: { bg: '#1e3a8a', border: '#3b82f6', text: '#ffffff', tint: 'rgba(37, 99, 235, 0.52)', badge: '🔵' },
+        neutral: { bg: '#78716c', border: '#d6d3d1', text: '#f5f5f4', tint: 'rgba(120, 113, 108, 0.54)', badge: '🟡' },
+        assassin: { bg: '#09090b', border: '#f43f5e', text: '#fca5a5', tint: 'rgba(9, 9, 11, 0.68)', badge: '☠️' },
+        hidden: { bg: '#1e293b', border: '#94a3b8', text: '#f8fafc', tint: null, badge: '' }
+      }[card.team] || { bg: '#1e293b', border: '#94a3b8', text: '#f8fafc', tint: null, badge: '' };
 
       const sub = card.revealed
         ? card.team === 'red'
@@ -517,13 +523,37 @@ export class ExtraGamesScene {
           ? `[CLAVE: ${card.team.toUpperCase()}]`
           : '';
 
-      const topMat = makeLabelMaterial(card.word, sub, palette.bg, palette.border, palette.text);
+      let topMat;
+      if (isPics && card.artId) {
+        const artUrl = getGameArtUrl('codenames', card.artId);
+        topMat = createArtTileMaterial({
+          cacheKey: `codpic:${card.artId}:${card.team}:${card.revealed ? 1 : 0}:${card.word}`,
+          artUrl,
+          width: 480,
+          height: 340,
+          title: card.revealed ? sub : '',
+          subtitle: card.revealed && card.label ? card.label : '',
+          emoji: '🖼️',
+          borderColor: palette.border,
+          bgColor: palette.bg,
+          topLeftPill: card.word,
+          topLeftBg: 'rgba(15, 23, 42, 0.88)',
+          topLeftBorder: palette.border,
+          topRightBadge: card.team !== 'hidden' ? palette.badge : '',
+          topRightBg: card.team === 'assassin' ? 'rgba(9, 9, 11, 0.92)' : 'rgba(15, 23, 42, 0.86)',
+          tintOverlay: card.revealed ? palette.tint : null,
+          fullBleed: !card.revealed
+        });
+      } else {
+        topMat = makeLabelMaterial(card.word, sub, palette.bg, palette.border, palette.text);
+      }
+
       const sideMat = new THREE.MeshStandardMaterial({ color: palette.border, roughness: 0.4 });
       const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(4.8, card.revealed ? 0.42 : 0.26, 2.7),
+        new THREE.BoxGeometry(tileW, card.revealed ? 0.44 : 0.28, tileD),
         [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]
       );
-      mesh.position.set(x, card.revealed ? 0.55 : 0.45, z);
+      mesh.position.set(x, card.revealed ? 0.56 : 0.46, z);
       mesh.castShadow = true;
       mesh.userData = { action: 'codenames_card', index: card.index };
       this.dynamicGroup.add(mesh);

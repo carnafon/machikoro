@@ -135,7 +135,7 @@ export class RoomManager {
     return room;
   }
 
-  joinRoom({ gameType, mode, roomCode, playerId, ws, name, color, sessionToken, variant, munchkinExpansions, bangMode, hitsterPacks, hitsterConfig }) {
+  joinRoom({ gameType, mode, roomCode, playerId, ws, name, color, sessionToken, variant, munchkinExpansions, bangMode, codenamesMode, hitsterPacks, hitsterConfig }) {
     let room = null;
     const resolvedType = GAMES_REGISTRY[gameType]
       ? gameType
@@ -164,6 +164,9 @@ export class RoomManager {
       if (resolvedType === 'bang' && bangMode) {
         room.game.setMode(null, bangMode);
       }
+      if (resolvedType === 'codenames' && codenamesMode) {
+        room.game.setMode(null, codenamesMode);
+      }
       applyHitsterOptions(room.game, mode === 'local');
     } else if ((mode === 'private' || mode === 'rejoin') && roomCode) {
       const normalized = String(roomCode).trim().toUpperCase().replace(/\s+/g, '');
@@ -181,6 +184,7 @@ export class RoomManager {
         if (resolvedType === 'trio' && variant === 'spicy') room.game.variant = 'spicy';
         if (resolvedType === 'munchkin' && Array.isArray(munchkinExpansions)) room.game.setExpansions(null, munchkinExpansions);
         if (resolvedType === 'bang' && bangMode) room.game.setMode(null, bangMode);
+        if (resolvedType === 'codenames' && codenamesMode) room.game.setMode(null, codenamesMode);
         applyHitsterOptions(room.game, false);
         if (resolvedType === 'hitster') room.game.playMode = 'online';
       }

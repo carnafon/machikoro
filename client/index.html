@@ -158,6 +158,15 @@
               </div>
             </div>
 
+            <!-- Codenames Mode Picker: Words (5x5) OR Pictures (5x4) (Lobby) -->
+            <div id="codenames-mode-row" class="form-row hidden">
+              <label>🕵️ Modalidad de Código Secreto</label>
+              <div class="variant-toggle">
+                <button type="button" id="btn-codenames-words" class="var-btn active">📝 Modo Palabras (5×5 · 300)</button>
+                <button type="button" id="btn-codenames-pictures" class="var-btn">🖼️ Modo Imágenes (5×4 · 80)</button>
+              </div>
+            </div>
+
             <!-- Hitster Party Setup: Local Tablet vs Online, 2-10 Players, Optional Teams (Lobby) -->
             <div id="hitster-config-row" class="form-row hidden">
               <label>🎛️ Configuración de Hitster (Jugadores · Modo Local · Equipos)</label>
@@ -242,6 +251,12 @@
           <div id="wait-bang-mode" class="variant-toggle hidden" style="margin-bottom:10px;">
             <button type="button" id="btn-wait-bang-cards" class="var-btn active">🃏 Modo Cartas</button>
             <button type="button" id="btn-wait-bang-dice" class="var-btn">🎲 Modo Dados</button>
+          </div>
+
+          <!-- Codenames Words/Pictures Mode Toggle inside Waiting Room (Host) -->
+          <div id="wait-codenames-mode" class="variant-toggle hidden" style="margin-bottom:10px;">
+            <button type="button" id="btn-wait-codenames-words" class="var-btn active">📝 Modo Palabras (5×5)</button>
+            <button type="button" id="btn-wait-codenames-pictures" class="var-btn">🖼️ Modo Imágenes (5×4)</button>
           </div>
 
           <!-- Hitster Players (2-10) & Teams Config inside Waiting Room (Host) -->

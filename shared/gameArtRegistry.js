@@ -194,7 +194,10 @@ export const GAME_ART_SETS = {
     'dino_trex', 'dino_tricera', 'dino_stego', 'dino_bronto', 'dino_ptero',
     'act_laser', 'act_abduct', 'act_medkit',
     'react_deflect', 'meteor', 'kaboom', 'platform'
-  ])
+  ]),
+
+  // 80 surreal multi-meaning artworks for Codenames: Pictures (Código Secreto: Imágenes, 80/80 complete)
+  codenames: new Set(Array.from({ length: 80 }, (_, i) => `pic_${String(i + 1).padStart(2, '0')}`))
 };
 
 export function getGameArtUrl(gameKey, artId) {

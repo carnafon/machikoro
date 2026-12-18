@@ -148,9 +148,10 @@ const appState = {
   kotDockTab: 'dice', // 'dice' | 'market' | 'monsters'
   kotDockCollapsed: false,
 
-  // Munchkin, Bang! & Hitster pre-game room configuration
+  // Munchkin, Bang!, Codenames & Hitster pre-game room configuration
   munchkinExpansions: ['exp2_hacha', 'exp4_monturas'],
   bangMode: 'cards', // 'cards' | 'dice'
+  codenamesMode: 'words', // 'words' | 'pictures'
   hitsterPacks: HITSTER_PACKS.map((p) => p.id),
   hitsterConfig: createDefaultHitsterConfig(safeGet('tag_name', '') || 'Jugador 1'),
 
@@ -198,6 +199,7 @@ const trioVariantRow = document.getElementById('trio-variant-row');
 const munchkinExpRow = document.getElementById('munchkin-expansions-row');
 const munchkinExpPicker = document.getElementById('munchkin-expansions-picker');
 const bangModeRow = document.getElementById('bang-mode-row');
+const codenamesModeRow = document.getElementById('codenames-mode-row');
 const hitsterConfigRow = document.getElementById('hitster-config-row');
 const hitsterSetupPanel = document.getElementById('hitster-setup-panel');
 const hitsterPacksRow = document.getElementById('hitster-packs-row');
@@ -215,6 +217,7 @@ const waitTrioVariant = document.getElementById('wait-trio-variant');
 const waitMunchkinExp = document.getElementById('wait-munchkin-expansions');
 const waitMunchkinPicker = document.getElementById('wait-munchkin-picker');
 const waitBangMode = document.getElementById('wait-bang-mode');
+const waitCodenamesMode = document.getElementById('wait-codenames-mode');
 const waitHitsterConfig = document.getElementById('wait-hitster-config');
 const waitHitsterSetup = document.getElementById('wait-hitster-setup');
 const waitHitsterPacks = document.getElementById('wait-hitster-packs');
@@ -638,10 +641,12 @@ function selectGameForLobby(gameId) {
   const isTrio = def.id === 'trio';
   const isMunchkin = def.id === 'munchkin';
   const isBang = def.id === 'bang';
+  const isCodenames = def.id === 'codenames';
   const isHitster = def.id === 'hitster';
   trioVariantRow.classList.toggle('hidden', !isTrio);
   munchkinExpRow.classList.toggle('hidden', !isMunchkin);
   bangModeRow.classList.toggle('hidden', !isBang);
+  codenamesModeRow.classList.toggle('hidden', !isCodenames);
   hitsterConfigRow.classList.toggle('hidden', !isHitster);
   hitsterPacksRow.classList.toggle('hidden', !isHitster);
 
@@ -654,6 +659,10 @@ function selectGameForLobby(gameId) {
   if (isBang) {
     document.getElementById('btn-bang-cards').classList.toggle('active', appState.bangMode !== 'dice');
     document.getElementById('btn-bang-dice').classList.toggle('active', appState.bangMode === 'dice');
+  }
+  if (isCodenames) {
+    document.getElementById('btn-codenames-words').classList.toggle('active', appState.codenamesMode !== 'pictures');
+    document.getElementById('btn-codenames-pictures').classList.toggle('active', appState.codenamesMode === 'pictures');
   }
 
   const btnSolo = document.getElementById('btn-play-solo');
@@ -825,7 +834,7 @@ const HOME_GAME_META = {
   hitster: { cats: ['party', 'coop'], kw: 'musica canciones anos timeline equipos tablet fiesta', coverArt: ['covers', 'hitster'] },
   awkwardguests: { cats: ['deduccion'], kw: 'cluedo mansion misterio pistas asesino detective', coverArt: ['guests', 'r_despacho'] },
   splendor: { cats: ['estrategia'], kw: 'gemas diamantes zafiros esmeraldas rubies nobles renacimiento', cover: '/cards/splendor/t1_white.jpg' },
-  codenames: { cats: ['party', 'deduccion', 'coop'], kw: 'palabras equipos espias pistas asesino', coverArt: ['covers', 'codenames'] },
+  codenames: { cats: ['party', 'deduccion', 'coop'], kw: 'palabras imagenes ilustraciones equipos espias pistas asesino', coverArt: ['covers', 'codenames'] },
   explodingkittens: { cats: ['cartas', 'party'], kw: 'gatos explosivos ruleta rusa cartas nope', coverArt: ['ek', 'explode'] },
   dixit: { cats: ['cartas', 'party'], kw: 'imaginacion ilustraciones pistas cuentacuentos creativo', coverArt: ['dixit', 'd16'] },
   mus: { cats: ['cartas', 'coop', 'clasicos'], kw: 'baraja espanola parejas 2v2 ordago grande chica pares juego', coverArt: ['covers', 'mus'] },
@@ -3677,6 +3686,16 @@ function renderWaitingRoom() {
     document.getElementById('btn-wait-bang-dice').disabled = !isHost;
   }
 
+  // Codenames Words OR Pictures Mode Toggle in Waiting Room (editable by Host before starting!)
+  const isCodenames = g.gameType === 'codenames';
+  waitCodenamesMode.classList.toggle('hidden', !isCodenames);
+  if (isCodenames) {
+    document.getElementById('btn-wait-codenames-words').classList.toggle('active', g.mode !== 'pictures');
+    document.getElementById('btn-wait-codenames-pictures').classList.toggle('active', g.mode === 'pictures');
+    document.getElementById('btn-wait-codenames-words').disabled = !isHost;
+    document.getElementById('btn-wait-codenames-pictures').disabled = !isHost;
+  }
+
   // Hitster Players (2-10), Teams & Thematic Song Packs in Waiting Room (editable by Host before starting!)
   waitHitsterConfig.classList.toggle('hidden', !isHitster);
   waitHitsterPacks.classList.toggle('hidden', !isHitster);
@@ -4792,6 +4811,30 @@ function initUI() {
     client.send({ type: 'bang_set_mode', mode: 'dice' });
   });
 
+  // Codenames Words OR Pictures mode selector (Lobby)
+  const btnCodeWords = document.getElementById('btn-codenames-words');
+  const btnCodePics = document.getElementById('btn-codenames-pictures');
+  btnCodeWords.addEventListener('click', () => {
+    appState.codenamesMode = 'words';
+    btnCodeWords.classList.add('active');
+    btnCodePics.classList.remove('active');
+  });
+  btnCodePics.addEventListener('click', () => {
+    appState.codenamesMode = 'pictures';
+    btnCodePics.classList.add('active');
+    btnCodeWords.classList.remove('active');
+  });
+
+  // Codenames Words OR Pictures mode selector (Waiting Room)
+  document.getElementById('btn-wait-codenames-words').addEventListener('click', () => {
+    appState.codenamesMode = 'words';
+    client.send({ type: 'codenames_set_mode', mode: 'words' });
+  });
+  document.getElementById('btn-wait-codenames-pictures').addEventListener('click', () => {
+    appState.codenamesMode = 'pictures';
+    client.send({ type: 'codenames_set_mode', mode: 'pictures' });
+  });
+
   const joinWithMode = (mode) => {
     lobbyError.classList.add('hidden');
     const name = inputName.value.trim() || 'Jugador';
@@ -4815,6 +4858,7 @@ function initUI() {
       variant: appState.trioVariant,
       munchkinExpansions: appState.munchkinExpansions,
       bangMode: appState.bangMode,
+      codenamesMode: appState.codenamesMode,
       hitsterPacks: appState.hitsterPacks,
       hitsterConfig: hitsterConfigPayload
     });

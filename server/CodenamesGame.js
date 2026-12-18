@@ -1,17 +1,37 @@
 import { BaseTableGame, shuffle } from './BaseTableGame.js';
-import { CODENAMES_BANK } from '../shared/codenamesWords.js';
+import { CODENAMES_BANK, CODENAMES_PICTURES } from '../shared/codenamesWords.js';
 
 const AI_NAMES = ['Agente 007 (IA)', 'Mata Hari (IA)', 'Bond (IA)', 'Enigma (IA)', 'Sombra (IA)', 'Cipher (IA)', 'Vesper (IA)'];
 
 export class CodenamesGame extends BaseTableGame {
   constructor(roomId, isPublic = true) {
     super('codenames', roomId, isPublic, 8);
-    this.board = []; // 25 cards: [{ index, word, tags, team: 'red'|'blue'|'neutral'|'assassin', revealed }]
+    // Selectable before starting: 'words' (5×5, 25 words) OR 'pictures' (5×4, 20 surreal illustrations)
+    this.mode = 'words';
+    this.board = []; // [{ index, word, label, artId, tags, team: 'red'|'blue'|'neutral'|'assassin', revealed }]
     this.activeTeam = 'red'; // 'red' | 'blue'
     // 'lobby' | 'clue' | 'guess' | 'finished'
     this.currentClue = null; // { word, count, guessesLeft, byName }
     this.redLeft = 9;
     this.blueLeft = 8;
+  }
+
+  setMode(requesterId, mode) {
+    if (this.phase !== 'lobby' && this.phase !== 'finished') {
+      return { ok: false, error: 'Solo puedes cambiar entre Modo Palabras y Modo Imágenes antes de empezar.' };
+    }
+    if (this.hostPlayerId && requesterId && requesterId !== this.hostPlayerId && this.phase === 'lobby') {
+      return { ok: false, error: 'Solo el anfitrión puede cambiar la modalidad de Código Secreto.' };
+    }
+    this.mode = mode === 'pictures' ? 'pictures' : 'words';
+    this.pushLog(
+      this.mode === 'pictures'
+        ? '🖼️ Código Secreto configurado en MODO IMÁGENES (tablero 5×4 de 20 ilustraciones surrealistas).'
+        : '📝 Código Secreto configurado en MODO PALABRAS (tablero 5×5 clásico de 25 palabras).',
+      '#38bdf8'
+    );
+    this.lastActivity = Date.now();
+    return { ok: true };
   }
 
   startGame(requesterId, fillWithBots = true, totalSeats = 4) {
@@ -75,25 +95,48 @@ export class CodenamesGame extends BaseTableGame {
     assignSpymaster(redMembers);
     assignSpymaster(blueMembers);
 
-    // Build 5x5 board: 9 red, 8 blue, 7 neutral, 1 assassin
-    const pickedWords = shuffle(CODENAMES_BANK).slice(0, 25);
-    const keyColors = shuffle([
-      ...Array(9).fill('red'),
-      ...Array(8).fill('blue'),
-      ...Array(7).fill('neutral'),
-      'assassin'
-    ]);
-    this.board = pickedWords.map((item, idx) => ({
-      index: idx,
-      word: item.word,
-      tags: item.tags,
-      team: keyColors[idx],
-      revealed: false
-    }));
+    // Build 5×5 Words board (9 red, 8 blue, 7 neutral, 1 assassin) OR 5×4 Pictures board (8 red, 7 blue, 4 neutral, 1 assassin)
+    if (this.mode === 'pictures') {
+      const pickedPics = shuffle(CODENAMES_PICTURES).slice(0, 20);
+      const keyColors = shuffle([
+        ...Array(8).fill('red'),
+        ...Array(7).fill('blue'),
+        ...Array(4).fill('neutral'),
+        'assassin'
+      ]);
+      this.board = pickedPics.map((item, idx) => ({
+        index: idx,
+        word: `#${idx + 1}`,
+        label: item.label,
+        artId: item.id,
+        tags: item.tags,
+        team: keyColors[idx],
+        revealed: false
+      }));
+      this.redLeft = 8;
+      this.blueLeft = 7;
+    } else {
+      const pickedWords = shuffle(CODENAMES_BANK).slice(0, 25);
+      const keyColors = shuffle([
+        ...Array(9).fill('red'),
+        ...Array(8).fill('blue'),
+        ...Array(7).fill('neutral'),
+        'assassin'
+      ]);
+      this.board = pickedWords.map((item, idx) => ({
+        index: idx,
+        word: item.word,
+        label: item.word,
+        artId: null,
+        tags: item.tags,
+        team: keyColors[idx],
+        revealed: false
+      }));
+      this.redLeft = 9;
+      this.blueLeft = 8;
+    }
 
     this.activeTeam = 'red';
-    this.redLeft = 9;
-    this.blueLeft = 8;
     this.currentClue = null;
     this.phase = 'clue';
     this.turnNumber = 1;
@@ -101,7 +144,12 @@ export class CodenamesGame extends BaseTableGame {
     this.winnerSeats = null;
     this.winReason = '';
     this.log = [];
-    this.pushLog('🕵️ ¡Comienza CÓDIGO SECRETO! Equipo Rojo (9 agentes) vs Equipo Azul (8 agentes). ¡Evitad al Asesino ☠️!', '#ef4444');
+    this.pushLog(
+      this.mode === 'pictures'
+        ? '🖼️ ¡Comienza CÓDIGO SECRETO: IMÁGENES (5×4)! Equipo Rojo (8 agentes) vs Equipo Azul (7 agentes). ¡Evitad al Asesino ☠️!'
+        : '🕵️ ¡Comienza CÓDIGO SECRETO: PALABRAS (5×5)! Equipo Rojo (9 agentes) vs Equipo Azul (8 agentes). ¡Evitad al Asesino ☠️!',
+      '#ef4444'
+    );
     this.lastActivity = Date.now();
     return { ok: true };
   }
@@ -152,14 +200,15 @@ export class CodenamesGame extends BaseTableGame {
     if (!card || card.revealed) return { ok: false, error: 'Esa palabra ya fue revelada.' };
 
     card.revealed = true;
-    this.emitEvent('codenames_reveal', { index: card.index, team: card.team, word: card.word });
+    const displayName = this.mode === 'pictures' ? `Imagen #${card.index + 1} (${card.label})` : `"${card.word}"`;
+    this.emitEvent('codenames_reveal', { index: card.index, team: card.team, word: card.label || card.word });
 
     if (card.team === 'assassin') {
       const winnerTeam = this.activeTeam === 'red' ? 'blue' : 'red';
       const winners = this.players.filter((m) => m.team === winnerTeam).map((m) => m.seatIndex);
       this.finishGame(
         winners[0] ?? 0,
-        `☠️ ¡${p.name} tocó al ASESINO (${card.word})! Victoria inmediata del Equipo ${winnerTeam === 'red' ? 'ROJO 🔴' : 'AZUL 🔵'}!`,
+        `☠️ ¡${p.name} tocó al ASESINO (${displayName})! Victoria inmediata del Equipo ${winnerTeam === 'red' ? 'ROJO 🔴' : 'AZUL 🔵'}!`,
         winners
       );
       this.lastActivity = Date.now();
@@ -169,28 +218,30 @@ export class CodenamesGame extends BaseTableGame {
     this.redLeft = this.board.filter((c) => c.team === 'red' && !c.revealed).length;
     this.blueLeft = this.board.filter((c) => c.team === 'blue' && !c.revealed).length;
 
+    const redTotal = this.mode === 'pictures' ? 8 : 9;
+    const blueTotal = this.mode === 'pictures' ? 7 : 8;
     if (this.redLeft === 0) {
       const winners = this.players.filter((m) => m.team === 'red').map((m) => m.seatIndex);
-      this.finishGame(winners[0] ?? 0, '🏆 ¡EL EQUIPO ROJO 🔴 ha contactado a sus 9 agentes y GANA Código Secreto!', winners);
+      this.finishGame(winners[0] ?? 0, `🏆 ¡EL EQUIPO ROJO 🔴 ha contactado a sus ${redTotal} agentes y GANA Código Secreto!`, winners);
       return { ok: true };
     }
     if (this.blueLeft === 0) {
       const winners = this.players.filter((m) => m.team === 'blue').map((m) => m.seatIndex);
-      this.finishGame(winners[0] ?? 0, '🏆 ¡EL EQUIPO AZUL 🔵 ha contactado a sus 8 agentes y GANA Código Secreto!', winners);
+      this.finishGame(winners[0] ?? 0, `🏆 ¡EL EQUIPO AZUL 🔵 ha contactado a sus ${blueTotal} agentes y GANA Código Secreto!`, winners);
       return { ok: true };
     }
 
     if (card.team === this.activeTeam) {
       this.currentClue.guessesLeft -= 1;
-      this.pushLog(`✅ ¡ACIERTO! "${card.word}" es agente ${this.activeTeam === 'red' ? '🔴 Rojo' : '🔵 Azul'}!`, p.color);
+      this.pushLog(`✅ ¡ACIERTO! ${displayName} es agente ${this.activeTeam === 'red' ? '🔴 Rojo' : '🔵 Azul'}!`, p.color);
       if (this.currentClue.guessesLeft <= 0) {
         this.switchTeam();
       }
     } else if (card.team === 'neutral') {
-      this.pushLog(`🟡 "${card.word}" era un Transeúnte inocente. Termina el turno.`, '#eab308');
+      this.pushLog(`🟡 ${displayName} era un Transeúnte inocente. Termina el turno.`, '#eab308');
       this.switchTeam();
     } else {
-      this.pushLog(`😱 ¡UPS! "${card.word}" era un agente del EQUIPO RIVAL. Termina el turno.`, '#f87171');
+      this.pushLog(`😱 ¡UPS! ${displayName} era un agente del EQUIPO RIVAL. Termina el turno.`, '#f87171');
       this.switchTeam();
     }
 
@@ -286,6 +337,9 @@ export class CodenamesGame extends BaseTableGame {
       gameType: 'codenames',
       roomId: this.roomId,
       isPublic: this.isPublic,
+      mode: this.mode,
+      gridCols: 5,
+      gridRows: this.mode === 'pictures' ? 4 : 5,
       phase: this.phase,
       hostPlayerId: this.hostPlayerId,
       turnNumber: this.turnNumber,
@@ -301,6 +355,8 @@ export class CodenamesGame extends BaseTableGame {
       board: this.board.map((c) => ({
         index: c.index,
         word: c.word,
+        label: c.revealed || this.phase === 'finished' || this.mode === 'words' ? c.label : null,
+        artId: c.artId || null,
         revealed: c.revealed,
         team: c.revealed || seesKey ? c.team : 'hidden'
       })),

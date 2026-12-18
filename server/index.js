@@ -375,6 +375,7 @@ wss.on('connection', (ws) => {
         variant: msg.variant,
         munchkinExpansions: msg.munchkinExpansions,
         bangMode: msg.bangMode,
+        codenamesMode: msg.codenamesMode,
         hitsterPacks: msg.hitsterPacks,
         hitsterConfig: msg.hitsterConfig
       });
@@ -485,7 +486,8 @@ wss.on('connection', (ws) => {
       else if (msg.type === 'splendor_reserve') res = game.reserveCard(playerId, msg.tier, msg.index);
       else return;
     } else if (currentRoom.gameType === 'codenames') {
-      if (msg.type === 'codenames_clue') res = game.giveClue(playerId, msg.word, msg.count);
+      if (msg.type === 'codenames_set_mode') res = game.setMode(playerId, msg.mode);
+      else if (msg.type === 'codenames_clue') res = game.giveClue(playerId, msg.word, msg.count);
       else if (msg.type === 'codenames_guess') res = game.guessCard(playerId, msg.cardIndex);
       else if (msg.type === 'codenames_end') res = game.endGuessing(playerId);
       else if (msg.type === 'codenames_toggle_role') res = game.toggleRole(playerId);

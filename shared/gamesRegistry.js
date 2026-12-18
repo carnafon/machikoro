@@ -297,8 +297,8 @@ export const GAMES_REGISTRY = {
   codenames: {
     id: 'codenames',
     name: 'Código Secreto',
-    tagline: 'Equipo Rojo vs Azul sobre un tablero 5×5 de 25 palabras 3D: da pistas magistrales, contacta a todos tus agentes... ¡y evita al Asesino!',
-    badge: '3D · EQUIPOS & PALABRAS',
+    tagline: '¡Ahora en Modo Palabras (5×5 · 300 palabras) o Modo Imágenes (5×4 · 80 ilustraciones surrealistas)! Equipo Rojo vs Azul: conecta tus agentes y evita al Asesino.',
+    badge: '3D · PALABRAS O IMÁGENES',
     playersLabel: '2–8 jugadores',
     durationLabel: '15–20 min',
     icon: '🕵️',
