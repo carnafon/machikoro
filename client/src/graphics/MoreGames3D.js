@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PARCHIS_COLORS, OCA_GEESE, OCA_SPECIALS, CITADELS_DISTRICT_COLORS } from '@shared/classicGamesData.js';
 import { getGameArtUrl, getOcaSquareArtInfo } from '@shared/gameArtRegistry.js';
+import { KU_D12_FACES, KU_D12_FACE_TYPES } from '@shared/kaboomUniverseCards.js';
 import {
   makeCanvas,
   drawRoundedRect,
@@ -14,6 +15,138 @@ import {
 
 const EK_SEAT_CATS = ['cat_taco', 'cat_melon', 'cat_beard', 'cat_rainbow', 'nope', 'skip'];
 const WONDERS_FALLBACK = ['babylon', 'alexandria', 'rhodes', 'gizah', 'ephesus', 'olympia', 'halicarnassus'];
+
+// Cached 3D Kaboom Universe 12-Sided Icon Die (d12) with per-pentagon UV icon textures!
+let cachedKaboomD12Geo = null;
+let cachedKaboomD12Mats = null;
+
+function makeKaboomD12FaceMat(typeDef) {
+  const { canvas, ctx } = makeCanvas(256, 256);
+  const cx = 128;
+  const cy = 128;
+
+  ctx.fillStyle = '#090f1d';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Draw glowing metallic pentagon background filling the UV disc cleanly
+  const grad = ctx.createRadialGradient(cx, cy - 10, 14, cx, cy, 124);
+  grad.addColorStop(0, typeDef.color);
+  grad.addColorStop(0.32, typeDef.bg);
+  grad.addColorStop(1, '#090d16');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+    const px = cx + Math.cos(a) * 124;
+    const py = cy + Math.sin(a) * 124;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp glowing pentagonal rim
+  ctx.strokeStyle = typeDef.color;
+  ctx.lineWidth = 10;
+  ctx.stroke();
+
+  // Subtle inner metallic ring
+  ctx.beginPath();
+  ctx.arc(cx, cy, 82, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(8, 13, 24, 0.56)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Giant razor-sharp icon in center of the d12 pentagon face
+  ctx.font = '86px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = typeDef.color;
+  ctx.shadowBlur = 16;
+  ctx.fillText(typeDef.icon, cx, cy - 8);
+  ctx.shadowBlur = 0;
+
+  // Crisp short label beneath icon
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 22px "Space Grotesk", sans-serif';
+  ctx.fillText(typeDef.short, cx, cy + 56);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.28,
+    metalness: 0.24,
+    emissive: new THREE.Color(typeDef.color),
+    emissiveIntensity: 0.14
+  });
+}
+
+function createKaboomD12DieMesh() {
+  if (!cachedKaboomD12Mats) {
+    cachedKaboomD12Mats = [
+      makeKaboomD12FaceMat(KU_D12_FACE_TYPES.safe),
+      makeKaboomD12FaceMat(KU_D12_FACE_TYPES.wound),
+      makeKaboomD12FaceMat(KU_D12_FACE_TYPES.skull)
+    ];
+  }
+  if (!cachedKaboomD12Geo) {
+    const geo = new THREE.DodecahedronGeometry(2.15, 0);
+    const pos = geo.attributes.position;
+    const uvArr = new Float32Array(pos.count * 2);
+    const matIdxMap = { safe: 0, wound: 1, skull: 2 };
+    geo.clearGroups();
+
+    for (let f = 0; f < 12; f++) {
+      const start = f * 9;
+      const verts = [];
+      const center = new THREE.Vector3();
+      for (let k = 0; k < 9; k++) {
+        const v = new THREE.Vector3().fromBufferAttribute(pos, start + k);
+        verts.push(v);
+        center.add(v);
+      }
+      center.divideScalar(9);
+
+      // Outward face normal & orthonormal tangent frame on the pentagon plane
+      const e1 = new THREE.Vector3().subVectors(verts[1], verts[0]);
+      const e2 = new THREE.Vector3().subVectors(verts[2], verts[0]);
+      const normal = new THREE.Vector3().crossVectors(e1, e2).normalize();
+      if (normal.dot(center) < 0) normal.negate();
+
+      const uAxis = new THREE.Vector3().subVectors(verts[0], center).normalize();
+      const vAxis = new THREE.Vector3().crossVectors(normal, uAxis).normalize();
+
+      let maxR = 0.001;
+      for (const v of verts) {
+        const d = v.distanceTo(center);
+        if (d > maxR) maxR = d;
+      }
+
+      for (let k = 0; k < 9; k++) {
+        const rel = new THREE.Vector3().subVectors(verts[k], center);
+        const u = 0.5 + (rel.dot(uAxis) / (2 * maxR)) * 0.94;
+        const v = 0.5 + (rel.dot(vAxis) / (2 * maxR)) * 0.94;
+        uvArr[(start + k) * 2] = u;
+        uvArr[(start + k) * 2 + 1] = v;
+      }
+
+      const faceKind = KU_D12_FACES[f] || 'safe';
+      geo.addGroup(start, 9, matIdxMap[faceKind] ?? 0);
+    }
+
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+    cachedKaboomD12Geo = geo;
+  }
+
+  const mesh = new THREE.Mesh(cachedKaboomD12Geo, cachedKaboomD12Mats);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
 
 // Exact 10x8 tight inward rectangular spiral for El Juego de la Oca:
 // Ring 1 (32) + Ring 2 (24) + Final approach (6) = 62 uniform upright squares + giant 6x3 Central Garden (63)!
@@ -683,16 +816,21 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
       dynamicGroup.add(ufo);
       spinners.push(ufo);
 
-      // Orbiting Fiery Meteorite Hazard
-      const meteorPivot = new THREE.Group();
-      const meteorRock = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(1.05, 0),
-        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xdc2626, emissiveIntensity: 0.75, roughness: 0.5 })
+      // Prominent Custom 3D 12-Sided Icon Meteor Die (d12) floating in the center foreground!
+      const d12Die = createKaboomD12DieMesh();
+      d12Die.position.set(0, 2.95, 5.2);
+      d12Die.rotation.set(0.45, 0.3, 0.25);
+      dynamicGroup.add(d12Die);
+      spinners.push(d12Die);
+      floaters.push({ mesh: d12Die, baseY: 2.95, phase: 0.2 });
+
+      const dieHalo = new THREE.Mesh(
+        new THREE.TorusGeometry(2.35, 0.12, 10, 32),
+        new THREE.MeshBasicMaterial({ color: g.pendingThreatSeat !== null && g.pendingThreatSeat !== undefined ? 0xf97316 : 0x22d3ee })
       );
-      meteorRock.position.set(5.2, 4.4, 0);
-      meteorPivot.add(meteorRock);
-      dynamicGroup.add(meteorPivot);
-      spinners.push(meteorPivot);
+      dieHalo.rotation.x = Math.PI / 2;
+      dieHalo.position.set(0, 0.52, 5.2);
+      dynamicGroup.add(dieHalo);
 
       // Illustrated Draw Deck & Top Discard Card in center
       const deckMat = createArtTileMaterial({

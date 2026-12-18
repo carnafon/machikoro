@@ -1,11 +1,14 @@
 import { BaseTableGame, DEFAULT_SEAT_COLORS, shuffle } from './BaseTableGame.js';
 import {
   buildKaboomUniversePools,
+  rollKaboomD12,
   scoreKaboomPlatform
 } from '../shared/kaboomUniverseCards.js';
 
 const AI_NAMES = ['Kroom (IA)', 'Zorg (IA)', 'Xena (IA)', 'Blorp (IA)', 'Nova (IA)'];
 const MAX_PLATFORM = 5;
+const MAX_TURN_HAND = 4; // Can expand temporarily up to 4 cards during your turn
+const MAX_END_HAND = 3;  // Must discard down to 3 cards at end of turn
 const MAX_ROUNDS = 2;
 const MAX_BOUNCES = 6;
 
@@ -18,9 +21,8 @@ export class KaboomGame extends BaseTableGame {
     this.discard = [];
     this.actionsLeft = 2;
     this.rescuedThisTurn = false;
-    this.pendingThreat = null; // { type: 'meteor'|'laser', sourceSeat, targetDinoUid?, bounces, queue: [seatIdx,...] }
-    this.pendingDrawsAfterThreat = 0;
-    this.lastDiceRolls = []; // [{ seatIndex, playerName, dinoName, dinoId, roll, hit, killed }]
+    this.pendingThreat = null; // { type: 'meteor', sourceSeat, bounces, queue: [seatIdx,...] }
+    this.lastDiceRolls = []; // [{ seatIndex, playerName, dinoName, dinoEmoji, dinoId, faceId, icon, label, color, hit, killed }]
     this.lastRoundSummary = '';
   }
 
@@ -79,7 +81,7 @@ export class KaboomGame extends BaseTableGame {
 
     this.dealRound(1);
     this.pushLog(
-      `🛸 ¡Comienza KABOOM UNIVERSE (${targetCount} alienígenas · ${this.maxRounds} rondas)! Rescata 5 especies de dinosaurios antes de que caiga ¡KABOOM!.`,
+      `🛸 ¡Comienza KABOOM UNIVERSE (${targetCount} alienígenas · ${this.maxRounds} rondas)! Rescata 5 especies antes del ¡KABOOM! (mano máx. 4 en turno → 3 al cerrar).`,
       '#06b6d4'
     );
     this.lastActivity = Date.now();
@@ -94,14 +96,13 @@ export class KaboomGame extends BaseTableGame {
     for (const p of this.players) {
       p.hand = [];
       p.platform = [];
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < MAX_END_HAND; i++) {
         if (shuffledSafe.length > 0) p.hand.push(shuffledSafe.pop());
       }
     }
 
     // Combine remaining safe cards + all 8 Meteor Shower cards, then hide ¡KABOOM! in the bottom half
     const mainDeck = shuffle([...shuffledSafe, ...meteorPool]);
-    // Because we draw via deck.pop(), index 0 is the very bottom and length-1 is the top.
     const maxInsertIdx = Math.max(1, Math.floor(mainDeck.length * 0.48));
     const insertIdx = Math.floor(Math.random() * maxInsertIdx);
     mainDeck.splice(insertIdx, 0, kaboomCard);
@@ -111,7 +112,6 @@ export class KaboomGame extends BaseTableGame {
     this.actionsLeft = 2;
     this.rescuedThisTurn = false;
     this.pendingThreat = null;
-    this.pendingDrawsAfterThreat = 0;
     this.lastDiceRolls = [];
     this.phase = 'playing';
   }
@@ -144,7 +144,7 @@ export class KaboomGame extends BaseTableGame {
       this.finishRound('5_species', p);
       return { ok: true };
     }
-    if (this.actionsLeft <= 0) this.advanceTurn();
+    if (this.actionsLeft <= 0) this.tryAdvanceTurn();
     return { ok: true };
   }
 
@@ -153,18 +153,16 @@ export class KaboomGame extends BaseTableGame {
     const p = this.currentPlayer();
     if (!p || p.id !== playerId) return { ok: false, error: 'No es tu turno.' };
     if (this.actionsLeft <= 0) return { ok: false, error: 'No te quedan acciones.' };
+    if (p.hand.length >= MAX_TURN_HAND) {
+      return { ok: false, error: 'Tu mano ya alcanzó el máximo temporal de 4 cartas en este turno. Juega una carta o termina turno.' };
+    }
 
-    this.drawOneCard(p, true);
-    this.lastActivity = Date.now();
-    return { ok: true };
-  }
-
-  drawOneCard(p, costsActionIfSafe = true) {
     if (this.deck.length === 0) {
       const recyclable = this.discard.filter((c) => c.kind !== 'kaboom');
       if (recyclable.length === 0) {
         this.finishRound('deck_empty', p);
-        return 'ended';
+        this.lastActivity = Date.now();
+        return { ok: true };
       }
       this.deck = shuffle(recyclable);
       this.discard = [];
@@ -178,10 +176,11 @@ export class KaboomGame extends BaseTableGame {
       this.discard.push(card);
       this.pushLog(`💥 ¡${p.name} ha robado la carta ¡KABOOM!! ¡El gran asteroide impacta la Tierra!`, '#ec4899');
       this.finishRound('kaboom', p);
-      return 'kaboom';
+      this.lastActivity = Date.now();
+      return { ok: true };
     }
 
-    // 2. ☄️ Meteor Shower — Free event (does NOT cost an action!)
+    // 2. ☄️ Meteor Shower — Free event (does NOT spend an action!)
     if (card.kind === 'meteor') {
       this.discard.push(card);
       const n = this.players.length;
@@ -192,7 +191,8 @@ export class KaboomGame extends BaseTableGame {
 
       if (affected.length === 0) {
         this.pushLog(`☄️ ${p.name} robó Lluvia de Meteoritos, ¡pero nadie tenía dinosaurios en plataforma! (No gasta acción)`, '#f97316');
-        return 'meteor_miss';
+        this.lastActivity = Date.now();
+        return { ok: true };
       }
 
       this.pendingThreat = {
@@ -204,19 +204,20 @@ export class KaboomGame extends BaseTableGame {
       this.phase = 'threat_react';
       const names = affected.map((s) => this.players[s].name).join(', ');
       this.pushLog(`☄️ ¡LLUVIA DE METEORITOS robada por ${p.name}! (No gasta acción) Amenaza a: ${names}.`, '#f97316');
-      return 'meteor';
+      this.lastActivity = Date.now();
+      return { ok: true };
     }
 
-    // 3. Normal safe card
+    // 3. Normal safe card — hand can temporarily expand to 4 during your turn!
     p.hand.push(card);
-    if (costsActionIfSafe) {
-      this.actionsLeft -= 1;
-      this.pushLog(`🃏 ${p.name} roba 1 carta del mazo (${this.deck.length} restantes).`, '#94a3b8');
-      if (this.actionsLeft <= 0 && this.phase === 'playing') {
-        this.advanceTurn();
-      }
+    this.actionsLeft -= 1;
+    this.pushLog(`🃏 ${p.name} roba 1 carta del mazo (${p.hand.length} en mano · ${this.deck.length} en mazo).`, '#94a3b8');
+    this.lastActivity = Date.now();
+
+    if (this.actionsLeft <= 0) {
+      this.tryAdvanceTurn();
     }
-    return 'safe';
+    return { ok: true };
   }
 
   playActionCard(playerId, cardUid, params = {}) {
@@ -239,26 +240,6 @@ export class KaboomGame extends BaseTableGame {
       });
       this.actionsLeft -= 1;
       this.pushLog(`🩹 ${p.name} usa Botiquín Alienígena y cura a ${injured.length} dinosaurio(s) herido(s)!`, '#10b981');
-    } else if (card.id === 'act_spy') {
-      p.hand.splice(idx, 1);
-      this.discard.push(card);
-      this.actionsLeft -= 1;
-      this.pushLog(`📡 ${p.name} despliega Sonda Espacial y roba 2 cartas...`, '#3b82f6');
-      const r1 = this.drawOneCard(p, false);
-      if (r1 === 'kaboom' || r1 === 'ended') {
-        this.lastActivity = Date.now();
-        return { ok: true };
-      }
-      if (r1 === 'meteor') {
-        this.pendingDrawsAfterThreat = 1;
-        this.lastActivity = Date.now();
-        return { ok: true };
-      }
-      const r2 = this.drawOneCard(p, false);
-      if (r2 === 'kaboom' || r2 === 'ended' || r2 === 'meteor') {
-        this.lastActivity = Date.now();
-        return { ok: true };
-      }
     } else if (card.id === 'act_abduct') {
       if (p.platform.length >= MAX_PLATFORM) {
         return { ok: false, error: 'Tu plataforma está llena (máx. 5 dinosaurios).' };
@@ -285,40 +266,8 @@ export class KaboomGame extends BaseTableGame {
         this.lastActivity = Date.now();
         return { ok: true };
       }
-    } else if (card.id === 'act_swap') {
-      if (p.platform.length === 0) return { ok: false, error: 'Necesitas al menos 1 dinosaurio propio en plataforma.' };
-      const tSeat = Number(params.targetSeat);
-      const target = this.players[tSeat];
-      if (!target || target.id === p.id || target.platform.length === 0) {
-        return { ok: false, error: 'Elige un dinosaurio rival para intercambiar.' };
-      }
-      const ownIdx = params.ownDinoUid ? p.platform.findIndex((d) => d.uid === params.ownDinoUid) : 0;
-      const theirIdx = params.targetDinoUid ? target.platform.findIndex((d) => d.uid === params.targetDinoUid) : 0;
-      if (ownIdx === -1 || theirIdx === -1) return { ok: false, error: 'Selecciona ambos dinosaurios.' };
-
-      p.hand.splice(idx, 1);
-      this.discard.push(card);
-      const mine = p.platform[ownIdx];
-      const theirs = target.platform[theirIdx];
-      p.platform[ownIdx] = theirs;
-      target.platform[theirIdx] = mine;
-      this.actionsLeft -= 1;
-      this.pushLog(
-        `🔄 ¡INTERCAMBIO CUÁNTICO! ${p.name} cambia su ${mine.emoji} ${mine.name} por el ${theirs.emoji} ${theirs.name} de ${target.name}!`,
-        '#8b5cf6'
-      );
-
-      if (this.hasFiveUniqueSpecies(p)) {
-        this.finishRound('5_species', p);
-        this.lastActivity = Date.now();
-        return { ok: true };
-      }
-      if (this.hasFiveUniqueSpecies(target)) {
-        this.finishRound('5_species', target);
-        this.lastActivity = Date.now();
-        return { ok: true };
-      }
     } else if (card.id === 'act_laser') {
+      // Official rule: Laser Beams CANNOT be deflected with Shield — they strike immediately!
       const tSeat = Number(params.targetSeat);
       const target = this.players[tSeat];
       if (!target || target.id === p.id || target.platform.length === 0) {
@@ -333,51 +282,29 @@ export class KaboomGame extends BaseTableGame {
       this.discard.push(card);
       this.actionsLeft -= 1;
 
-      const targetDino = target.platform[dIdx];
-      const hasShield = target.hand.some((c) => c.id === 'react_deflect');
-      if (hasShield) {
-        this.pendingThreat = {
-          type: 'laser',
-          sourceSeat: p.seatIndex,
-          targetDinoUid: targetDino.uid,
-          bounces: 0,
-          queue: [target.seatIndex]
-        };
-        this.phase = 'threat_react';
-        this.pushLog(`🔫 ¡${p.name} dispara un Rayo Láser al ${targetDino.emoji} ${targetDino.name} de ${target.name}!`, '#f43f5e');
-        this.lastActivity = Date.now();
-        return { ok: true };
+      const dino = target.platform[dIdx];
+      if (dino.injured) {
+        target.platform.splice(dIdx, 1);
+        this.discard.push(dino);
+        this.pushLog(`💥🔫 ¡RAYO LÁSER LETAL! ${p.name} extingue al ${dino.emoji} ${dino.name} de ${target.name}.`, '#ef4444');
+      } else {
+        dino.injured = true;
+        this.pushLog(`🔫 ¡RAYO LÁSER! ${p.name} hiere al ${dino.emoji} ${dino.name} de ${target.name} 🩹.`, '#f43f5e');
       }
-      this.applyLaserStrike(target, targetDino.uid);
     } else {
-      return { ok: false, error: 'Acción desconocida.' };
+      return { ok: false, error: 'Carta de acción no reconocida.' };
     }
 
     this.lastActivity = Date.now();
     if (this.phase === 'playing' && this.actionsLeft <= 0) {
-      this.advanceTurn();
+      this.tryAdvanceTurn();
     }
     return { ok: true };
   }
 
-  applyLaserStrike(victim, preferredUid = null) {
-    if (!victim || victim.platform.length === 0) return;
-    let idx = preferredUid ? victim.platform.findIndex((d) => d.uid === preferredUid) : -1;
-    if (idx === -1) idx = 0;
-    const dino = victim.platform[idx];
-    if (dino.injured) {
-      victim.platform.splice(idx, 1);
-      this.discard.push(dino);
-      this.pushLog(`💥🔫 ¡Impacto letal! El ${dino.emoji} ${dino.name} de ${victim.name} queda EXTINGUIDO.`, '#ef4444');
-    } else {
-      dino.injured = true;
-      this.pushLog(`🔫 ¡Rayo Láser! El ${dino.emoji} ${dino.name} de ${victim.name} queda HERIDO 🩹.`, '#f43f5e');
-    }
-  }
-
   resolveThreat(playerId, { deflect = false, targetSeat = null } = {}) {
     if (this.phase !== 'threat_react' || !this.pendingThreat || this.pendingThreat.queue.length === 0) {
-      return { ok: false, error: 'No hay ningún meteorito ni láser pendiente.' };
+      return { ok: false, error: 'No hay ningún meteorito pendiente.' };
     }
     const pendingSeat = this.pendingThreat.queue[0];
     const p = this.players[pendingSeat];
@@ -387,7 +314,7 @@ export class KaboomGame extends BaseTableGame {
       const sIdx = p.hand.findIndex((c) => c.id === 'react_deflect');
       if (sIdx === -1) return { ok: false, error: 'No tienes ningún Escudo Rebote en la mano.' };
       if (this.pendingThreat.bounces >= MAX_BOUNCES) {
-        return { ok: false, error: 'Límite máximo de rebotes alcanzado en este impacto.' };
+        return { ok: false, error: 'Límite máximo de rebotes alcanzado en este meteorito.' };
       }
       let destSeat = Number(targetSeat);
       if (
@@ -398,11 +325,10 @@ export class KaboomGame extends BaseTableGame {
       ) {
         const fallback = this.players.find((r) => r.seatIndex !== p.seatIndex && r.platform.length > 0);
         if (!fallback) {
-          // Deflect into deep space if no rival has dinos!
           const [shield] = p.hand.splice(sIdx, 1);
           this.discard.push(shield);
           this.pendingThreat.queue.shift();
-          this.pushLog(`🛡️ ¡${p.name} usa Escudo Rebote y desvía el peligro al espacio profundo!`, '#facc15');
+          this.pushLog(`🛡️ ¡${p.name} usa Escudo Rebote y desvía el meteorito al espacio profundo!`, '#facc15');
           this.afterThreatStep();
           this.lastActivity = Date.now();
           return { ok: true };
@@ -413,57 +339,61 @@ export class KaboomGame extends BaseTableGame {
       const [shield] = p.hand.splice(sIdx, 1);
       this.discard.push(shield);
       this.pendingThreat.queue[0] = destSeat;
-      this.pendingThreat.targetDinoUid = null;
       this.pendingThreat.bounces += 1;
       const destName = this.players[destSeat].name;
-      this.pushLog(
-        `🛡️ ¡${p.name} activa ESCUDO REBOTE y desvía el ${this.pendingThreat.type === 'meteor' ? 'Meteorito ☄️' : 'Rayo Láser 🔫'} hacia ${destName}!`,
-        '#facc15'
-      );
+      this.pushLog(`🛡️ ¡${p.name} activa ESCUDO REBOTE y desvía el Meteorito ☄️ hacia ${destName}!`, '#facc15');
       this.lastActivity = Date.now();
       return { ok: true };
     }
 
-    // Accept impact!
+    // Accept Meteor Shower — roll Custom d12 Icon Die for every dinosaur on platform!
     this.pendingThreat.queue.shift();
-    if (this.pendingThreat.type === 'meteor') {
-      const rolls = [];
-      const surviving = [];
-      for (const dino of p.platform) {
-        const roll = Math.floor(Math.random() * 12) + 1;
-        const hit = roll >= 7;
-        let killed = false;
-        if (hit) {
-          if (dino.injured) {
-            killed = true;
-            this.discard.push(dino);
-          } else {
-            dino.injured = true;
-            surviving.push(dino);
-          }
+    const rolls = [];
+    const surviving = [];
+    for (const dino of p.platform) {
+      const face = rollKaboomD12();
+      let hit = false;
+      let killed = false;
+      if (face.severity === 2) {
+        // Skull: direct critical extinction!
+        hit = true;
+        killed = true;
+        this.discard.push(dino);
+      } else if (face.severity === 1) {
+        // Meteor Impact: 1st hit wounds, 2nd hit extinguishes!
+        hit = true;
+        if (dino.injured) {
+          killed = true;
+          this.discard.push(dino);
         } else {
+          dino.injured = true;
           surviving.push(dino);
         }
-        rolls.push({
-          seatIndex: p.seatIndex,
-          playerName: p.name,
-          dinoName: dino.name,
-          dinoEmoji: dino.emoji,
-          dinoId: dino.id,
-          roll,
-          hit,
-          killed
-        });
+      } else {
+        // Safe: escapes unharmed!
+        surviving.push(dino);
       }
-      p.platform = surviving;
-      this.lastDiceRolls = rolls;
-      const summary = rolls
-        .map((r) => `${r.dinoEmoji} d12=${r.roll}${r.killed ? '💥' : r.hit ? '🩹' : '✅'}`)
-        .join(' · ');
-      this.pushLog(`🎲 Meteorito sobre ${p.name}: ${summary || 'sin dinosaurios'}`, '#f97316');
-    } else {
-      this.applyLaserStrike(p, this.pendingThreat.targetDinoUid);
+      rolls.push({
+        seatIndex: p.seatIndex,
+        playerName: p.name,
+        dinoName: dino.name,
+        dinoEmoji: dino.emoji,
+        dinoId: dino.id,
+        faceId: face.id,
+        icon: face.icon,
+        label: face.label,
+        short: face.short,
+        color: face.color,
+        hit,
+        killed
+      });
     }
+    p.platform = surviving;
+    this.lastDiceRolls = rolls;
+    const summary = rolls
+      .map((r) => `${r.dinoEmoji}${r.icon}${r.killed ? '💥' : r.hit ? '🩹' : ''}`)
+      .join(' · ');
+    this.pushLog(`🎲 Dado d12 sobre ${p.name}: ${summary || 'sin dinosaurios'}`, '#f97316');
 
     this.afterThreatStep();
     this.lastActivity = Date.now();
@@ -471,7 +401,6 @@ export class KaboomGame extends BaseTableGame {
   }
 
   afterThreatStep() {
-    // Skip any queued seats that no longer have dinosaurs
     while (
       this.pendingThreat &&
       this.pendingThreat.queue.length > 0 &&
@@ -487,16 +416,8 @@ export class KaboomGame extends BaseTableGame {
     this.pendingThreat = null;
     this.phase = 'playing';
 
-    // Resume any remaining card draws from Sonda Espacial
-    const active = this.currentPlayer();
-    while (this.pendingDrawsAfterThreat > 0 && this.phase === 'playing' && active) {
-      this.pendingDrawsAfterThreat -= 1;
-      const r = this.drawOneCard(active, false);
-      if (r === 'kaboom' || r === 'ended' || r === 'meteor') return;
-    }
-
-    if (this.phase === 'playing' && this.actionsLeft <= 0) {
-      this.advanceTurn();
+    if (this.actionsLeft <= 0) {
+      this.tryAdvanceTurn();
     }
   }
 
@@ -504,9 +425,42 @@ export class KaboomGame extends BaseTableGame {
     if (this.phase !== 'playing') return { ok: false, error: 'No puedes terminar el turno ahora.' };
     const p = this.currentPlayer();
     if (!p || p.id !== playerId) return { ok: false, error: 'No es tu turno.' };
-    this.pushLog(`⏭️ ${p.name} termina su turno.`, '#94a3b8');
-    this.advanceTurn();
+    this.actionsLeft = 0;
+    this.tryAdvanceTurn();
     this.lastActivity = Date.now();
+    return { ok: true };
+  }
+
+  tryAdvanceTurn() {
+    const p = this.currentPlayer();
+    if (p && p.hand.length > MAX_END_HAND) {
+      this.phase = 'discard_excess';
+      this.pushLog(
+        `🗑️ ${p.name} tiene ${p.hand.length} cartas al final del turno y debe elegir ${p.hand.length - MAX_END_HAND} para descartar (máx. 3).`,
+        '#fde047'
+      );
+      return;
+    }
+    this.advanceTurn();
+  }
+
+  discardExcess(playerId, cardUid) {
+    if (this.phase !== 'discard_excess') return { ok: false, error: 'No necesitas descartar cartas ahora.' };
+    const p = this.currentPlayer();
+    if (!p || p.id !== playerId) return { ok: false, error: 'No es tu turno.' };
+
+    const idx = p.hand.findIndex((c) => c.uid === cardUid);
+    if (idx === -1) return { ok: false, error: 'Carta no encontrada en tu mano.' };
+
+    const [removed] = p.hand.splice(idx, 1);
+    this.discard.push(removed);
+    this.pushLog(`🗑️ ${p.name} descarta ${removed.emoji} ${removed.name} para respetar el límite de 3 cartas.`, '#94a3b8');
+    this.lastActivity = Date.now();
+
+    if (p.hand.length <= MAX_END_HAND) {
+      this.phase = 'playing';
+      this.advanceTurn();
+    }
     return { ok: true };
   }
 
@@ -515,11 +469,11 @@ export class KaboomGame extends BaseTableGame {
     this.turnNumber += 1;
     this.actionsLeft = 2;
     this.rescuedThisTurn = false;
+    this.phase = 'playing';
   }
 
   finishRound(reason, triggerPlayer) {
     this.pendingThreat = null;
-    this.pendingDrawsAfterThreat = 0;
 
     const breakdown = [];
     for (const p of this.players) {
@@ -562,7 +516,7 @@ export class KaboomGame extends BaseTableGame {
   stepAI() {
     if (this.phase === 'lobby' || this.phase === 'finished') return false;
 
-    // 1. Handle AI Reaction to Meteor or Laser!
+    // 1. Handle AI Reaction to Meteor!
     if (this.phase === 'threat_react' && this.pendingThreat?.queue.length > 0) {
       const seat = this.pendingThreat.queue[0];
       const p = this.players[seat];
@@ -585,9 +539,23 @@ export class KaboomGame extends BaseTableGame {
       return true;
     }
 
-    // 2. Normal AI turn
     const p = this.currentPlayer();
-    if (!p || !p.isAI || this.phase !== 'playing') return false;
+    if (!p || !p.isAI) return false;
+
+    // 2. Handle AI end-of-turn discard down to 3 cards!
+    if (this.phase === 'discard_excess') {
+      const owned = new Set(p.platform.map((d) => d.species));
+      const noInjured = !p.platform.some((d) => d.injured);
+      const worst =
+        (noInjured && p.hand.find((c) => c.id === 'act_medkit')) ||
+        p.hand.find((c) => c.kind === 'dino' && owned.has(c.species)) ||
+        p.hand.find((c) => c.id !== 'react_deflect') ||
+        p.hand[0];
+      if (worst) this.discardExcess(p.id, worst.uid);
+      return true;
+    }
+
+    if (this.phase !== 'playing') return false;
 
     // Priority 1: Rescue a NEW dinosaur species if allowed this turn
     if (!this.rescuedThisTurn && p.platform.length < MAX_PLATFORM) {
@@ -636,40 +604,12 @@ export class KaboomGame extends BaseTableGame {
       }
     }
 
-    // Priority 5: Swap duplicate dino for a rival's missing species
-    const swap = p.hand.find((c) => c.id === 'act_swap');
-    if (swap && p.platform.length > 0) {
-      const counts = {};
-      p.platform.forEach((d) => {
-        counts[d.species] = (counts[d.species] || 0) + 1;
-      });
-      const dupMine = p.platform.find((d) => counts[d.species] > 1) || p.platform.find((d) => d.injured);
-      const owned = new Set(p.platform.map((d) => d.species));
-      if (dupMine) {
-        for (const r of this.players) {
-          if (r.seatIndex === p.seatIndex) continue;
-          const wanted = r.platform.find((d) => !owned.has(d.species) && !d.injured);
-          if (wanted) {
-            this.playActionCard(p.id, swap.uid, {
-              ownDinoUid: dupMine.uid,
-              targetSeat: r.seatIndex,
-              targetDinoUid: wanted.uid
-            });
-            return true;
-          }
-        }
-      }
+    // Priority 5: Draw 1 card if below temp hand limit of 4, else end turn (triggers discard to 3)
+    if (p.hand.length < MAX_TURN_HAND) {
+      this.drawFromDeck(p.id);
+    } else {
+      this.endTurn(p.id);
     }
-
-    // Priority 6: Spy probe (draw 2 cards) when hand is low
-    const spy = p.hand.find((c) => c.id === 'act_spy');
-    if (spy && p.hand.length <= 4) {
-      this.playActionCard(p.id, spy.uid);
-      return true;
-    }
-
-    // Default: Draw 1 card from deck
-    this.drawFromDeck(p.id);
     return true;
   }
 
@@ -679,7 +619,7 @@ export class KaboomGame extends BaseTableGame {
     const myPendingThreat =
       this.phase === 'threat_react' && viewer && pendingSeat === viewer.seatIndex
         ? {
-            type: this.pendingThreat.type,
+            type: 'meteor',
             bounces: this.pendingThreat.bounces,
             canDeflect: viewer.hand.some((c) => c.id === 'react_deflect') && this.pendingThreat.bounces < MAX_BOUNCES,
             sourceName: this.players[this.pendingThreat.sourceSeat]?.name || 'Rival'
@@ -705,6 +645,8 @@ export class KaboomGame extends BaseTableGame {
       myPendingThreat,
       lastDiceRolls: this.lastDiceRolls,
       lastRoundSummary: this.lastRoundSummary,
+      maxTurnHand: MAX_TURN_HAND,
+      maxEndHand: MAX_END_HAND,
       myHand: viewer ? viewer.hand : [],
       players: this.players.map((p) => {
         const est = scoreKaboomPlatform(p.platform);

@@ -35,7 +35,6 @@ const uiMem = {
   kabTargetSeat: null,
   kabTab: 'hand',
   kabPendingActionUid: null,
-  kabOwnDinoUid: null,
   citTargetRank: 4,
   citTargetSeat: null
 };
@@ -606,16 +605,24 @@ function renderContinental(g, me, mine, els, send, setTabs, rerender) {
 }
 
 // =========================================================================
-// 8. KABOOM UNIVERSE (ALIENÍGENAS, DINOSAURIOS Y METEORITOS d12)
+// 8. KABOOM UNIVERSE (ALIENÍGENAS, DINOSAURIOS Y DADO d12 DE ICONOS)
 // =========================================================================
 function renderKaboom(g, me, mine, els, send, setTabs, rerender, openCardPreview) {
   const { playersBar, turnBanner, fujiStatusStrip, actionBar, extraDockContent } = els;
   const active = g.players[g.turnIndex];
   const pendingThreat = g.myPendingThreat;
   const threatPlayer = g.pendingThreatSeat !== null && g.pendingThreatSeat !== undefined ? g.players[g.pendingThreatSeat] : null;
+  const myHand = g.myHand || [];
+  const maxTurnHand = g.maxTurnHand || 4;
+  const maxEndHand = g.maxEndHand || 3;
+  const mustDiscardExcess = mine && g.phase === 'discard_excess';
+
+  if (mustDiscardExcess) {
+    uiMem.kabTab = 'hand';
+  }
 
   chipBar(playersBar, g, me, (p) => {
-    const warn = g.pendingThreatSeat === p.seatIndex ? ' <span style="color:#fb923c">☄️¡IMPACTO!</span>' : '';
+    const warn = g.pendingThreatSeat === p.seatIndex ? ' <span style="color:#fb923c">☄️¡METEORITO!</span>' : '';
     return `<span style="color:#fde047">🪙 ${p.kredits || 0} Kr</span><span>🦖 ${(p.platform || []).length}/5 (${p.uniqueSpecies || 0} esp.)</span>${warn}`;
   });
 
@@ -623,35 +630,50 @@ function renderKaboom(g, me, mine, els, send, setTabs, rerender, openCardPreview
     g.phase === 'finished'
       ? `<strong>🏆 ${g.winReason}</strong>`
       : pendingThreat
-        ? `<strong style="color:#fde047">☄️ ¡${pendingThreat.type === 'meteor' ? 'LLUVIA DE METEORITOS' : 'RAYO LÁSER'} SOBRE TU PLATAFORMA!</strong> · ${pendingThreat.canDeflect ? 'Usa 🛡️ Escudo Rebote o acepta el impacto' : 'Tira el dado d12'}`
+        ? `<strong style="color:#fde047">☄️ ¡LLUVIA DE METEORITOS SOBRE TU PLATAFORMA!</strong> · ${pendingThreat.canDeflect ? 'Usa 🛡️ Escudo Rebote o lanza el dado d12' : 'Lanza el dado d12 de iconos'}`
         : g.phase === 'threat_react' && threatPlayer
-          ? `<span>☄️ Esperando reacción de <strong>${threatPlayer.name}</strong> ante ${g.pendingThreatType === 'meteor' ? 'el Meteorito' : 'el Rayo Láser'}...</span>`
-          : mine
-            ? `<strong>🛸 ¡Tu turno en Kaboom Universe!</strong> · Te quedan <b>${g.actionsLeft} acc.</b> (${g.rescuedThisTurn ? 'ya rescataste 1 dino' : 'puedes rescatar 1 dino'}, jugar acción o robar)`
-            : `<span>⏳ Turno de <strong>${active?.name}</strong> (${g.actionsLeft} acc.)...</span>`;
+          ? `<span>☄️ Esperando reacción de <strong>${threatPlayer.name}</strong> ante el Meteorito...</span>`
+          : mustDiscardExcess
+            ? `<strong style="color:#fde047">🗑️ LÍMITE DE MANO (máx. ${maxEndHand}):</strong> tienes <b>${myHand.length} cartas</b> · elige <b>${Math.max(1, myHand.length - maxEndHand)}</b> carta(s) para descartar antes de pasar el turno`
+            : g.phase === 'discard_excess'
+              ? `<span>🗑️ <strong>${active?.name}</strong> está descartando exceso de mano (máx. ${maxEndHand})...</span>`
+              : mine
+                ? `<strong>🛸 ¡Tu turno en Kaboom Universe!</strong> · <b>${g.actionsLeft} acc.</b> · Mano <b>${myHand.length}/${maxEndHand}</b> (máx. ${maxTurnHand} en turno)`
+                : `<span>⏳ Turno de <strong>${active?.name}</strong> (${g.actionsLeft} acc.)...</span>`;
 
-  const lastRollsTxt = (g.lastDiceRolls || []).length
-    ? `| 🎲 Último d12: ${g.lastDiceRolls.map((r) => `${r.dinoEmoji}${r.roll}${r.killed ? '💥' : r.hit ? '🩹' : '✅'}`).join(' ')}`
-    : '';
+  const lastRollsHtml = (g.lastDiceRolls || []).length
+    ? `<span style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;">| 🎲 Dado d12: ${g.lastDiceRolls
+        .map(
+          (r) =>
+            `<span style="display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;background:rgba(15,23,42,0.92);border:1.5px solid ${r.color || '#f97316'};font-weight:800;font-size:11px;color:#fff;">${r.dinoEmoji} ${r.icon || '☄️'} ${r.killed ? '💥' : r.hit ? '🩹' : r.short || 'SALVO'}</span>`
+        )
+        .join('')}</span>`
+    : `<span style="color:#94a3b8;font-size:11px;">| 🎲 Dado d12: 6×✨ Salvo · 4×☄️ Herida · 2×💀 Crítico</span>`;
+
   fujiStatusStrip.innerHTML = `<div class="trio-reveal-pill" style="border-color:#06b6d4;gap:10px;flex-wrap:wrap;">
     <span>🌌 Ronda <b>${g.round || 1}/${g.maxRounds || 2}</b></span>
     <span>| 🃏 Mazo: <b>${g.deckCount ?? 0}</b></span>
     ${g.topDiscard ? `<span>| Descarte: ${g.topDiscard.emoji || ''} <b>${g.topDiscard.name}</b></span>` : ''}
-    ${lastRollsTxt ? `<span style="color:#fdba74">${lastRollsTxt}</span>` : ''}
+    ${lastRollsHtml}
   </div>`;
 
   // Clear pending action selection if card is no longer in hand or turn ended
-  const selectedActCard = (g.myHand || []).find((c) => c.uid === uiMem.kabPendingActionUid);
+  const selectedActCard = myHand.find((c) => c.uid === uiMem.kabPendingActionUid);
   if (!mine || g.phase !== 'playing' || !selectedActCard) {
     uiMem.kabPendingActionUid = null;
-    uiMem.kabOwnDinoUid = null;
   }
 
-  // Action bar: Threat Reaction OR Normal Turn Actions OR Targeted Action Picker
+  // Action bar: Meteor Reaction OR Discard Excess OR Normal Turn Actions
   if (pendingThreat) {
     actionBar.classList.remove('hidden');
-    const acceptLabel = pendingThreat.type === 'meteor' ? '🎲 Tirar Dado d12 (Aceptar)' : '💥 Aceptar Rayo Láser';
-    actionBar.appendChild(mkBtn(acceptLabel, 'act-btn act-roll-1', () => send({ type: 'kab_react', params: { deflect: false } }), 'background:#ea580c;'));
+    actionBar.appendChild(
+      mkBtn(
+        '🎲 Lanzar Dado d12 (✨/☄️/💀)',
+        'act-btn act-roll-1',
+        () => send({ type: 'kab_react', params: { deflect: false } }),
+        'background:#ea580c;'
+      )
+    );
 
     if (pendingThreat.canDeflect) {
       const rivalsWithDinos = (g.players || []).filter((r) => r.id !== me?.id && (r.platform || []).length > 0);
@@ -668,7 +690,7 @@ function renderKaboom(g, me, mine, els, send, setTabs, rerender, openCardPreview
         });
         actionBar.appendChild(
           mkBtn(
-            `🛡️ ¡REBOTAR a ${chosen.name}!`,
+            `🛡️ ¡REBOTAR Meteorito a ${chosen.name}!`,
             'act-btn act-roll-2',
             () => send({ type: 'kab_react', params: { deflect: true, targetSeat: chosen.seatIndex } }),
             'background:linear-gradient(135deg,#eab308,#f59e0b);color:#111827;'
@@ -680,36 +702,25 @@ function renderKaboom(g, me, mine, els, send, setTabs, rerender, openCardPreview
         );
       }
     }
+  } else if (mustDiscardExcess) {
+    actionBar.classList.add('hidden');
   } else if (mine && g.phase === 'playing') {
     actionBar.classList.remove('hidden');
     if (selectedActCard) {
       const rivalsWithDinos = (g.players || []).filter((r) => r.id !== me?.id && (r.platform || []).length > 0);
-      if (selectedActCard.needsOwnDino && (me?.platform || []).length > 0) {
-        const ownChosen = me.platform.find((d) => d.uid === uiMem.kabOwnDinoUid) || me.platform[0];
-        uiMem.kabOwnDinoUid = ownChosen.uid;
-        me.platform.forEach((d) => {
-          actionBar.appendChild(
-            mkBtn(`Tu ${d.emoji}${d.name.slice(0, 6)}${d.uid === ownChosen.uid ? ' ✓' : ''}`, 'var-btn', () => {
-              uiMem.kabOwnDinoUid = d.uid;
-              rerender();
-            })
-          );
-        });
-      }
       rivalsWithDinos.forEach((rv) => {
         (rv.platform || []).forEach((d) => {
           actionBar.appendChild(
             mkBtn(
-              `${selectedActCard.emoji} ${rv.name.slice(0, 8)}: ${d.emoji}${d.name.slice(0, 7)}${d.injured ? '🩹' : ''}`,
+              `${selectedActCard.emoji} ${rv.name.slice(0, 8)}: ${d.emoji}${d.name.slice(0, 8)}${d.injured ? '🩹' : ''}`,
               'act-btn act-roll-1',
               () => {
                 send({
                   type: 'kab_action',
                   cardUid: selectedActCard.uid,
-                  params: { targetSeat: rv.seatIndex, targetDinoUid: d.uid, ownDinoUid: uiMem.kabOwnDinoUid }
+                  params: { targetSeat: rv.seatIndex, targetDinoUid: d.uid }
                 });
                 uiMem.kabPendingActionUid = null;
-                uiMem.kabOwnDinoUid = null;
               }
             )
           );
@@ -722,26 +733,39 @@ function renderKaboom(g, me, mine, els, send, setTabs, rerender, openCardPreview
         })
       );
     } else {
-      actionBar.appendChild(mkBtn('📥 Robar Carta (1 acc.)', 'act-btn act-roll-2', () => send({ type: 'kab_draw' })));
-      actionBar.appendChild(mkBtn('⏭️ Terminar Turno', 'act-btn act-pass', () => send({ type: 'kab_end_turn' })));
+      const handFull = myHand.length >= maxTurnHand;
+      const drawBtn = mkBtn(
+        handFull ? `🚫 Mano máx. (${maxTurnHand}/${maxTurnHand})` : '📥 Robar Carta (1 acc.)',
+        `act-btn ${handFull ? 'act-pass' : 'act-roll-2'}`,
+        () => !handFull && send({ type: 'kab_draw' })
+      );
+      drawBtn.disabled = handFull;
+      actionBar.appendChild(drawBtn);
+      actionBar.appendChild(
+        mkBtn(
+          myHand.length > maxEndHand ? '⏭️ Terminar (descartar a 3)' : '⏭️ Terminar Turno',
+          'act-btn act-pass',
+          () => send({ type: 'kab_end_turn' })
+        )
+      );
     }
   } else {
     actionBar.classList.add('hidden');
   }
 
-  setTabs([{ id: 'main', label: `🛸 Kaboom Universe · Mano (${(g.myHand || []).length}) y Plataformas` }]);
+  setTabs([{ id: 'main', label: `🛸 Kaboom Universe · Mano (${myHand.length}/${maxEndHand}) y Plataformas` }]);
 
   // Clean inline switcher between Your Hand and All Teleport Platforms
   const switcher = document.createElement('div');
-  switcher.style.cssText = 'display:flex;flex-direction:column;gap:6px;min-width:128px;justify-content:center;';
+  switcher.style.cssText = 'display:flex;flex-direction:column;gap:6px;min-width:132px;justify-content:center;';
   switcher.appendChild(
-    mkBtn(`🃏 Tu Mano (${(g.myHand || []).length})`, `var-btn ${uiMem.kabTab === 'hand' ? 'active' : ''}`, () => {
+    mkBtn(`🃏 Mano (${myHand.length}/${maxEndHand})`, `var-btn ${uiMem.kabTab === 'hand' ? 'active' : ''}`, () => {
       uiMem.kabTab = 'hand';
       rerender();
     })
   );
   switcher.appendChild(
-    mkBtn(`🦖 Plataformas`, `var-btn ${uiMem.kabTab === 'platforms' ? 'active' : ''}`, () => {
+    mkBtn('🦖 Plataformas', `var-btn ${uiMem.kabTab === 'platforms' ? 'active' : ''}`, () => {
       uiMem.kabTab = 'platforms';
       rerender();
     })
@@ -781,12 +805,12 @@ function renderKaboom(g, me, mine, els, send, setTabs, rerender, openCardPreview
   // Tab: Your Hand (full illustrated cards!)
   const myDinos = me?.platform || [];
   const rivalsWithDinos = (g.players || []).filter((r) => r.id !== me?.id && (r.platform || []).length > 0);
-  (g.myHand || []).forEach((c) => {
+  myHand.forEach((c) => {
     const artUrl = getGameArtUrl('kaboom', c.id);
     const card = document.createElement('div');
     card.className = 'mk-card';
     const isSel = uiMem.kabPendingActionUid === c.uid;
-    card.style.cssText = `width:176px;border:2px solid ${isSel ? '#facc15' : c.color};`;
+    card.style.cssText = `width:176px;border:2px solid ${mustDiscardExcess ? '#ef4444' : isSel ? '#facc15' : c.color};`;
 
     const kindBadge = c.kind === 'dino' ? 'DINO' : c.kind === 'reaction' ? 'REACCIÓN' : 'ACCIÓN';
     card.innerHTML = `<div class="mk-card-head" style="background:${c.bg};border-bottom:1px solid ${c.color};">
@@ -805,7 +829,7 @@ function renderKaboom(g, me, mine, els, send, setTabs, rerender, openCardPreview
       pill: c.emoji,
       title: c.name,
       desc: c.desc,
-      footerLeft: c.kind === 'dino' ? '🛸 Rescata en plataforma (máx. 5)' : c.kind === 'reaction' ? '🛡️ Juega ante Meteorito o Láser' : '⚡ Carta de Acción',
+      footerLeft: c.kind === 'dino' ? '🛸 Rescata en plataforma (máx. 5)' : c.kind === 'reaction' ? '🛡️ Solo contra Meteoritos (no frena Láser)' : '⚡ Carta de Acción',
       artUrl,
       accent: c.color,
       bg: c.bg,
@@ -813,7 +837,16 @@ function renderKaboom(g, me, mine, els, send, setTabs, rerender, openCardPreview
     });
 
     const slot = card.querySelector('.ku-btn-slot');
-    if (mine && g.phase === 'playing' && g.actionsLeft > 0) {
+    if (mustDiscardExcess) {
+      slot.appendChild(
+        mkBtn(
+          '🗑️ Descartar esta carta',
+          'var-btn active',
+          () => send({ type: 'kab_discard_excess', cardUid: c.uid }),
+          'width:100%;padding:6px;font-size:11px;background:#dc2626;border-color:#fca5a5;color:#fff;'
+        )
+      );
+    } else if (mine && g.phase === 'playing' && g.actionsLeft > 0) {
       if (c.kind === 'dino') {
         const canRescue = !g.rescuedThisTurn && myDinos.length < 5;
         const btn = mkBtn(
@@ -829,13 +862,9 @@ function renderKaboom(g, me, mine, els, send, setTabs, rerender, openCardPreview
         const canPlay =
           c.id === 'act_medkit'
             ? hasInjured
-            : c.id === 'act_spy'
-              ? true
-              : c.id === 'act_abduct'
-                ? myDinos.length < 5 && rivalsWithDinos.length > 0
-                : c.id === 'act_swap'
-                  ? myDinos.length > 0 && rivalsWithDinos.length > 0
-                  : rivalsWithDinos.length > 0;
+            : c.id === 'act_abduct'
+              ? myDinos.length < 5 && rivalsWithDinos.length > 0
+              : rivalsWithDinos.length > 0;
         const btn = mkBtn(
           c.needsTargetDino ? (isSel ? '🎯 Elige arriba...' : `${c.emoji} Elegir Objetivo`) : `${c.emoji} Usar (1 acc.)`,
           `var-btn ${canPlay ? 'active' : ''}`,
@@ -853,7 +882,7 @@ function renderKaboom(g, me, mine, els, send, setTabs, rerender, openCardPreview
         btn.disabled = !canPlay;
         slot.appendChild(btn);
       } else if (c.kind === 'reaction') {
-        slot.innerHTML = '<div style="font-size:10px;color:#fde047;text-align:center;font-weight:700;">🛡️ Se activa ante Meteorito/Láser</div>';
+        slot.innerHTML = '<div style="font-size:10px;color:#fde047;text-align:center;font-weight:700;">🛡️ Solo ante Meteoritos</div>';
       }
     }
     extraDockContent.appendChild(card);

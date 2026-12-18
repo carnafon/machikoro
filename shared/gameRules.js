@@ -426,17 +426,18 @@ export const GAME_RULES = {
     objective: 'Eres un cazarrecompensas alienígena hace 66 millones de años: rescata las 5 especies de dinosaurios en tu plataforma de teletransporte y suma más Kréditos de Kroom antes de que caiga el asteroide ¡KABOOM!.',
     setup: 'Cada jugador empieza con 3 cartas seguras en la mano y una plataforma vacía de 5 plazas. La carta ¡KABOOM! se esconde en la mitad inferior del mazo.',
     turnSteps: [
-      'En tu turno dispones de 2 acciones a elegir entre: Rescatar 1 dinosaurio (máx. 1 por turno), Jugar una carta de Acción, o Robar 1 carta del mazo.',
-      'Si al robar sale una Lluvia de Meteoritos, NO gasta acción: golpea al que la robó y a sus dos vecinos con el dado de 12 caras (d12) por cada dinosaurio.',
-      'Con el dado d12, sacar 1–6 salva al dinosaurio; sacar 7–12 lo hiere (y un segundo impacto lo extingue).'
+      'En tu turno dispones de 2 acciones a elegir entre: Rescatar 1 dinosaurio (máx. 1 por turno), Jugar una carta de Acción, o Robar 1 carta del mazo (tu mano puede ampliarse temporalmente hasta 4 cartas durante tu turno).',
+      'Al finalizar tu turno, si tienes más de 3 cartas en la mano debes elegir cuál descartar para quedarte con 3.',
+      'Si al robar sale una Lluvia de Meteoritos, NO gasta acción: golpea al que la robó y a sus 2 vecinos lanzando el dado d12 de iconos por cada dinosaurio.'
     ],
     specialRules: [
-      '🛡️ Escudo Rebote (Reacción): juégalo fuera de turno para salvar a TODOS tus dinosaurios de un meteorito o Rayo Láser y rebotar el golpe al rival que elijas.',
-      '🔫 Rayo Láser hiere/extingue dinos rivales · 🛸 Rayo Tractor roba un dino rival · 🩹 Botiquín cura todos tus dinos heridos · 🔄 Intercambio Cuántico cambia un dino tuyo por uno rival · 📡 Sonda Espacial roba 2 cartas.',
-      'Kréditos al final de cada ronda (2 rondas): +1 por dinosaurio, +1 por cada especie única, +2 por cada pareja igual y +3 BONUS si reúnes las 5 especies distintas.'
+      'Dado d12 de Meteoritos (12 caras con iconos): 6× ✨ Salvo (ileso), 4× ☄️ Impacto (1.er golpe hiere 🩹, 2.º extingue 💥) y 2× 💀 Calavera (extinción crítica directa).',
+      '🛡️ Escudo Rebote (Reacción): juégalo fuera de turno SOLO ante una Lluvia de Meteoritos para salvar a TODOS tus dinosaurios y rebotar el meteorito al rival que elijas. Los Rayos Láser NO se pueden rebotar con Escudo.',
+      '🔫 Rayo Láser hiere/extingue dinos rivales (sin rebote) · 🛸 Rayo Tractor roba un dino rival a tu plataforma · 🩹 Botiquín Alien cura todos tus dinos heridos.',
+      'Kréditos al final de cada ronda (2 rondas): +1 por dinosaurio, +1 por especie única, +2 por pareja igual y +3 BONUS si reúnes las 5 especies distintas.'
     ],
     victory: 'Cada ronda acaba al instante si sale la carta ¡KABOOM! o si alguien reúne las 5 especies distintas. Tras 2 rondas gana quien acumule más Kréditos.',
-    tip: 'Guarda un Escudo Rebote en la mano cuando tu plataforma tenga 3 o más dinosaurios: ¡rebotar un meteorito al líder puede cambiar la ronda entera!'
+    tip: 'Aprovecha el límite temporal de 4 cartas en tu turno para encadenar jugadas, pero conserva un Escudo Rebote entre tus 3 cartas finales si tienes varios dinosaurios.'
   },
 
   impostor: {

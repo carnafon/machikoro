@@ -523,6 +523,7 @@ wss.on('connection', (ws) => {
       else if (msg.type === 'kab_action') res = game.playActionCard(playerId, msg.cardUid, msg.params || {});
       else if (msg.type === 'kab_draw') res = game.drawFromDeck(playerId);
       else if (msg.type === 'kab_react') res = game.resolveThreat(playerId, msg.params || {});
+      else if (msg.type === 'kab_discard_excess') res = game.discardExcess(playerId, msg.cardUid);
       else if (msg.type === 'kab_end_turn') res = game.endTurn(playerId);
       else return;
     } else if (currentRoom.gameType === 'impostor') {

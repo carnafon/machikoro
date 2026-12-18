@@ -1,8 +1,6 @@
 /**
- * Kaboom Universe (Tembo Games / Álvaro G. Echave) — Shared Card Catalog & Scoring Helpers.
- *
- * Aliens travel 66 million years back in time to rescue 5 dinosaur species onto their
- * 5-slot teleport platforms before the catastrophic ¡KABOOM! asteroid strikes Earth.
+ * Kaboom Universe (Tembo Games / Álvaro G. Echave) — Official Card Catalog,
+ * Custom 12-Sided Icon Die (d12) & Kroom Kréditos Scoring Helpers.
  */
 
 export const KU_DINOS = {
@@ -14,7 +12,7 @@ export const KU_DINOS = {
     emoji: '🦖',
     color: '#ef4444',
     bg: '#450a0a',
-    desc: 'Rescata a este T-Rex en tu plataforma de teletransporte (máx. 5 dinosaurios).'
+    desc: 'Rescata a este T-Rex en tu plataforma de teletransporte (máx. 5 dinosaurios, máx. 1 rescate/turno).'
   },
   dino_tricera: {
     id: 'dino_tricera',
@@ -69,7 +67,7 @@ export const KU_ACTIONS = {
     emoji: '🔫',
     color: '#f43f5e',
     bg: '#4c0519',
-    desc: 'Dispara a un dinosaurio rival: si está sano queda herido; si ya estaba herido, ¡extinguido! (Puede rebotarse con Escudo).'
+    desc: 'Dispara a un dinosaurio rival: si está sano queda herido; si ya estaba herido, ¡extinguido! No se puede rebotar con Escudo.'
   },
   act_abduct: {
     id: 'act_abduct',
@@ -90,27 +88,6 @@ export const KU_ACTIONS = {
     color: '#10b981',
     bg: '#064e3b',
     desc: 'Cura inmediatamente a TODOS tus dinosaurios heridos en tu plataforma.'
-  },
-  act_swap: {
-    id: 'act_swap',
-    kind: 'action',
-    needsTargetDino: true,
-    needsOwnDino: true,
-    name: 'Intercambio Cuántico',
-    emoji: '🔄',
-    color: '#8b5cf6',
-    bg: '#2e1065',
-    desc: 'Intercambia uno de tus dinosaurios en plataforma con uno de un rival.'
-  },
-  act_spy: {
-    id: 'act_spy',
-    kind: 'action',
-    needsTargetDino: false,
-    name: 'Sonda Espacial',
-    emoji: '📡',
-    color: '#3b82f6',
-    bg: '#172554',
-    desc: 'Roba 2 cartas del mazo de golpe (cualquier meteorito se resuelve al instante).'
   }
 };
 
@@ -122,7 +99,7 @@ export const KU_REACTIONS = {
     emoji: '🛡️',
     color: '#facc15',
     bg: '#422006',
-    desc: 'REACCIÓN: Protege a TODOS tus dinosaurios de un Meteorito o Rayo Láser y rebota el impacto al rival que elijas.'
+    desc: 'REACCIÓN (solo contra Meteoritos): protege a TODOS tus dinosaurios de una Lluvia de Meteoritos y rebota el impacto al rival que elijas.'
   }
 };
 
@@ -134,7 +111,7 @@ export const KU_EVENTS = {
     emoji: '☄️',
     color: '#f97316',
     bg: '#431407',
-    desc: '¡Evento inmediato (no gasta acción)! Golpea al que roba y a sus 2 vecinos: tira d12 por cada dinosaurio (7–12 = impacto).'
+    desc: '¡Evento inmediato (no gasta acción)! Golpea al que roba y a sus 2 vecinos: se lanza el dado d12 de iconos por cada dinosaurio.'
   },
   kaboom: {
     id: 'kaboom',
@@ -155,8 +132,34 @@ export const KU_ALL_CARDS = {
 };
 
 /**
- * Builds the non-Kaboom cards separated into playable cards (for safe 3-card initial deal)
- * and Meteor cards (shuffled in right after dealing so nobody explodes on turn 0).
+ * Custom 12-Sided Kaboom Universe Meteor Die (d12):
+ * - 6 faces: Safe / Miss (✨) -> dinosaur escapes unharmed
+ * - 4 faces: Meteor Impact (☄️) -> 1st hit wounds (🩹), 2nd hit extinguishes (💥)
+ * - 2 faces: Critical Extinction Skull (💀) -> instant extinction!
+ */
+export const KU_D12_FACE_TYPES = {
+  safe: { id: 'safe', icon: '✨', label: 'Salvo', short: 'SALVO', color: '#22d3ee', bg: '#083344', severity: 0 },
+  wound: { id: 'wound', icon: '☄️', label: 'Impacto', short: 'HERIDA', color: '#f97316', bg: '#7c2d12', severity: 1 },
+  skull: { id: 'skull', icon: '💀', label: 'Extinción', short: 'CRÍTICO', color: '#ef4444', bg: '#450a0a', severity: 2 }
+};
+
+// Exact 12 pentagonal faces distributed cleanly around the 3D dodecahedron
+export const KU_D12_FACES = [
+  'safe', 'wound', 'safe', 'skull', 'safe', 'wound',
+  'safe', 'wound', 'safe', 'skull', 'safe', 'wound'
+];
+
+export function rollKaboomD12() {
+  const faceIndex = Math.floor(Math.random() * 12);
+  const typeId = KU_D12_FACES[faceIndex];
+  return { faceIndex, ...KU_D12_FACE_TYPES[typeId] };
+}
+
+/**
+ * Builds the 50-card official Kaboom Universe deck separated into:
+ * - safePool (41 playable cards: 20 Dinos, 15 Actions, 6 Deflect Shields)
+ * - meteorPool (8 Meteor Shower cards)
+ * - kaboomCard (1 ¡KABOOM! asteroid card placed secretly in the bottom half)
  */
 export function buildKaboomUniversePools() {
   let uid = 1;
@@ -167,16 +170,9 @@ export function buildKaboomUniversePools() {
   for (const dino of Object.values(KU_DINOS)) {
     for (let i = 0; i < 4; i++) safePool.push(make(dino));
   }
-  // 18 Action Cards
-  const actionCounts = {
-    act_laser: 4,
-    act_abduct: 4,
-    act_medkit: 4,
-    act_swap: 3,
-    act_spy: 3
-  };
-  for (const [id, count] of Object.entries(actionCounts)) {
-    for (let i = 0; i < count; i++) safePool.push(make(KU_ACTIONS[id]));
+  // 15 Authentic Action Cards (5 Laser, 5 Abduct, 5 Medkit)
+  for (const action of Object.values(KU_ACTIONS)) {
+    for (let i = 0; i < 5; i++) safePool.push(make(action));
   }
   // 6 Reaction Deflect Shields
   for (let i = 0; i < 6; i++) safePool.push(make(KU_REACTIONS.react_deflect));
