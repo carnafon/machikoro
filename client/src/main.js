@@ -1,5 +1,5 @@
 import './styles/main.css';
-import { GAMES_REGISTRY, inferGameTypeFromRoomCode } from '@shared/gamesRegistry.js';
+import { GAMES_REGISTRY, getSortedGamesList, inferGameTypeFromRoomCode } from '@shared/gamesRegistry.js';
 import { GAME_RULES } from '@shared/gameRules.js';
 import {
   CARD_COLORS,
@@ -153,9 +153,20 @@ const appState = {
   hitsterPacks: HITSTER_PACKS.map((p) => p.id),
   hitsterConfig: createDefaultHitsterConfig(safeGet('tag_name', '') || 'Jugador 1'),
 
-  // Visual showcase state
+  // Visual showcase & Home portal filter state
   previewGame: 'kingoftokyo',
-  victoryConfettiFired: false
+  victoryConfettiFired: false,
+  homeQuery: '',
+  homeCategory: 'all',
+  homeSort: 'az',
+  favoriteGames: (() => {
+    try {
+      const parsed = JSON.parse(safeGet('tag_favorite_games', '[]'));
+      return new Set(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      return new Set();
+    }
+  })()
 };
 
 // === DOM REFS ===
@@ -164,6 +175,12 @@ const worldOverlay = document.getElementById('world-overlay');
 
 const homeOverlay = document.getElementById('home-overlay');
 const homeOnlinePill = document.getElementById('home-online-pill');
+const homeSearchInput = document.getElementById('home-search-input');
+const homeSearchClear = document.getElementById('home-search-clear');
+const homeSortSelect = document.getElementById('home-sort-select');
+const btnHomeRandom = document.getElementById('btn-home-random');
+const homeFilterPills = document.getElementById('home-filter-pills');
+const homeResultsCount = document.getElementById('home-results-count');
 const gamesGrid = document.getElementById('games-grid');
 
 const lobbyOverlay = document.getElementById('lobby-overlay');
@@ -682,7 +699,7 @@ function renderRulesModalContent(gameId) {
   if (!header || !body) return;
 
   if (sel && sel.options.length === 0) {
-    for (const g of Object.values(GAMES_REGISTRY)) {
+    for (const g of getSortedGamesList('az')) {
       const opt = document.createElement('option');
       opt.value = g.id;
       opt.textContent = `${g.icon} ${g.name}`;
@@ -750,18 +767,205 @@ function closeRulesModal() {
 }
 
 // === RENDER HOME WELCOME PORTAL ("Tabletop Ander Games") ===
+const HOME_FILTERS = [
+  { id: 'all', label: '🎲 Todos' },
+  { id: 'favorites', label: '⭐ Favoritos' },
+  { id: 'estrategia', label: '♟️ Estrategia' },
+  { id: 'cartas', label: '🃏 Cartas' },
+  { id: 'party', label: '🎉 Party' },
+  { id: 'deduccion', label: '🔎 Misterio & Roles' },
+  { id: 'coop', label: '🤝 Co-op / Equipos' },
+  { id: 'clasicos', label: '🏛️ Clásicos' }
+];
+
+const HOME_GAME_META = {
+  machikoro2: { cats: ['estrategia'], kw: 'machi koro 2 bilbao dados ciudad monumentos economia', cover: '/cards/temple.jpg' },
+  trio: { cats: ['cartas', 'party', 'deduccion'], kw: 'memoria numeros sietes deduccion cartas' },
+  fujiflush: { cats: ['cartas', 'party'], kw: 'alianzas numeros cartas rapido' },
+  littletavern: { cats: ['cartas', 'party'], kw: 'taberna monedas clientes goblins pique' },
+  powerhungrypets: { cats: ['cartas', 'party', 'deduccion'], kw: 'mascotas animales rey gato love letter farol', cover: '/cards/pets/pet_10.jpg' },
+  camelup: { cats: ['party'], kw: 'camellos carreras apuestas dados piramide desierto' },
+  deadofwinter: { cats: ['estrategia', 'deduccion', 'coop'], kw: 'zombis supervivencia traidor invierno colonia' },
+  catan: { cats: ['estrategia'], kw: 'colonos isla recursos comercio madera trigo piedra ladrillo' },
+  iberia: { cats: ['estrategia'], kw: 'aventureros al tren espana portugal rutas ferrocarril' },
+  kingoftokyo: { cats: ['estrategia', 'party'], kw: 'monstruos kaiju dados energia poderes tokio' },
+  virus: { cats: ['cartas', 'party'], kw: 'organos medicinas tratamientos hospital contagio', cover: '/cards/virus/organ_wild.jpg' },
+  munchkin: { cats: ['estrategia', 'cartas', 'party'], kw: 'mazmorra rol monstruos tesoros expansiones nivel 10' },
+  bang: { cats: ['cartas', 'party', 'deduccion'], kw: 'oeste sheriff forajidos renegado cartas dados roles' },
+  sushigo: { cats: ['cartas'], kw: 'draft comida japonesa maki nigiri sashimi tempura wasabi pudin', cover: '/cards/sushi/maki3.jpg' },
+  forbiddenisland: { cats: ['estrategia', 'coop'], kw: 'isla tesoros cooperativo inundacion helicoptero' },
+  hitster: { cats: ['party', 'coop'], kw: 'musica canciones anos timeline equipos tablet fiesta' },
+  awkwardguests: { cats: ['deduccion'], kw: 'cluedo mansion misterio pistas asesino detective' },
+  splendor: { cats: ['estrategia'], kw: 'gemas diamantes zafiros esmeraldas rubies nobles renacimiento', cover: '/cards/splendor/t1_white.jpg' },
+  codenames: { cats: ['party', 'deduccion', 'coop'], kw: 'palabras equipos espias pistas asesino' },
+  explodingkittens: { cats: ['cartas', 'party'], kw: 'gatos explosivos ruleta rusa cartas nope' },
+  dixit: { cats: ['cartas', 'party'], kw: 'imaginacion ilustraciones pistas cuentacuentos creativo' },
+  mus: { cats: ['cartas', 'coop', 'clasicos'], kw: 'baraja espanola parejas 2v2 ordago grande chica pares juego' },
+  parchis: { cats: ['clasicos'], kw: 'fichas tablero dado barreras tradicional espanol' },
+  domino: { cats: ['clasicos'], kw: 'fichas doble seis tradicional mesa' },
+  oca: { cats: ['clasicos'], kw: 'tablero dado carrera espiral tradicional' },
+  continental: { cats: ['cartas', 'clasicos'], kw: 'rummy trios escaleras 7 rondas baraja' },
+  kaboom: { cats: ['cartas', 'party', 'clasicos'], kw: 'memoria cartas boca abajo cactus cambio ciego' },
+  impostor: { cats: ['party', 'deduccion'], kw: 'palabra secreta infiltrado votacion social' },
+  sevenwonders: { cats: ['estrategia', 'cartas'], kw: 'maravillas draft eras civilizacion ciencia ejercito' },
+  citadels: { cats: ['estrategia', 'cartas', 'deduccion'], kw: 'roles ocultos distritos rey asesino ladron medieval' }
+};
+
+function normalizeSearchText(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseMinDuration(label) {
+  const m = String(label || '').match(/(\d+)/);
+  return m ? Number(m[1]) : 30;
+}
+
+function saveFavoriteGames() {
+  safeSet('tag_favorite_games', JSON.stringify(Array.from(appState.favoriteGames)));
+}
+
+function toggleFavoriteGame(gameId) {
+  if (appState.favoriteGames.has(gameId)) {
+    appState.favoriteGames.delete(gameId);
+  } else {
+    appState.favoriteGames.add(gameId);
+  }
+  saveFavoriteGames();
+  renderHomeGrid();
+}
+
+function matchesHomeFilter(game, category, queryTokens) {
+  const meta = HOME_GAME_META[game.id] || { cats: [], kw: '' };
+  if (category === 'favorites') {
+    if (!appState.favoriteGames.has(game.id)) return false;
+  } else if (category !== 'all') {
+    if (!meta.cats.includes(category)) return false;
+  }
+
+  if (queryTokens.length > 0) {
+    const haystack = normalizeSearchText(
+      `${game.name} ${game.tagline} ${game.badge} ${game.playersLabel} ${game.durationLabel} ${game.id} ${meta.kw}`
+    );
+    for (const tok of queryTokens) {
+      if (!haystack.includes(tok)) return false;
+    }
+  }
+  return true;
+}
+
+function getFilteredSortedGames() {
+  const stats = appState.latestStats;
+  const queryNorm = normalizeSearchText(appState.homeQuery);
+  const queryTokens = queryNorm ? queryNorm.split(' ').filter(Boolean) : [];
+  const base = getSortedGamesList(appState.homeSort === 'za' ? 'za' : 'az');
+  const filtered = base.filter((g) => matchesHomeFilter(g, appState.homeCategory, queryTokens));
+
+  if (appState.homeSort === 'live') {
+    filtered.sort((a, b) => {
+      const la = stats?.byGame?.[a.id] || 0;
+      const lb = stats?.byGame?.[b.id] || 0;
+      if (lb !== la) return lb - la;
+      return a.name.localeCompare(b.name, 'es', { sensitivity: 'base', numeric: true });
+    });
+  } else if (appState.homeSort === 'fast') {
+    filtered.sort((a, b) => {
+      const da = parseMinDuration(a.durationLabel);
+      const db = parseMinDuration(b.durationLabel);
+      if (da !== db) return da - db;
+      return a.name.localeCompare(b.name, 'es', { sensitivity: 'base', numeric: true });
+    });
+  }
+
+  return filtered;
+}
+
+function renderHomeFilterPills() {
+  if (!homeFilterPills) return;
+  const allGames = Object.values(GAMES_REGISTRY);
+  const queryNorm = normalizeSearchText(appState.homeQuery);
+  const queryTokens = queryNorm ? queryNorm.split(' ').filter(Boolean) : [];
+
+  homeFilterPills.innerHTML = '';
+  for (const f of HOME_FILTERS) {
+    const cnt = allGames.filter((g) => matchesHomeFilter(g, f.id, queryTokens)).length;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.role = 'tab';
+    btn.setAttribute('aria-selected', String(appState.homeCategory === f.id));
+    btn.className = `home-filter-pill ${appState.homeCategory === f.id ? 'active' : ''}`;
+    btn.innerHTML = `<span>${f.label}</span><span class="pill-cnt">${cnt}</span>`;
+    btn.addEventListener('click', () => {
+      appState.homeCategory = f.id;
+      renderHomeGrid();
+    });
+    homeFilterPills.appendChild(btn);
+  }
+}
+
 function renderHomeGrid() {
   const stats = appState.latestStats;
   const totalOnline = stats?.totalPlayers || 0;
   const gameCount = Object.keys(GAMES_REGISTRY).length;
   homeOnlinePill.textContent = stats
-    ? `🟢 ${totalOnline} jugadores en línea · ${gameCount} mesas 3D activas`
+    ? `🟢 ${totalOnline} jugadores en línea · ${gameCount} juegos 3D`
     : '⏳ Conectando con Tabletop Ander Games...';
+
+  if (homeSearchClear) {
+    homeSearchClear.classList.toggle('hidden', !appState.homeQuery);
+  }
+
+  renderHomeFilterPills();
+
+  const visibleGames = getFilteredSortedGames();
+  if (homeResultsCount) {
+    const sortLabels = { az: 'A–Z', za: 'Z–A', live: 'Jugando ahora', fast: 'Más rápidos' };
+    const sortTxt = sortLabels[appState.homeSort] || 'A–Z';
+    homeResultsCount.textContent =
+      visibleGames.length === gameCount
+        ? `${gameCount} juegos · ${sortTxt}`
+        : `Mostrando ${visibleGames.length} de ${gameCount} · ${sortTxt}`;
+  }
 
   gamesGrid.innerHTML = '';
 
-  for (const game of Object.values(GAMES_REGISTRY)) {
+  if (visibleGames.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'home-empty-state';
+    const isFavEmpty = appState.homeCategory === 'favorites' && appState.favoriteGames.size === 0;
+    empty.innerHTML = `
+      <div class="home-empty-icon">${isFavEmpty ? '⭐' : '🔍'}</div>
+      <h3>${isFavEmpty ? 'Aún no tienes juegos favoritos' : 'No encontramos juegos con ese filtro'}</h3>
+      <p>${
+        isFavEmpty
+          ? 'Pulsa la estrella ☆ en cualquier juego para guardarlo aquí y tenerlo siempre a mano.'
+          : 'Prueba con otro nombre, mecánica (cartas, dados, cooperativo) o limpia los filtros activos.'
+      }</p>
+      <button type="button" class="btn-secondary" id="btn-home-reset-filters">🔄 Mostrar los ${gameCount} juegos</button>
+    `;
+    empty.querySelector('#btn-home-reset-filters')?.addEventListener('click', () => {
+      appState.homeQuery = '';
+      appState.homeCategory = 'all';
+      if (homeSearchInput) homeSearchInput.value = '';
+      renderHomeGrid();
+      homeSearchInput?.focus();
+    });
+    gamesGrid.appendChild(empty);
+    return;
+  }
+
+  for (const game of visibleGames) {
     const count = stats?.byGame?.[game.id] || 0;
+    const meta = HOME_GAME_META[game.id] || {};
+    const isFav = appState.favoriteGames.has(game.id);
+    const bannerStyle = meta.cover
+      ? `background-color:${game.accent};background-image:linear-gradient(125deg, rgba(8,12,24,0.72) 0%, rgba(8,12,24,0.34) 55%, rgba(8,12,24,0.72) 100%), url('${meta.cover}');`
+      : `background:${game.gradient};`;
+
     const card = document.createElement('div');
     card.setAttribute('role', 'button');
     card.tabIndex = 0;
@@ -769,22 +973,30 @@ function renderHomeGrid() {
     card.style.setProperty('--tile-accent', game.accent);
     card.style.setProperty('--tile-gradient', game.gradient);
     card.innerHTML = `
-      <div class="game-tile-banner" style="background:${game.gradient}">
+      <div class="game-tile-banner${meta.cover ? ' has-cover' : ''}" style="${bannerStyle}">
         <span class="game-tile-icon">${game.icon}</span>
-        <span class="game-tile-badge">${game.badge}</span>
+        <div class="game-tile-banner-right">
+          <span class="game-tile-badge">${game.badge}</span>
+          <button type="button" class="game-tile-fav-btn ${isFav ? 'is-fav' : ''}" title="${isFav ? 'Quitar de favoritos' : 'Añadir a favoritos'}" aria-label="${isFav ? 'Quitar de favoritos' : 'Añadir a favoritos'}">${isFav ? '★' : '☆'}</button>
+        </div>
       </div>
       <h3>${game.name}</h3>
-      <p>${game.tagline}</p>
+      <p title="${game.tagline.replace(/"/g, '&quot;')}">${game.tagline}</p>
       <div class="game-tile-meta">
         <span>👥 ${game.playersLabel}</span>
         <span>⏱️ ${game.durationLabel}</span>
-        <span>🟢 ${count} jugando</span>
+        <span class="${count > 0 ? 'has-live' : ''}">🟢 ${count} jugando</span>
       </div>
       <div class="game-tile-footer">
         <button type="button" class="game-tile-rules-btn" title="Ver instrucciones de ${game.name}">📖 Reglas</button>
         <div class="game-tile-cta" style="background:${game.gradient}">Jugar →</div>
       </div>
     `;
+    const favBtn = card.querySelector('.game-tile-fav-btn');
+    favBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleFavoriteGame(game.id);
+    });
     const rulesBtn = card.querySelector('.game-tile-rules-btn');
     rulesBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -806,19 +1018,79 @@ function renderHomeGrid() {
     gamesGrid.appendChild(card);
   }
 
-  // Future games teaser card
-  const teaser = document.createElement('div');
-  teaser.className = 'game-tile coming-soon';
-  teaser.innerHTML = `
-    <div class="game-tile-top">
-      <span class="game-tile-icon">✨</span>
-      <span class="game-tile-badge">PRÓXIMAMENTE</span>
-    </div>
-    <h3>Más juegos en camino</h3>
-    <p>Tabletop Ander Games está preparado para seguir añadiendo nuevos juegos de mesa 3D multijugador.</p>
-    <div class="game-tile-meta"><span>🎲 Nuevas mesas 3D próximamente</span></div>
-  `;
-  gamesGrid.appendChild(teaser);
+  // Future games teaser card (shown only when viewing the full unfiltered catalog)
+  if (!appState.homeQuery && appState.homeCategory === 'all') {
+    const teaser = document.createElement('div');
+    teaser.className = 'game-tile coming-soon';
+    teaser.innerHTML = `
+      <div class="game-tile-top">
+        <span class="game-tile-icon">✨</span>
+        <span class="game-tile-badge">PRÓXIMAMENTE</span>
+      </div>
+      <h3>Más juegos en camino</h3>
+      <p>Tabletop Ander Games está preparado para seguir añadiendo nuevos juegos de mesa 3D multijugador.</p>
+      <div class="game-tile-meta"><span>🎲 Nuevas mesas 3D próximamente</span></div>
+    `;
+    gamesGrid.appendChild(teaser);
+  }
+}
+
+function initHomePortalControls() {
+  if (homeSearchInput) {
+    homeSearchInput.addEventListener('input', () => {
+      appState.homeQuery = homeSearchInput.value;
+      renderHomeGrid();
+    });
+    homeSearchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        appState.homeQuery = '';
+        homeSearchInput.value = '';
+        renderHomeGrid();
+        homeSearchInput.blur();
+      } else if (e.key === 'Enter') {
+        const list = getFilteredSortedGames();
+        if (list.length === 1) {
+          selectGameForLobby(list[0].id);
+        }
+      }
+    });
+  }
+
+  homeSearchClear?.addEventListener('click', () => {
+    appState.homeQuery = '';
+    if (homeSearchInput) {
+      homeSearchInput.value = '';
+      homeSearchInput.focus();
+    }
+    renderHomeGrid();
+  });
+
+  homeSortSelect?.addEventListener('change', () => {
+    appState.homeSort = homeSortSelect.value || 'az';
+    renderHomeGrid();
+  });
+
+  btnHomeRandom?.addEventListener('click', () => {
+    const pool = getFilteredSortedGames();
+    const candidates = pool.length > 0 ? pool : getSortedGamesList('az');
+    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+    if (pick) {
+      showToast(`🎲 Elegido al azar: ${pick.icon} ${pick.name}`, 'info');
+      selectGameForLobby(pick.id);
+    }
+  });
+
+  // Press "/" on home portal to jump right into search
+  window.addEventListener('keydown', (e) => {
+    if (appState.screen !== 'home') return;
+    const rulesOpen = !document.getElementById('rules-modal')?.classList.contains('hidden');
+    if (rulesOpen) return;
+    const tag = document.activeElement?.tagName;
+    if (e.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+      e.preventDefault();
+      homeSearchInput?.focus();
+    }
+  });
 }
 
 function renderPublicRooms(stats) {
@@ -4847,6 +5119,7 @@ function initUI() {
   document.getElementById('btn-skip-swap').addEventListener('click', () => client.send({ type: 'swap', skip: true }));
 
   // Check if opened via direct invite link (?room=XXXX)
+  initHomePortalControls();
   renderHomeGrid();
   const params = new URLSearchParams(window.location.search);
   const invited = params.get('room');

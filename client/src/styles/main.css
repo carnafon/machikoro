@@ -2449,5 +2449,403 @@ body,
   line-height: 1.45;
 }
 
+/* ========================================================= */
+/* UPGRADED HOME PORTAL (SEARCH, FILTERS, A–Z SORT & COVERS) */
+/* ========================================================= */
+.home-shell {
+  max-width: 1180px;
+  padding: 24px 24px 22px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.home-header {
+  margin-bottom: 16px;
+}
+
+.home-header-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.home-subtitle {
+  margin: 8px auto 4px;
+  max-width: 640px;
+}
+
+.home-toolbar {
+  position: sticky;
+  top: -24px;
+  z-index: 15;
+  margin: 0 -8px 16px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: rgba(10, 16, 30, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-toolbar-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.home-search-wrap {
+  position: relative;
+  flex: 1 1 320px;
+  display: flex;
+  align-items: center;
+}
+
+.home-search-icon {
+  position: absolute;
+  left: 13px;
+  font-size: 15px;
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+.home-search-input {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1.5px solid rgba(148, 163, 184, 0.26);
+  border-radius: 13px;
+  color: #f8fafc;
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 11px 64px 11px 38px;
+  outline: none;
+  transition: border-color 0.16s, background 0.16s, box-shadow 0.16s;
+}
+
+.home-search-input::placeholder {
+  color: #94a3b8;
+}
+
+.home-search-input:focus {
+  border-color: #38bdf8;
+  background: rgba(15, 23, 42, 0.92);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+}
+
+/* Hide browser native search cancel X so our styled button is used consistently */
+.home-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.home-search-clear {
+  position: absolute;
+  right: 34px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(148, 163, 184, 0.24);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s, transform 0.14s;
+}
+
+.home-search-clear:hover {
+  background: rgba(239, 68, 68, 0.78);
+  transform: scale(1.08);
+}
+
+.home-search-kbd {
+  position: absolute;
+  right: 10px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #94a3b8;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.home-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.home-sort-select {
+  background: rgba(30, 41, 59, 0.92);
+  border: 1.5px solid rgba(148, 163, 184, 0.26);
+  border-radius: 12px;
+  color: #f8fafc;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 12px;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.16s, background 0.16s;
+}
+
+.home-sort-select:hover,
+.home-sort-select:focus {
+  border-color: #38bdf8;
+  background: rgba(15, 23, 42, 0.98);
+}
+
+.home-random-btn {
+  border: 1.5px solid rgba(250, 204, 21, 0.42);
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.24), rgba(234, 88, 12, 0.24));
+  color: #fef08a;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 14px;
+  border-radius: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.15s, background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.home-random-btn:hover {
+  transform: translateY(-1px);
+  border-color: #facc15;
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.42), rgba(234, 88, 12, 0.42));
+  box-shadow: 0 6px 18px rgba(234, 179, 8, 0.22);
+}
+
+.home-toolbar-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.home-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.home-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.14s;
+}
+
+.home-filter-pill:hover {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.48);
+  color: #ffffff;
+}
+
+.home-filter-pill.active {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(168, 85, 247, 0.28));
+  border-color: #38bdf8;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.24);
+}
+
+.home-filter-pill .pill-cnt {
+  font-size: 10.5px;
+  opacity: 0.78;
+  background: rgba(15, 23, 42, 0.55);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.home-results-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.games-grid {
+  grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+  gap: 15px;
+}
+
+/* Illustrated banner cover support for games with custom AI art */
+.game-tile-banner.has-cover {
+  background-size: cover;
+  background-position: center;
+  min-height: 82px;
+}
+
+.game-tile-banner-right {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.game-tile-fav-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(8, 12, 24, 0.56);
+  backdrop-filter: blur(6px);
+  color: #cbd5e1;
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.16s, background 0.16s, border-color 0.16s, color 0.16s;
+}
+
+.game-tile-fav-btn:hover {
+  transform: scale(1.12);
+  border-color: #facc15;
+  color: #fde047;
+  background: rgba(15, 23, 42, 0.85);
+}
+
+.game-tile-fav-btn.is-fav {
+  color: #facc15;
+  border-color: rgba(250, 204, 21, 0.82);
+  background: rgba(113, 63, 18, 0.72);
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.35);
+}
+
+.game-tile h3 {
+  font-size: 19.5px;
+  letter-spacing: -0.01em;
+}
+
+.game-tile p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 54px;
+}
+
+.game-tile-meta {
+  gap: 6px;
+}
+
+.game-tile-meta span {
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  padding: 3px 7px;
+  border-radius: 8px;
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
+.game-tile-meta span.has-live {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #86efac;
+}
+
+.home-empty-state {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 38px 20px;
+  border-radius: 20px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1.5px dashed rgba(148, 163, 184, 0.32);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.home-empty-icon {
+  font-size: 40px;
+  opacity: 0.9;
+}
+
+.home-empty-state h3 {
+  margin: 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 19px;
+  color: #f8fafc;
+}
+
+.home-empty-state p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #94a3b8;
+  max-width: 420px;
+}
+
+@media (max-width: 700px) {
+  .home-shell {
+    padding: 18px 14px 18px;
+    border-radius: 20px;
+  }
+  .home-toolbar {
+    top: -18px;
+    margin: 0 -2px 14px;
+    padding: 10px 10px;
+  }
+  .home-search-kbd {
+    display: none;
+  }
+  .home-search-clear {
+    right: 10px;
+  }
+  .home-search-input {
+    padding-right: 40px;
+    font-size: 13.5px;
+  }
+  .home-toolbar-actions {
+    width: 100%;
+  }
+  .home-sort-select {
+    flex: 1;
+  }
+  .home-filter-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .home-filter-pills::-webkit-scrollbar {
+    display: none;
+  }
+  .games-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
 
 

@@ -35,12 +35,59 @@
       <div id="home-overlay" class="overlay-screen">
         <div class="home-shell">
           <div class="home-header">
-            <div class="lobby-badge">🎲 CLUB DE JUEGOS DE MESA 3D · MULTIJUGADOR</div>
+            <div class="home-header-badges">
+              <div class="lobby-badge" style="margin:0;">🎲 CLUB DE JUEGOS DE MESA 3D · MULTIJUGADOR</div>
+              <div id="home-online-pill" class="home-online-pill">🟢 Conectando con el servidor...</div>
+            </div>
             <h1 class="home-title">Tabletop <span>Ander Games</span></h1>
             <p class="home-subtitle">
-              Elige tu juego de mesa favorito, invita a tus amigos con un enlace o reta a nuestros bots IA desde PC o móvil.
+              30 juegos de mesa 3D listos al instante: elige tu favorito, invita a tus amigos con un enlace o reta a nuestros bots IA desde PC o móvil.
             </p>
-            <div id="home-online-pill" class="home-online-pill">🟢 Conectando con el servidor...</div>
+          </div>
+
+          <!-- Sticky Search, Sort, Quick Room Join & Category Filters -->
+          <div class="home-toolbar" role="search" aria-label="Buscar y filtrar juegos">
+            <div class="home-toolbar-top">
+              <div class="home-search-wrap">
+                <span class="home-search-icon" aria-hidden="true">🔍</span>
+                <input
+                  id="home-search-input"
+                  class="home-search-input"
+                  type="search"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Buscar juego por nombre, temática o mecánica (ej. Virus, Catán, cartas, dados)..."
+                  aria-label="Buscar juegos"
+                />
+                <button
+                  type="button"
+                  id="home-search-clear"
+                  class="home-search-clear hidden"
+                  title="Limpiar búsqueda (Esc)"
+                  aria-label="Limpiar búsqueda"
+                >
+                  ✕
+                </button>
+                <span class="home-search-kbd" aria-hidden="true">/</span>
+              </div>
+
+              <div class="home-toolbar-actions">
+                <select id="home-sort-select" class="home-sort-select" aria-label="Ordenar juegos">
+                  <option value="az">🔤 Orden: A → Z</option>
+                  <option value="za">🔤 Orden: Z → A</option>
+                  <option value="live">🟢 Jugando ahora</option>
+                  <option value="fast">⏱️ Más rápidos</option>
+                </select>
+                <button type="button" id="btn-home-random" class="home-random-btn" title="Elegir un juego al azar de la lista actual">
+                  🎲 Aleatorio
+                </button>
+              </div>
+            </div>
+
+            <div class="home-toolbar-bottom">
+              <div id="home-filter-pills" class="home-filter-pills" role="tablist" aria-label="Categorías de juegos"></div>
+              <div id="home-results-count" class="home-results-count"></div>
+            </div>
           </div>
 
           <div id="games-grid" class="games-grid"></div>

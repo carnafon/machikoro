@@ -314,7 +314,7 @@ export const GAMES_REGISTRY = {
     id: 'explodingkittens',
     name: 'Exploding Kittens',
     tagline: 'Ruleta rusa gatuna en 3D: juega Nope, Ataque, Saltar o Ver el Futuro, desactiva los gatitos explosivos y sé el último en pie.',
-    badge: '3D · PARTY & SUPERAVIVENCIA',
+    badge: '3D · PARTY & SUPERVIVENCIA',
     playersLabel: '2–5 jugadores',
     durationLabel: '10–15 min',
     icon: '💣',
@@ -487,6 +487,12 @@ export const GAMES_REGISTRY = {
     available: true
   }
 };
+
+export function getSortedGamesList(direction = 'az') {
+  const list = Object.values(GAMES_REGISTRY);
+  list.sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base', numeric: true }));
+  return direction === 'za' ? list.reverse() : list;
+}
 
 export function inferGameTypeFromRoomCode(code) {
   const upper = String(code || '').trim().toUpperCase();
