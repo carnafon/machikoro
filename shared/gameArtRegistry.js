@@ -32,8 +32,13 @@ export const GAME_ART_SETS = {
   // 31 unique artworks covering 7 Treasure/Action cards + 24 Forbidden Island tiles
   island: new Set([]),
 
-  // 25 unique artworks covering 18 Bang! cards + 7 Gunslinger character portraits (char_<id>)
-  bang: new Set([]),
+  // 25 unique artworks covering 18 Bang! cards + 7 Gunslinger character portraits (25/25 complete)
+  bang: new Set([
+    'bang', 'missed', 'beer', 'saloon', 'stagecoach', 'wells_fargo',
+    'gatling', 'indians', 'panic', 'cat_balou', 'duel', 'barrel',
+    'mustang', 'scope', 'volcanic', 'schofield', 'remington', 'winchester',
+    'char_willy', 'char_bart', 'char_calamity', 'char_paul', 'char_rose', 'char_slab', 'char_suzy'
+  ]),
 
   // 36 unique artworks covering 6 Kaiju portraits (monster_<id>) + 30 Power Cards
   tokyo: new Set([]),
