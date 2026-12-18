@@ -4,6 +4,8 @@ import {
   getFujiCardStyle,
   getFujiSeatTransforms
 } from '@shared/fujiCards.js';
+import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+import { loadArtImage, drawCoverImage } from './ArtTextureFactory.js';
 import {
   createSkyDome,
   AmbientParticleField,
@@ -164,7 +166,48 @@ function createFujiFrontMaterial(value) {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
+
+  const artUrl = getGameArtUrl('fuji', `fuji_${value}`);
+  if (artUrl) {
+    loadArtImage(artUrl, (img) => {
+      const fx = 22;
+      const fy = 68;
+      const fw = 212;
+      const fh = 152;
+      ctx.save();
+      drawRoundedRect(ctx, fx, fy, fw, fh, 12);
+      ctx.clip();
+      drawCoverImage(ctx, img, fx, fy, fw, fh);
+
+      // Subtle bottom contrast strip inside frame for big card value
+      const scrim = ctx.createLinearGradient(0, fy + fh - 56, 0, fy + fh);
+      scrim.addColorStop(0, 'rgba(9, 13, 22, 0)');
+      scrim.addColorStop(1, 'rgba(9, 13, 22, 0.85)');
+      ctx.fillStyle = scrim;
+      ctx.fillRect(fx, fy + fh - 56, fw, 56);
+      ctx.restore();
+
+      drawRoundedRect(ctx, fx, fy, fw, fh, 12);
+      ctx.strokeStyle = st.border;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // Crisp centered card strength number over lower art rim
+      ctx.save();
+      ctx.fillStyle = value >= 16 ? '#fef08a' : '#ffffff';
+      ctx.shadowColor = 'rgba(0,0,0,0.92)';
+      ctx.shadowBlur = 8;
+      ctx.font = '800 44px "Space Grotesk", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(value), 128, fy + fh - 22);
+      ctx.restore();
+
+      tex.needsUpdate = true;
+    });
+  }
+
   return new THREE.MeshStandardMaterial({
     map: tex,
     roughness: value >= 16 ? 0.16 : 0.25,

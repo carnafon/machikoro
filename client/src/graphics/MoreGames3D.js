@@ -1,5 +1,15 @@
 import * as THREE from 'three';
 import { PARCHIS_COLORS, OCA_GEESE, OCA_SPECIALS, CITADELS_DISTRICT_COLORS } from '@shared/classicGamesData.js';
+import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+import {
+  createArtTileMaterial,
+  createTableMedallionMaterial,
+  createFlatArtMesh,
+  createStandeeArtMesh
+} from './ArtTextureFactory.js';
+
+const EK_SEAT_CATS = ['cat_taco', 'cat_melon', 'cat_beard', 'cat_rainbow', 'nope', 'skip'];
+const WONDERS_FALLBACK = ['babylon', 'alexandria', 'rhodes', 'gizah', 'ephesus', 'olympia', 'halicarnassus'];
 
 function makeDominoMat(a, b) {
   const c = document.createElement('canvas');
@@ -47,55 +57,115 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
 
   switch (g.gameType) {
     case 'explodingkittens': {
-      // Giant Glowing Ticking Cat Bomb in Center!
+      // Giant Glowing Ticking Cat Bomb + Illustrated Draw Deck & Top Discard Card!
       const bomb = new THREE.Group();
       const sphere = new THREE.Mesh(
-        new THREE.SphereGeometry(3.2, 24, 20),
+        new THREE.SphereGeometry(2.6, 24, 20),
         new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.35, metalness: 0.5 })
       );
       const fuse = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.18, 1.8, 10),
+        new THREE.CylinderGeometry(0.16, 0.16, 1.5, 10),
         new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xef4444, emissiveIntensity: 0.9 })
       );
-      fuse.position.y = 3.5;
+      fuse.position.y = 2.9;
       const spark = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.7, 0),
+        new THREE.OctahedronGeometry(0.6, 0),
         new THREE.MeshBasicMaterial({ color: 0xfacc15 })
       );
-      spark.position.y = 4.6;
+      spark.position.y = 3.85;
       bomb.add(sphere, fuse, spark);
-      bomb.position.set(0, 3.3, 0);
+      bomb.position.set(0, 2.8, -4.2);
       dynamicGroup.add(bomb);
       spinners.push(bomb);
 
+      // Illustrated Draw Deck Stack
+      const deckMat = createArtTileMaterial({
+        cacheKey: `ek:deck:${g.deckCount ?? 20}`,
+        artUrl: getGameArtUrl('ek', 'explode'),
+        width: 300,
+        height: 390,
+        title: 'MAZO',
+        subtitle: `🃏 ${g.deckCount ?? 20} cartas`,
+        emoji: '💣',
+        borderColor: '#ef4444',
+        bgColor: '#450a0a'
+      });
+      const deckMesh = createFlatArtMesh(3.6, 1.1, 4.7, deckMat, 0x7f1d1d);
+      deckMesh.position.set(-3.0, 0.9, 2.4);
+      deckMesh.castShadow = true;
+      dynamicGroup.add(deckMesh);
+
+      // Illustrated Top Discard Card
+      const topCard = g.topDiscard || { id: 'defuse', name: 'Desactivar', emoji: '🔧', color: '#22c55e' };
+      const discMat = createArtTileMaterial({
+        cacheKey: `ek:disc:${topCard.id || 'defuse'}`,
+        artUrl: getGameArtUrl('ek', topCard.id || 'defuse'),
+        width: 300,
+        height: 390,
+        title: topCard.name || 'Descarte',
+        emoji: topCard.emoji || '🐱',
+        borderColor: topCard.color || '#22c55e',
+        bgColor: '#1c1917'
+      });
+      const discMesh = createFlatArtMesh(3.6, 0.35, 4.7, discMat, 0x292524);
+      discMesh.position.set(3.0, 0.56, 2.4);
+      discMesh.rotation.y = 0.12;
+      discMesh.castShadow = true;
+      dynamicGroup.add(discMesh);
+
       players.forEach((p, i) => {
         const a = (i / Math.max(1, players.length)) * Math.PI * 2;
-        const totem = new THREE.Mesh(
-          new THREE.CylinderGeometry(1.1, 1.35, p.alive ? 2.4 : 0.4, 14),
-          new THREE.MeshStandardMaterial({ color: p.alive ? p.color : 0x334155, emissive: p.alive ? p.color : 0x000000, emissiveIntensity: 0.25 })
-        );
-        totem.position.set(Math.sin(a) * 13.5, p.alive ? 1.4 : 0.4, Math.cos(a) * 13.5);
-        dynamicGroup.add(totem);
+        const catId = EK_SEAT_CATS[i % EK_SEAT_CATS.length];
+        const seatMat = createArtTileMaterial({
+          cacheKey: `ek:seat:${catId}:${p.alive ? 1 : 0}`,
+          artUrl: getGameArtUrl('ek', catId),
+          width: 240,
+          height: 300,
+          title: p.name || `Gato ${i + 1}`,
+          subtitle: p.alive ? '😼 Vivo' : '💥 Boom',
+          emoji: '🐱',
+          borderColor: p.alive ? p.color || '#f97316' : '#475569',
+          bgColor: '#1c1917',
+          tintOverlay: p.alive ? null : 'rgba(15, 23, 42, 0.68)'
+        });
+        const standee = createStandeeArtMesh(2.9, 3.6, 0.18, seatMat, 0x292524);
+        standee.position.set(Math.sin(a) * 14.0, p.alive ? 2.15 : 0.45, Math.cos(a) * 14.0);
+        standee.lookAt(0, standee.position.y, 0);
+        if (!p.alive) standee.rotation.x = Math.PI / 2;
+        standee.castShadow = true;
+        dynamicGroup.add(standee);
       });
       break;
     }
 
     case 'dixit': {
-      // Surreal Floating Art Frames + Rabbit Score Track!
+      // Surreal Floating Illustrated Dixit Art Frames + Rabbit Score Track!
       const cards = g.tableCards?.length ? g.tableCards : [
-        { title: 'Sueño', emoji: '🌙✨', bg: '#312e81', accent: '#c084fc' },
-        { title: 'Viaje', emoji: '⛵☁️', bg: '#0c4a6e', accent: '#38bdf8' },
-        { title: 'Magia', emoji: '🦋🔥', bg: '#7c2d12', accent: '#fb923c' },
-        { title: 'Secreto', emoji: '🗝️🌳', bg: '#14532d', accent: '#facc15' }
+        { id: 'd01', title: 'Reloj de Lunas', emoji: '🌙✨', bg: '#312e81', accent: '#c084fc' },
+        { id: 'd02', title: 'Barco de Nubes', emoji: '⛵☁️', bg: '#0c4a6e', accent: '#38bdf8' },
+        { id: 'd07', title: 'Mariposa de Fuego', emoji: '🦋🔥', bg: '#7c2d12', accent: '#fb923c' },
+        { id: 'd16', title: 'Bosque Encantado', emoji: '🗝️🌳', bg: '#14532d', accent: '#facc15' }
       ];
+      const spacing = cards.length > 5 ? 4.3 : 5.1;
       cards.forEach((c, idx) => {
-        const x = (idx - (cards.length - 1) / 2) * 5.0;
-        const mat = makeLabelMaterial(c.title.slice(0, 14), c.emoji, c.bg, c.accent);
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.25, 5.4), mat);
-        frame.position.set(x, 1.6, 0);
-        frame.rotation.x = -0.25;
+        const x = (idx - (cards.length - 1) / 2) * spacing;
+        const artUrl = c.id ? getGameArtUrl('dixit', c.id) : null;
+        const mat = createArtTileMaterial({
+          cacheKey: `dixit:frame:${c.id || c.title}`,
+          artUrl,
+          width: 340,
+          height: 440,
+          title: c.title || '',
+          emoji: c.emoji || '🎨',
+          borderColor: c.accent || '#c084fc',
+          bgColor: c.bg || '#1e1b4b'
+        });
+        const frame = createFlatArtMesh(4.2, 0.24, 5.5, mat, 0x312e81);
+        frame.position.set(x, 2.0, 0);
+        frame.rotation.x = -0.45;
+        frame.castShadow = true;
         dynamicGroup.add(frame);
-        floaters.push({ mesh: frame, baseY: 1.6, phase: idx * 0.9 });
+        floaters.push({ mesh: frame, baseY: 2.0, phase: idx * 0.9 });
       });
       players.forEach((p, i) => {
         const prog = Math.min(1, (p.score || 0) / (g.targetScore || 25));
@@ -104,14 +174,14 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
           new THREE.ConeGeometry(0.85, 2.2, 12),
           new THREE.MeshStandardMaterial({ color: p.color, emissive: p.color, emissiveIntensity: 0.3 })
         );
-        bunny.position.set(Math.sin(a) * 14.5, 1.3, Math.cos(a) * 14.5);
+        bunny.position.set(Math.sin(a) * 14.8, 1.3, Math.cos(a) * 14.8);
         dynamicGroup.add(bunny);
       });
       break;
     }
 
     case 'mus': {
-      // Classic Spanish Green Tapete + Golden Amarracos Bowl + 4 Fanned Hands!
+      // Classic Spanish Green Tapete + Golden Amarracos Bowl + 4 Illustrated Card Fans!
       const bowl = new THREE.Mesh(
         new THREE.TorusGeometry(2.6, 0.45, 12, 28),
         new THREE.MeshStandardMaterial({ color: 0xca8a04, metalness: 0.7, roughness: 0.3 })
@@ -130,16 +200,22 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
         bean.position.set(Math.cos(a) * 1.1, 0.65, Math.sin(a) * 1.1);
         dynamicGroup.add(bean);
       }
-      // 4 Seat card fans (2v2 cross)
+      // 4 Seat card fans (2v2 cross) with ornate Mus artwork backs!
       for (let s = 0; s < 4; s++) {
         const a = (s / 4) * Math.PI * 2;
-        const col = s % 2 === 0 ? 0xef4444 : 0x38bdf8;
+        const borderHex = s % 2 === 0 ? '#ef4444' : '#38bdf8';
+        const cardMat = createArtTileMaterial({
+          cacheKey: `mus:cardBack:${s % 2}`,
+          artUrl: getGameArtUrl('covers', 'mus'),
+          width: 224,
+          height: 320,
+          borderColor: borderHex,
+          bgColor: '#14532d',
+          fullBleed: true
+        });
         for (let ci = 0; ci < 4; ci++) {
           const sub = a + (ci - 1.5) * 0.14;
-          const card = new THREE.Mesh(
-            new THREE.BoxGeometry(1.7, 0.14, 2.5),
-            new THREE.MeshStandardMaterial({ color: col, roughness: 0.35 })
-          );
+          const card = createFlatArtMesh(1.85, 0.14, 2.65, cardMat, s % 2 === 0 ? 0x7f1d1d : 0x0c4a6e);
           card.position.set(Math.sin(sub) * 11.5, 0.6, Math.cos(sub) * 11.5);
           card.rotation.y = sub;
           dynamicGroup.add(card);
@@ -149,7 +225,7 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
     }
 
     case 'parchis': {
-      // Authentic 3D Parchís Board: 4 Colored Corner Bases + 68-Tile Circuit + Center Meta!
+      // Authentic 3D Parchís Board: 4 Colored Corner Bases + 68-Tile Circuit + Illustrated Center Meta!
       const basePos = [[-10, 10], [10, 10], [10, -10], [-10, -10]];
       PARCHIS_COLORS.forEach((c, idx) => {
         const [bx, bz] = basePos[idx];
@@ -160,11 +236,18 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
         home.position.set(bx, 0.4, bz);
         dynamicGroup.add(home);
       });
-      // Center Meta Star
-      const meta = new THREE.Mesh(
-        new THREE.BoxGeometry(4.8, 0.45, 4.8),
-        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.25 })
-      );
+      // Center Illustrated Meta Star
+      const metaTopMat = createArtTileMaterial({
+        cacheKey: 'parchis:metaArt',
+        artUrl: getGameArtUrl('covers', 'parchis'),
+        width: 320,
+        height: 320,
+        title: 'META',
+        emoji: '🎲',
+        borderColor: '#facc15',
+        bgColor: '#713f12'
+      });
+      const meta = createFlatArtMesh(5.2, 0.45, 5.2, metaTopMat, 0xca8a04);
       meta.position.set(0, 0.48, 0);
       dynamicGroup.add(meta);
 
@@ -235,10 +318,20 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
     }
 
     case 'oca': {
-      // Iconic 3D Spiral Goose Board (1 -> 63) with Golden Geese & Garden Center!
+      // Iconic 3D Spiral Goose Board (1 -> 63) with Illustrated Goose Garden Center!
+      const gardenSide = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.5 });
+      const gardenTop = createTableMedallionMaterial({
+        cacheKey: 'oca:gardenArt',
+        artUrl: getGameArtUrl('covers', 'oca'),
+        baseHex: '#15803d',
+        rimHex: '#facc15',
+        artOpacity: 0.94,
+        size: 384,
+        roughness: 0.35
+      });
       const garden = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.0, 3.2, 0.55, 24),
-        new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x15803d, emissiveIntensity: 0.35 })
+        new THREE.CylinderGeometry(3.4, 3.6, 0.55, 32),
+        [gardenSide, gardenTop, gardenSide]
       );
       garden.position.set(0, 0.55, 0);
       dynamicGroup.add(garden);
@@ -276,11 +369,32 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
     }
 
     case 'continental': {
-      // Deck + Discard + 3D Table Melds (Trios & Runs)
-      const deckMesh = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.6, 4.0), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 }));
-      deckMesh.position.set(-3, 1.0, 0);
-      const discMesh = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.6, 4.0), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }));
-      discMesh.position.set(3, 0.6, 0);
+      // Illustrated Casino Deck + Discard + 3D Table Melds (Trios & Runs)
+      const deckTop = createArtTileMaterial({
+        cacheKey: 'continental:deckArt',
+        artUrl: getGameArtUrl('covers', 'continental'),
+        width: 260,
+        height: 360,
+        title: 'CONTINENTAL',
+        subtitle: 'Mazo',
+        emoji: '🃏',
+        borderColor: '#38bdf8',
+        bgColor: '#0c4a6e'
+      });
+      const deckMesh = createFlatArtMesh(3.2, 1.5, 4.4, deckTop, 0x0c4a6e);
+      deckMesh.position.set(-3.2, 1.0, 0);
+      const discTop = createArtTileMaterial({
+        cacheKey: 'continental:discArt',
+        artUrl: getGameArtUrl('covers', 'continental'),
+        width: 260,
+        height: 360,
+        title: 'DESCARTE',
+        emoji: '♠️',
+        borderColor: '#facc15',
+        bgColor: '#1e293b'
+      });
+      const discMesh = createFlatArtMesh(3.2, 0.55, 4.4, discTop, 0x334155);
+      discMesh.position.set(3.2, 0.6, 0);
       dynamicGroup.add(deckMesh, discMesh);
 
       (g.tableMelds || []).slice(0, 12).forEach((m, idx) => {
@@ -295,10 +409,20 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
     }
 
     case 'kaboom': {
-      // Glowing Neon KABOOM Button in Center + Each Player's 2x2 Hidden Card Grid!
+      // Glowing Neon Illustrated KABOOM Button in Center + Each Player's 2x2 Card Grid!
+      const coreSide = new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0xdb2777, emissiveIntensity: 0.55, roughness: 0.25 });
+      const coreTop = createTableMedallionMaterial({
+        cacheKey: 'kaboom:coreArt',
+        artUrl: getGameArtUrl('covers', 'kaboom'),
+        baseHex: '#701a75',
+        rimHex: '#f472b6',
+        artOpacity: 0.94,
+        size: 320,
+        roughness: 0.25
+      });
       const core = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.0, 3.3, 0.9, 28),
-        new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0xdb2777, emissiveIntensity: 0.6, roughness: 0.25 })
+        new THREE.CylinderGeometry(3.3, 3.6, 0.9, 32),
+        [coreSide, coreTop, coreSide]
       );
       core.position.set(0, 0.85, 0);
       dynamicGroup.add(core);
@@ -308,14 +432,25 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
         const a = (idx / Math.max(1, players.length)) * Math.PI * 2;
         const cx = Math.sin(a) * 13.0;
         const cz = Math.cos(a) * 13.0;
+        const backMat = createArtTileMaterial({
+          cacheKey: `kaboom:back:${p.color || idx}`,
+          artUrl: getGameArtUrl('covers', 'kaboom'),
+          width: 224,
+          height: 300,
+          borderColor: p.color || '#ec4899',
+          bgColor: '#500724',
+          fullBleed: true
+        });
         for (let ci = 0; ci < 4; ci++) {
-          const ox = (ci % 2 === 0 ? -1.1 : 1.1);
-          const oz = (ci < 2 ? -1.4 : 1.4);
+          const ox = (ci % 2 === 0 ? -1.15 : 1.15);
+          const oz = (ci < 2 ? -1.45 : 1.45);
           const cObj = p.cards?.[ci];
-          const card = new THREE.Mesh(
-            new THREE.BoxGeometry(1.7, 0.16, 2.3),
-            new THREE.MeshStandardMaterial({ color: cObj && !cObj.hidden ? 0xf8fafc : p.color, roughness: 0.35 })
-          );
+          const card = cObj && !cObj.hidden
+            ? new THREE.Mesh(
+                new THREE.BoxGeometry(1.8, 0.16, 2.4),
+                makeLabelMaterial(cObj.label || String(cObj.value ?? '?'), 'Vista', '#f8fafc', p.color || '#ec4899', '#0f172a')
+              )
+            : createFlatArtMesh(1.8, 0.16, 2.4, backMat, 0x500724);
           card.position.set(cx + ox, 0.55, cz + oz);
           dynamicGroup.add(card);
         }
@@ -324,14 +459,23 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
     }
 
     case 'impostor': {
-      // Secret Red Dossier Centerpiece + Suspect Circle!
-      const folder = new THREE.Mesh(
-        new THREE.BoxGeometry(5.2, 0.45, 3.8),
-        makeLabelMaterial(g.category || 'SECRETO', '🎭 EL IMPOSTOR', '#4c0519', '#f43f5e')
-      );
-      folder.position.set(0, 1.5, 0);
+      // Illustrated Secret Masquerade Dossier Centerpiece + Suspect Circle!
+      const folderMat = createArtTileMaterial({
+        cacheKey: `impostor:dossier:${g.category || 'SECRETO'}`,
+        artUrl: getGameArtUrl('covers', 'impostor'),
+        width: 420,
+        height: 300,
+        title: g.category || 'PALABRA SECRETA',
+        subtitle: '🎭 EL IMPOSTOR',
+        emoji: '🎭',
+        borderColor: '#f43f5e',
+        bgColor: '#4c0519'
+      });
+      const folder = createFlatArtMesh(6.2, 0.45, 4.4, folderMat, 0x4c0519);
+      folder.position.set(0, 1.4, 0);
+      folder.castShadow = true;
       dynamicGroup.add(folder);
-      floaters.push({ mesh: folder, baseY: 1.5, phase: 0 });
+      floaters.push({ mesh: folder, baseY: 1.4, phase: 0 });
 
       players.forEach((p, idx) => {
         const a = (idx / Math.max(1, players.length)) * Math.PI * 2;
@@ -346,9 +490,9 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
     }
 
     case 'sevenwonders': {
-      // Ancient Marble Age Pedestal + 3D Rising Wonders around the Table!
+      // Ancient Marble Age Pedestal + Illustrated Wonder Boards & Built Cards around the Table!
       const sun = new THREE.Mesh(
-        new THREE.OctahedronGeometry(2.6, 0),
+        new THREE.OctahedronGeometry(2.3, 0),
         new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.45, metalness: 0.7, roughness: 0.2 })
       );
       sun.position.set(0, 3.2, 0);
@@ -357,43 +501,113 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
 
       players.forEach((p, idx) => {
         const a = (idx / Math.max(1, players.length)) * Math.PI * 2;
+        const wId = p.wonder?.id || WONDERS_FALLBACK[idx % WONDERS_FALLBACK.length];
         const stage = p.wonderStage || 0;
-        const h = 1.4 + stage * 1.4;
+
+        // Illustrated Ancient Wonder Board Plaque!
+        const wMat = createArtTileMaterial({
+          cacheKey: `7w:wonder:${wId}:s${stage}`,
+          artUrl: getGameArtUrl('sevenwonders', `w_${wId}`),
+          width: 420,
+          height: 280,
+          title: p.wonder?.name || wId.toUpperCase(),
+          subtitle: `🏛️ Maravilla Fase ${stage}/3`,
+          emoji: p.wonder?.emoji || '🏛️',
+          borderColor: p.wonder?.color || p.color || '#f59e0b',
+          bgColor: '#291d12',
+          topRightBadge: `${stage}/3`
+        });
+        const wBoard = createFlatArtMesh(5.8, 0.28, 3.85, wMat, 0x78350f);
+        wBoard.position.set(Math.sin(a) * 13.8, 0.52, Math.cos(a) * 13.8);
+        wBoard.rotation.y = a;
+        wBoard.castShadow = true;
+        dynamicGroup.add(wBoard);
+
+        // Rising 3D Monument Cone behind Wonder Board
+        const h = 1.2 + stage * 1.1;
         const monument = new THREE.Mesh(
-          new THREE.ConeGeometry(2.2, h, 4),
-          new THREE.MeshStandardMaterial({ color: p.wonder?.color || p.color, roughness: 0.45, metalness: 0.25 })
+          new THREE.ConeGeometry(1.3, h, 4),
+          new THREE.MeshStandardMaterial({ color: p.wonder?.color || p.color, roughness: 0.42, metalness: 0.3 })
         );
-        monument.position.set(Math.sin(a) * 13.5, h / 2 + 0.35, Math.cos(a) * 13.5);
+        monument.position.set(Math.sin(a) * 17.2, h / 2 + 0.38, Math.cos(a) * 17.2);
         dynamicGroup.add(monument);
+
+        // Up to 5 Illustrated Built Cards fanned in front of the Wonder Board
+        const built = (p.built || []).slice(-5);
+        built.forEach((b, bi) => {
+          const sub = a + (bi - (built.length - 1) / 2) * 0.16;
+          const bArt = getGameArtUrl('sevenwonders', b.id);
+          const bMat = createArtTileMaterial({
+            cacheKey: `7w:built:${b.id || bi}`,
+            artUrl: bArt,
+            width: 224,
+            height: 288,
+            title: b.name || b.id || 'Edificio',
+            emoji: '🏛️',
+            borderColor: '#f59e0b',
+            bgColor: '#291d12'
+          });
+          const card = createFlatArtMesh(1.9, 0.18, 2.45, bMat, 0x451a03);
+          card.position.set(Math.sin(sub) * 9.3, 0.48, Math.cos(sub) * 9.3);
+          card.rotation.y = sub;
+          dynamicGroup.add(card);
+        });
       });
       break;
     }
 
     case 'citadels': {
-      // Golden Royal Crown Centerpiece + Medieval Colored District Towers!
+      // Golden Royal Crown + Illustrated King Plaque + Medieval Illustrated District Tiles!
       const crown = new THREE.Mesh(
-        new THREE.TorusGeometry(2.4, 0.45, 12, 24),
+        new THREE.TorusGeometry(2.3, 0.4, 12, 24),
         new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.4, metalness: 0.85, roughness: 0.2 })
       );
       crown.rotation.x = Math.PI / 2;
-      crown.position.set(0, 2.2, 0);
+      crown.position.set(0, 2.9, 0);
       dynamicGroup.add(crown);
       spinners.push(crown);
 
+      const courtMat = createTableMedallionMaterial({
+        cacheKey: 'citadels:courtArt',
+        artUrl: getGameArtUrl('citadels', 'role_4'),
+        baseHex: '#2e1065',
+        rimHex: '#facc15',
+        artOpacity: 0.92,
+        size: 320
+      });
+      const courtSide = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.4 });
+      const court = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.2, 3.5, 0.35, 28),
+        [courtSide, courtMat, courtSide]
+      );
+      court.position.set(0, 0.5, 0);
+      dynamicGroup.add(court);
+
       players.forEach((p, idx) => {
         const a = (idx / Math.max(1, players.length)) * Math.PI * 2;
-        const cx = Math.sin(a) * 13.5;
-        const cz = Math.cos(a) * 13.5;
         const city = p.city || [];
         city.forEach((d, di) => {
-          const h = 0.8 + (d.cost || 2) * 0.45;
+          const sub = a + (di - (city.length - 1) / 2) * 0.19;
+          const r = di < 4 ? 13.0 : 16.2;
           const col = CITADELS_DISTRICT_COLORS[d.color]?.hex || '#94a3b8';
-          const tower = new THREE.Mesh(
-            new THREE.BoxGeometry(1.15, h, 1.15),
-            new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 })
-          );
-          tower.position.set(cx + ((di % 4) - 1.5) * 1.3, h / 2 + 0.35, cz + Math.floor(di / 4) * 1.3);
-          dynamicGroup.add(tower);
+          const dArt = d.id ? getGameArtUrl('citadels', `d_${d.id}`) : null;
+          const dMat = createArtTileMaterial({
+            cacheKey: `citadels:dist:${d.id || d.color}:${d.cost || 2}`,
+            artUrl: dArt,
+            width: 256,
+            height: 320,
+            title: d.name || 'Distrito',
+            subtitle: `🪙 ${d.cost || 2}`,
+            emoji: '🏰',
+            borderColor: col,
+            bgColor: '#1e1b4b',
+            topRightBadge: `${d.cost || 2}`
+          });
+          const tile = createFlatArtMesh(2.35, 0.25 + (d.cost || 2) * 0.08, 2.95, dMat, 0x1e1b4b);
+          tile.position.set(Math.sin(sub) * r, 0.52, Math.cos(sub) * r);
+          tile.rotation.y = sub;
+          tile.castShadow = true;
+          dynamicGroup.add(tile);
         });
       });
       break;

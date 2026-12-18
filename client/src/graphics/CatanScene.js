@@ -5,11 +5,22 @@ import {
   CATAN_TOPOLOGY,
   HEX_RADIUS
 } from '@shared/catanBoard.js';
+import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+import { createTableMedallionMaterial } from './ArtTextureFactory.js';
 import {
   createSkyDome,
   AmbientParticleField,
   SparkleBurstSystem
 } from './SceneAtmosphere.js';
+
+const CATAN_HEX_ART = {
+  forest: ['catan', 'res_wood'],
+  hills: ['catan', 'res_brick'],
+  pasture: ['catan', 'res_sheep'],
+  fields: ['catan', 'res_wheat'],
+  mountains: ['catan', 'res_ore'],
+  desert: ['camel', 'tile_mirage']
+};
 
 function makeCanvas(w, h) {
   const canvas = document.createElement('canvas');
@@ -279,7 +290,21 @@ export class CatanScene {
 
     for (const h of hexes) {
       const tDef = CATAN_TERRAINS[h.terrain] || CATAN_TERRAINS.desert;
-      const topMat = new THREE.MeshStandardMaterial({ color: tDef.top, roughness: 0.72 });
+      const artPair = CATAN_HEX_ART[h.terrain] || CATAN_HEX_ART.desert;
+      const hexArtUrl = artPair ? getGameArtUrl(artPair[0], artPair[1]) : null;
+      const topHexStr = typeof tDef.top === 'number' ? '#' + tDef.top.toString(16).padStart(6, '0') : tDef.top || '#d4a373';
+      const topMat = hexArtUrl
+        ? createTableMedallionMaterial({
+            cacheKey: `catan:hex:${h.terrain}`,
+            artUrl: hexArtUrl,
+            baseHex: topHexStr,
+            rimHex: topHexStr,
+            artOpacity: 0.9,
+            size: 384,
+            roughness: 0.68,
+            metalness: 0.05
+          })
+        : new THREE.MeshStandardMaterial({ color: tDef.top, roughness: 0.72 });
       const tile = new THREE.Mesh(hexGeo, [sideMat, topMat, sideMat]);
       tile.position.set(h.x, 0.25, h.z);
       tile.receiveShadow = true;

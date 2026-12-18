@@ -5,6 +5,8 @@ import {
   IBERIA_CITY_LIST,
   IBERIA_ROUTES
 } from '@shared/iberiaMap.js';
+import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+import { createArtTileMaterial, createStandeeArtMesh } from './ArtTextureFactory.js';
 import {
   createSkyDome,
   AmbientParticleField,
@@ -116,7 +118,8 @@ export class IberiaScene {
 
     this.routesGroup = new THREE.Group();
     this.trainsGroup = new THREE.Group();
-    this.scene.add(this.routesGroup, this.trainsGroup);
+    this.marketGroup = new THREE.Group();
+    this.scene.add(this.routesGroup, this.trainsGroup, this.marketGroup);
 
     this.routePickMeshes = [];
     this.raycaster = new THREE.Raycaster();
@@ -126,7 +129,13 @@ export class IberiaScene {
     this.buildLights();
     this.buildIberianPeninsula();
     this.buildCities();
-    this.syncState({ gameType: 'iberia', claimedRoutes: {}, claimableRouteIds: [], players: [] });
+    this.syncState({
+      gameType: 'iberia',
+      claimedRoutes: {},
+      claimableRouteIds: [],
+      faceUpCards: ['red', 'blue', 'yellow', 'green', 'loco'],
+      players: []
+    });
   }
 
   buildLights() {
@@ -256,14 +265,39 @@ export class IberiaScene {
 
     const sig = JSON.stringify({
       cl: gameState.claimedRoutes,
-      ok: gameState.claimableRouteIds
+      ok: gameState.claimableRouteIds,
+      fu: gameState.faceUpCards
     });
     if (sig === this.lastStateSig) return;
     this.lastStateSig = sig;
 
     while (this.routesGroup.children.length > 0) this.routesGroup.remove(this.routesGroup.children[0]);
     while (this.trainsGroup.children.length > 0) this.trainsGroup.remove(this.trainsGroup.children[0]);
+    while (this.marketGroup.children.length > 0) this.marketGroup.remove(this.marketGroup.children[0]);
     this.routePickMeshes = [];
+
+    // 5 Vintage Illustrated Train Carriage Cards displayed along the southern coastline!
+    const faceUp = (gameState.faceUpCards?.length ? gameState.faceUpCards : ['red', 'blue', 'yellow', 'green', 'loco']).slice(0, 5);
+    faceUp.forEach((colId, idx) => {
+      const def = IBERIA_TRAIN_COLORS[colId] || { name: colId === 'loco' ? 'Locomotora' : colId, hex: '#facc15', emoji: '🚂' };
+      const fx = (idx - (faceUp.length - 1) / 2) * 4.9;
+      const mat = createArtTileMaterial({
+        cacheKey: `iberia:train:${colId}`,
+        artUrl: getGameArtUrl('iberia', `train_${colId}`),
+        width: 360,
+        height: 240,
+        title: def.name || colId,
+        emoji: def.emoji || '🚂',
+        borderColor: def.hex || '#facc15',
+        bgColor: '#1e293b',
+        topRightBadge: colId === 'loco' ? '🌈' : ''
+      });
+      const card = createStandeeArtMesh(4.4, 2.95, 0.16, mat, 0x3b1d0b);
+      card.position.set(fx, 1.55, 16.4);
+      card.rotation.x = -0.35;
+      card.castShadow = true;
+      this.marketGroup.add(card);
+    });
 
     const claimed = gameState.claimedRoutes || {};
     const claimableSet = new Set(gameState.claimableRouteIds || []);

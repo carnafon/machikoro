@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { DOW_LOCATIONS, DOW_LOCATION_LIST } from '@shared/dowCards.js';
+import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+import { createTableMedallionMaterial, createArtTileMaterial } from './ArtTextureFactory.js';
 import {
   createSkyDome,
   AmbientParticleField,
@@ -284,11 +286,25 @@ export class DeadOfWinterScene {
       const g = new THREE.Group();
       g.position.set(loc.x, 0.08, loc.z);
 
+      const locArtUrl = getGameArtUrl('dow', `loc_${loc.id}`);
+      const padTopMat = locArtUrl
+        ? createTableMedallionMaterial({
+            cacheKey: `dow:pad:${loc.id}`,
+            artUrl: locArtUrl,
+            baseHex: loc.isColony ? '#334155' : '#1e293b',
+            rimHex: loc.color || '#38bdf8',
+            artOpacity: 0.88,
+            size: 384,
+            roughness: 0.65
+          })
+        : new THREE.MeshStandardMaterial({ color: loc.isColony ? 0x334155 : 0x1e293b, roughness: 0.82 });
+      const padSideMat = new THREE.MeshStandardMaterial({ color: loc.isColony ? 0x334155 : 0x1e293b, roughness: 0.82 });
+
       if (loc.isColony) {
-        // Central Colony Palisade & Warm Campfire
+        // Central Colony Palisade with Illustrated Colony Floor & Warm Campfire
         const pad = new THREE.Mesh(
-          new THREE.CylinderGeometry(5.2, 5.5, 0.22, 24),
-          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 })
+          new THREE.CylinderGeometry(5.3, 5.6, 0.24, 32),
+          [padSideMat, padTopMat, padSideMat]
         );
         pad.receiveShadow = true;
         g.add(pad);
@@ -316,26 +332,38 @@ export class DeadOfWinterScene {
         this.fireFlame.position.y = 0.92;
         g.add(this.fireFlame);
       } else {
-        // Exterior snow-capped building pad & structure
+        // Exterior snow-capped location with Illustrated Ground Pad & Facade Mural!
         const pad = new THREE.Mesh(
-          new THREE.CylinderGeometry(4.2, 4.5, 0.2, 20),
-          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
+          new THREE.CylinderGeometry(4.3, 4.6, 0.22, 28),
+          [padSideMat, padTopMat, padSideMat]
         );
         pad.receiveShadow = true;
         g.add(pad);
 
+        const wallMat = new THREE.MeshStandardMaterial({ color: loc.roofColor, roughness: 0.65 });
+        const facadeMat = locArtUrl
+          ? createArtTileMaterial({
+              cacheKey: `dow:facade:${loc.id}`,
+              artUrl: locArtUrl,
+              width: 320,
+              height: 224,
+              borderColor: loc.color || '#94a3b8',
+              bgColor: '#1e293b',
+              fullBleed: true
+            })
+          : wallMat;
         const bldg = new THREE.Mesh(
-          new THREE.BoxGeometry(3.4, 2.2, 2.8),
-          new THREE.MeshStandardMaterial({ color: loc.roofColor, roughness: 0.65 })
+          new THREE.BoxGeometry(3.6, 2.25, 2.7),
+          [wallMat, wallMat, wallMat, wallMat, facadeMat, facadeMat]
         );
-        bldg.position.set(0, 1.15, -0.4);
+        bldg.position.set(0, 1.18, -0.55);
         bldg.castShadow = true;
         bldg.receiveShadow = true;
         g.add(bldg);
 
         // White snow layer on roof
-        const roofSnow = new THREE.Mesh(new THREE.BoxGeometry(3.65, 0.34, 3.05), snowRoofMat);
-        roofSnow.position.set(0, 2.38, -0.4);
+        const roofSnow = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.34, 2.95), snowRoofMat);
+        roofSnow.position.set(0, 2.42, -0.55);
         roofSnow.castShadow = true;
         g.add(roofSnow);
       }

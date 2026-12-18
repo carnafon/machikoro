@@ -4,6 +4,8 @@ import {
   TAVERN_TARGET_COINS,
   getTavernTableTransforms
 } from '@shared/tavernCards.js';
+import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+import { loadArtImage, drawCoverImage } from './ArtTextureFactory.js';
 import {
   createSkyDome,
   AmbientParticleField,
@@ -112,6 +114,30 @@ function createGuestPortraitMaterial(clanId) {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+
+  const artUrl = getGameArtUrl('tavern', `clan_${clanId}`);
+  if (artUrl) {
+    loadArtImage(artUrl, (img) => {
+      const fx = 22;
+      const fy = 26;
+      const fw = 212;
+      const fh = 180;
+      ctx.save();
+      drawRoundedRect(ctx, fx, fy, fw, fh, 14);
+      ctx.clip();
+      drawCoverImage(ctx, img, fx, fy, fw, fh);
+      ctx.restore();
+
+      drawRoundedRect(ctx, fx, fy, fw, fh, 14);
+      ctx.strokeStyle = clan.color;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      tex.needsUpdate = true;
+    });
+  }
+
   return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.12 });
 }
 

@@ -7,6 +7,8 @@ import {
   getTrackSpaceTransform,
   getFinishSpaceTransform
 } from '@shared/camelCards.js';
+import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+import { createArtTileMaterial, createStandeeArtMesh } from './ArtTextureFactory.js';
 import {
   createSkyDome,
   AmbientParticleField,
@@ -110,37 +112,20 @@ function createDieFaceMaterial(hexColor, valueText, isCrazy = false) {
 }
 
 function createDesertTileTopMaterial(type, ownerColor) {
-  const { canvas, ctx } = makeCanvas(160, 160);
   const isOasis = type === 'oasis';
-  const grad = ctx.createRadialGradient(80, 80, 14, 80, 80, 78);
-  if (isOasis) {
-    grad.addColorStop(0, '#38bdf8');
-    grad.addColorStop(0.55, '#0284c7');
-    grad.addColorStop(1, '#15803d');
-  } else {
-    grad.addColorStop(0, '#fb923c');
-    grad.addColorStop(0.6, '#ea580c');
-    grad.addColorStop(1, '#7c2d12');
-  }
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 160, 160);
-
-  ctx.strokeStyle = ownerColor || '#facc15';
-  ctx.lineWidth = 14;
-  ctx.strokeRect(7, 7, 146, 146);
-
-  ctx.font = '56px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(isOasis ? '🌴' : '🏜️', 80, 62);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 34px "Space Grotesk", sans-serif';
-  ctx.fillText(isOasis ? '+1' : '-1', 80, 122);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.1 });
+  return createArtTileMaterial({
+    cacheKey: `camel:tile:${type}:${ownerColor || 'gold'}`,
+    artUrl: getGameArtUrl('camel', isOasis ? 'tile_oasis' : 'tile_mirage'),
+    width: 256,
+    height: 256,
+    title: isOasis ? 'OASIS' : 'ESPEJISMO',
+    subtitle: isOasis ? '+1 AVANCE' : '-1 RETROCESO',
+    emoji: isOasis ? '🌴' : '🏜️',
+    borderColor: ownerColor || (isOasis ? '#22c55e' : '#f97316'),
+    bgColor: isOasis ? '#0284c7' : '#c2410c',
+    topRightBadge: isOasis ? '+1' : '-1',
+    roughness: 0.42
+  });
 }
 
 function createPalmTree(scale = 1) {
@@ -367,6 +352,33 @@ export class CamelScene {
     sand.position.y = -0.05;
     sand.receiveShadow = true;
     this.scene.add(sand);
+
+    // 5 Festive Illustrated Racing Camel Banners framing the Desert Arena!
+    const bannerCamels = [
+      { id: 'blue', name: 'Azul', hex: '#3b82f6' },
+      { id: 'green', name: 'Verde', hex: '#22c55e' },
+      { id: 'yellow', name: 'Amarillo', hex: '#eab308' },
+      { id: 'purple', name: 'Morado', hex: '#a855f7' },
+      { id: 'red', name: 'Rojo', hex: '#ef4444' }
+    ];
+    bannerCamels.forEach((c, idx) => {
+      const a = (idx / bannerCamels.length) * Math.PI * 2 - Math.PI * 0.5;
+      const mat = createArtTileMaterial({
+        cacheKey: `camel:banner:${c.id}`,
+        artUrl: getGameArtUrl('camel', `camel_${c.id}`),
+        width: 300,
+        height: 224,
+        title: `Camello ${c.name}`,
+        emoji: '🐪',
+        borderColor: c.hex,
+        bgColor: '#451a03'
+      });
+      const banner = createStandeeArtMesh(3.8, 2.8, 0.18, mat, 0x78350f);
+      banner.position.set(Math.cos(a) * 19.6, 1.55, Math.sin(a) * 19.6);
+      banner.lookAt(0, 1.55, 0);
+      banner.castShadow = true;
+      this.scene.add(banner);
+    });
 
     // Decorative outer palm trees & sandstone obelisks
     const palmSpots = [

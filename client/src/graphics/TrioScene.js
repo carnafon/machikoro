@@ -4,6 +4,8 @@ import {
   getLinkedTrioNumbers,
   getTrioSeatTransforms
 } from '@shared/trioCards.js';
+import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+import { loadArtImage, drawCoverImage } from './ArtTextureFactory.js';
 import {
   createSkyDome,
   AmbientParticleField,
@@ -156,7 +158,30 @@ function createCardFrontMaterial(value) {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
+
+  const artUrl = getGameArtUrl('trio', `trio_${value}`);
+  if (artUrl) {
+    loadArtImage(artUrl, (img) => {
+      const fx = 22;
+      const fy = 66;
+      const fw = 212;
+      const fh = 148;
+      ctx.save();
+      drawRoundedRect(ctx, fx, fy, fw, fh, 12);
+      ctx.clip();
+      drawCoverImage(ctx, img, fx, fy, fw, fh);
+      ctx.restore();
+
+      drawRoundedRect(ctx, fx, fy, fw, fh, 12);
+      ctx.strokeStyle = def.isGolden ? '#facc15' : def.color;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      tex.needsUpdate = true;
+    });
+  }
+
   return new THREE.MeshStandardMaterial({
     map: tex,
     roughness: def.isGolden ? 0.16 : 0.25,

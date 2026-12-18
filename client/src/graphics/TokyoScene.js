@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { TOKYO_MONSTERS, getTokyoSeatTransform } from '@shared/tokyoCards.js';
+import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+import {
+  createArtTileMaterial,
+  createTableMedallionMaterial,
+  createStandeeArtMesh
+} from './ArtTextureFactory.js';
 import {
   createSkyDome,
   AmbientParticleField,
@@ -198,15 +204,45 @@ function createKaijuMesh(monster) {
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.5 });
 
-  // Glowing monster base pedestal
+  // Glowing monster base pedestal with Kaiju Portrait Medallion!
+  const pedSide = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.65 });
+  const kaijuArtUrl = getGameArtUrl('tokyo', `monster_${monster.id}`);
+  const pedTop = kaijuArtUrl
+    ? createTableMedallionMaterial({
+        cacheKey: `tokyo:ped:${monster.id}`,
+        artUrl: kaijuArtUrl,
+        baseHex: '#0f172a',
+        rimHex: monster.color || '#22c55e',
+        artOpacity: 0.94,
+        size: 256,
+        roughness: 0.3
+      })
+    : pedSide;
   const ped = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.45, 1.68, 0.32, 18),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.65 })
+    new THREE.CylinderGeometry(1.58, 1.78, 0.32, 24),
+    [pedSide, pedTop, pedSide]
   );
   ped.position.y = 0.16;
   ped.receiveShadow = true;
   ped.castShadow = true;
   g.add(ped);
+
+  // Crisp Illustrated Kaiju Portrait Shield floating behind the monster!
+  if (kaijuArtUrl) {
+    const cardMat = createArtTileMaterial({
+      cacheKey: `tokyo:kaijuCard:${monster.id}`,
+      artUrl: kaijuArtUrl,
+      width: 288,
+      height: 288,
+      title: monster.name || 'Kaiju',
+      emoji: monster.emoji || '🦖',
+      borderColor: monster.color || '#4ade80',
+      bgColor: '#0f172a'
+    });
+    const shield = createStandeeArtMesh(2.5, 2.5, 0.14, cardMat, 0x0f172a);
+    shield.position.set(0, 2.35, -1.38);
+    g.add(shield);
+  }
 
   const pedRing = new THREE.Mesh(
     new THREE.TorusGeometry(1.52, 0.08, 10, 28),
@@ -350,7 +386,8 @@ export class TokyoScene {
 
     this.monstersGroup = new THREE.Group();
     this.diceGroup = new THREE.Group();
-    this.scene.add(this.monstersGroup, this.diceGroup);
+    this.marketGroup = new THREE.Group();
+    this.scene.add(this.monstersGroup, this.diceGroup, this.marketGroup);
 
     this.monsterEntries = new Map(); // seatIndex -> { group, targetPos, targetScale, alive, isTurn }
     this.diceMeshes = []; // [{ mesh, ring, targetPos, targetRot, spinTimer, kept }]
@@ -599,6 +636,11 @@ export class TokyoScene {
       turnIndex: 0,
       bayActive: false,
       players: demoPlayers,
+      market: [
+        { id: 'nova_breath', name: 'Aliento Nova', cost: 7, type: 'keep', emoji: '🔥' },
+        { id: 'extra_head', name: 'Cabeza Extra', cost: 7, type: 'keep', emoji: '🐉' },
+        { id: 'nuclear_power_plant', name: 'Central Nuclear', cost: 6, type: 'discard', emoji: '☢️' }
+      ],
       dice: [
         { id: 0, face: 'claw', kept: true },
         { id: 1, face: '3', kept: true },
@@ -654,7 +696,8 @@ export class TokyoScene {
       t: gameState.turnIndex,
       b: gameState.bayActive,
       p: (gameState.players || []).map((p) => [p.seatIndex, p.monster?.id, p.alive, p.inTokyo]),
-      d: (gameState.dice || []).map((d) => [d.face, d.kept])
+      d: (gameState.dice || []).map((d) => [d.face, d.kept]),
+      m: (gameState.market || []).map((c) => c.id)
     });
     if (sig === this.lastStateSig) return;
     this.lastStateSig = sig;
@@ -768,6 +811,31 @@ export class TokyoScene {
         });
       });
     }
+
+    // Update 3 Live Illustrated Power Market Cards along north edge of Tokyo!
+    while (this.marketGroup.children.length > 0) this.marketGroup.remove(this.marketGroup.children[0]);
+    const market = (gameState.market || []).slice(0, 3);
+    market.forEach((card, idx) => {
+      const mx = (idx - (market.length - 1) / 2) * 5.6;
+      const borderCol = card.type === 'keep' ? '#38bdf8' : '#f97316';
+      const cMat = createArtTileMaterial({
+        cacheKey: `tokyo:mkt:${card.id}:${card.cost}`,
+        artUrl: getGameArtUrl('tokyo', card.id),
+        width: 320,
+        height: 400,
+        title: card.name || 'Poder',
+        subtitle: `⚡ ${card.cost} · ${card.type === 'keep' ? 'CONSERVAR' : 'DESCARTAR'}`,
+        emoji: card.emoji || '⚡',
+        borderColor: borderCol,
+        bgColor: '#111827',
+        topRightBadge: `${card.cost}⚡`
+      });
+      const cMesh = createStandeeArtMesh(4.4, 5.5, 0.2, cMat, 0x0f172a);
+      cMesh.position.set(mx, 3.15, -14.8);
+      cMesh.rotation.x = -0.18;
+      cMesh.castShadow = true;
+      this.marketGroup.add(cMesh);
+    });
   }
 
   pickDie(clientX, clientY, domElement) {

@@ -1,89 +1,26 @@
 import * as THREE from 'three';
 import { VIRUS_COLORS } from '@shared/virusCards.js';
 import { ISLAND_TREASURES, ISLAND_GRID_SLOTS, ISLAND_TILES_DEF } from '@shared/islandCards.js';
-import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+import {
+  getGameArtUrl,
+  getSplendorCardArtKey,
+  getGuestsArtKey
+} from '@shared/gameArtRegistry.js';
 import { GUESTS_ROOMS, GUESTS_SUSPECTS } from '@shared/guestsCards.js';
 import { SPLENDOR_GEMS, SPLENDOR_COLOR_IDS } from '@shared/splendorCards.js';
 import { createSkyDome, AmbientParticleField, SparkleBurstSystem } from './SceneAtmosphere.js';
 import { buildMoreGames3D } from './MoreGames3D.js';
-
-function makeCanvas(w, h) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  return { canvas: c, ctx: c.getContext('2d') };
-}
-
-function drawRoundedRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-function wrapTileTitle(text, maxChars = 15) {
-  if (!text || text.length <= maxChars) return [text || ''];
-  const words = text.split(' ');
-  const lines = [];
-  let cur = '';
-  for (const w of words) {
-    if (!cur) {
-      cur = w;
-    } else if ((cur + ' ' + w).length <= maxChars) {
-      cur += ' ' + w;
-    } else {
-      lines.push(cur);
-      cur = w;
-    }
-  }
-  if (cur) lines.push(cur);
-  if (lines.length <= 2) return lines;
-  return [lines[0], lines.slice(1).join(' ')];
-}
-
-const islandImageCache = new Map();
-const islandTileMaterialCache = new Map();
-
-function loadIslandImage(url, onReady) {
-  if (!url || typeof Image === 'undefined') return;
-  const cached = islandImageCache.get(url);
-  if (cached) {
-    if (cached.loaded) onReady(cached.img);
-    else cached.callbacks.push(onReady);
-    return;
-  }
-  const entry = { img: new Image(), loaded: false, callbacks: [onReady] };
-  entry.img.crossOrigin = 'anonymous';
-  entry.img.onload = () => {
-    entry.loaded = true;
-    for (const cb of entry.callbacks) cb(entry.img);
-    entry.callbacks.length = 0;
-  };
-  islandImageCache.set(url, entry);
-  entry.img.src = url;
-}
+import {
+  makeCanvas,
+  createArtTileMaterial,
+  createTableMedallionMaterial,
+  createFlatArtMesh,
+  createStandeeArtMesh
+} from './ArtTextureFactory.js';
 
 function makeIslandTileMaterial(tile) {
   const isFlooded = tile.state === 'flooded';
-  const cacheKey = `${tile.id}:${isFlooded ? 'flooded' : 'dry'}`;
-  const cached = islandTileMaterialCache.get(cacheKey);
-  if (cached) return cached;
-
-  const size = 384;
-  const pad = 12;
-  const inner = size - pad * 2;
-  const radius = 18;
-  const { canvas, ctx } = makeCanvas(size, size);
-
   const treasureDef = tile.treasure ? ISLAND_TREASURES[tile.treasure] : null;
-  const baseBg = tile.isHelipad ? '#1e3a8a' : isFlooded ? '#0369a1' : '#14532d';
   const borderColor = tile.isHelipad
     ? '#facc15'
     : treasureDef
@@ -91,159 +28,56 @@ function makeIslandTileMaterial(tile) {
       : isFlooded
         ? '#38bdf8'
         : '#22c55e';
+  const bgColor = tile.isHelipad ? '#1e3a8a' : isFlooded ? '#0369a1' : '#14532d';
 
-  const paint = (img) => {
-    ctx.clearRect(0, 0, size, size);
-    ctx.fillStyle = isFlooded ? '#082f49' : '#0f172a';
-    ctx.fillRect(0, 0, size, size);
-
-    ctx.save();
-    drawRoundedRect(ctx, pad, pad, inner, inner, radius);
-    ctx.clip();
-
-    if (img) {
-      // Center-crop 3:2 tile artwork cleanly onto square 3D tile
-      const srcAspect = img.width / Math.max(1, img.height);
-      let sx = 0;
-      let sy = 0;
-      let sw = img.width;
-      let sh = img.height;
-      if (srcAspect > 1) {
-        sw = img.height;
-        sx = (img.width - sw) / 2;
-      } else {
-        sh = img.width;
-        sy = (img.height - sh) / 2;
-      }
-      ctx.drawImage(img, sx, sy, sw, sh, pad, pad, inner, inner);
-
-      if (isFlooded) {
-        // Translucent oceanic water wash so the illustration stays visible under rising waves
-        const waterGrad = ctx.createLinearGradient(0, pad, 0, size - pad);
-        waterGrad.addColorStop(0, 'rgba(3, 105, 161, 0.36)');
-        waterGrad.addColorStop(0.55, 'rgba(2, 132, 199, 0.48)');
-        waterGrad.addColorStop(1, 'rgba(8, 47, 73, 0.72)');
-        ctx.fillStyle = waterGrad;
-        ctx.fillRect(pad, pad, inner, inner);
-
-        // Subtle animated-style translucent water wave lines
-        ctx.strokeStyle = 'rgba(186, 230, 253, 0.32)';
-        ctx.lineWidth = 4;
-        for (let row = 0; row < 3; row++) {
-          const wy = 105 + row * 72;
-          ctx.beginPath();
-          for (let wx = pad; wx <= size - pad; wx += 12) {
-            const dy = Math.sin((wx + row * 38) * 0.045) * 6;
-            if (wx === pad) ctx.moveTo(wx, wy + dy);
-            else ctx.lineTo(wx, wy + dy);
-          }
-          ctx.stroke();
-        }
-      }
-    } else {
-      ctx.fillStyle = baseBg;
-      ctx.fillRect(pad, pad, inner, inner);
-      ctx.font = '104px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(tile.emoji || '🏝️', size / 2, size / 2 - 24);
-    }
-
-    // Bottom dark gradient scrim for crisp legibility of tile name
-    const scrim = ctx.createLinearGradient(0, size - 134, 0, size - pad);
-    scrim.addColorStop(0, 'rgba(4, 12, 24, 0)');
-    scrim.addColorStop(0.42, 'rgba(4, 12, 24, 0.68)');
-    scrim.addColorStop(1, 'rgba(4, 12, 24, 0.92)');
-    ctx.fillStyle = scrim;
-    ctx.fillRect(pad, size - 134, inner, 134);
-
-    // Tile full Spanish name (1-2 lines)
-    const lines = wrapTileTitle(tile.name, 16);
-    ctx.fillStyle = '#f8fafc';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
-    ctx.shadowBlur = 8;
-    if (lines.length === 1) {
-      ctx.font = '800 25px "Space Grotesk", sans-serif';
-      ctx.fillText(lines[0], size / 2, size - 44, inner - 26);
-    } else {
-      ctx.font = '800 22px "Space Grotesk", sans-serif';
-      ctx.fillText(lines[0], size / 2, size - 60, inner - 26);
-      ctx.fillText(lines[1], size / 2, size - 32, inner - 26);
-    }
-    ctx.shadowBlur = 0;
-
-    // Flooded status pill in top-left corner
-    if (isFlooded) {
-      drawRoundedRect(ctx, pad + 12, pad + 12, 164, 38, 19);
-      ctx.fillStyle = 'rgba(3, 105, 161, 0.9)';
-      ctx.fill();
-      ctx.strokeStyle = '#7dd3fc';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.fillStyle = '#f0f9ff';
-      ctx.font = '800 17px "Space Grotesk", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('🌊 INUNDADA', pad + 94, pad + 32);
-    }
-
-    // Helipad or Treasure emblem badge in top-right corner
-    if (tile.isHelipad || treasureDef) {
-      const bx = size - pad - 38;
-      const by = pad + 38;
-      ctx.beginPath();
-      ctx.arc(bx, by, 28, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(8, 17, 31, 0.86)';
-      ctx.fill();
-      ctx.strokeStyle = borderColor;
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      ctx.font = '30px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(tile.isHelipad ? '🚁' : treasureDef.emoji, bx, by + 2);
-    }
-
-    ctx.restore();
-
-    // Ornate outer frame stroke matching tile role/state
-    drawRoundedRect(ctx, pad, pad, inner, inner, radius);
-    ctx.strokeStyle = borderColor;
-    ctx.lineWidth = isFlooded || tile.isHelipad || treasureDef ? 10 : 8;
-    ctx.stroke();
-
-    drawRoundedRect(ctx, pad + 5, pad + 5, inner - 10, inner - 10, Math.max(8, radius - 4));
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  };
-
-  paint(null);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
-
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex,
+  return createArtTileMaterial({
+    cacheKey: `island:${tile.id}:${isFlooded ? 'flooded' : 'dry'}`,
+    artUrl: getGameArtUrl('island', tile.id),
+    width: 384,
+    height: 384,
+    title: tile.name,
+    emoji: tile.emoji || '🏝️',
+    borderColor,
+    bgColor,
+    topLeftPill: isFlooded ? '🌊 INUNDADA' : '',
+    topLeftBg: 'rgba(3, 105, 161, 0.9)',
+    topLeftBorder: '#7dd3fc',
+    topRightBadge: tile.isHelipad ? '🚁' : treasureDef ? treasureDef.emoji : '',
+    tintOverlay: isFlooded ? 'rgba(2, 112, 178, 0.52)' : null,
+    waveLines: isFlooded,
     roughness: isFlooded ? 0.22 : 0.42,
     metalness: isFlooded ? 0.2 : 0.08
   });
-
-  const artUrl = getGameArtUrl('island', tile.id);
-  if (artUrl) {
-    loadIslandImage(artUrl, (img) => {
-      paint(img);
-      tex.needsUpdate = true;
-    });
-  }
-
-  islandTileMaterialCache.set(cacheKey, mat);
-  return mat;
 }
+
+const TABLE_MAT_ART = {
+  virus: ['virus', 'organ_wild'],
+  munchkin: ['munchkin', 'm_dragon'],
+  bang: ['bang', 'saloon'],
+  sushigo: ['sushi', 'maki3'],
+  hitster: ['covers', 'hitster'],
+  awkwardguests: ['guests', 'r_salon'],
+  splendor: ['splendor', 't3_blue'],
+  codenames: ['covers', 'codenames'],
+  explodingkittens: ['ek', 'explode'],
+  dixit: ['dixit', 'd16'],
+  mus: ['covers', 'mus'],
+  parchis: ['covers', 'parchis'],
+  domino: ['covers', 'domino'],
+  oca: ['covers', 'oca'],
+  continental: ['covers', 'continental'],
+  kaboom: ['covers', 'kaboom'],
+  impostor: ['covers', 'impostor'],
+  sevenwonders: ['sevenwonders', 'w_babylon'],
+  citadels: ['citadels', 'd_palace']
+};
+
+const SUSHI_BELT_IDS = [
+  'tempura', 'sashimi', 'dumpling', 'maki1', 'maki2', 'maki3',
+  'nigiri_egg', 'nigiri_salmon', 'nigiri_squid', 'wasabi', 'chopsticks', 'pudding'
+];
+
+const BANG_CHAR_FALLBACKS = ['willy', 'bart', 'calamity', 'paul', 'rose', 'slab', 'suzy'];
 
 function makeLabelMaterial(text, sub = '', bg = '#0f172a', border = '#38bdf8', textColor = '#f8fafc') {
   const { canvas, ctx } = makeCanvas(256, 128);
@@ -357,9 +191,21 @@ export class ExtraGamesScene {
       sea.position.y = -0.3;
       this.envGroup.add(sea);
     } else {
+      const matPair = TABLE_MAT_ART[gameType];
+      const matArtUrl = matPair ? getGameArtUrl(matPair[0], matPair[1]) : null;
+      const sideMat = new THREE.MeshStandardMaterial({ color: cfg.table, roughness: 0.55, metalness: 0.2 });
+      const topMat = matArtUrl
+        ? createTableMedallionMaterial({
+            cacheKey: `tableMat:${gameType}`,
+            artUrl: matArtUrl,
+            baseHex: '#' + cfg.table.toString(16).padStart(6, '0'),
+            rimHex: '#' + cfg.rim.toString(16).padStart(6, '0'),
+            artOpacity: 0.36
+          })
+        : sideMat;
       const table = new THREE.Mesh(
-        new THREE.CylinderGeometry(21, 22, 0.9, 32),
-        new THREE.MeshStandardMaterial({ color: cfg.table, roughness: 0.55, metalness: 0.2 })
+        new THREE.CylinderGeometry(21, 22, 0.9, 48),
+        [sideMat, topMat, sideMat]
       );
       table.position.y = -0.15;
       table.receiveShadow = true;
@@ -408,13 +254,17 @@ export class ExtraGamesScene {
       this.syncState({
         gameType: 'splendor',
         bank: { white: 7, blue: 7, green: 7, red: 7, black: 7, gold: 5 },
-        rows: { 1: [{ bonus: 'blue', vp: 0 }, { bonus: 'red', vp: 1 }, { bonus: 'green', vp: 0 }, { bonus: 'white', vp: 0 }], 2: [{ bonus: 'black', vp: 2 }, { bonus: 'red', vp: 2 }], 3: [{ bonus: 'blue', vp: 4 }] },
-        nobles: [{ name: 'Isabel', vp: 3 }, { name: 'Carlos V', vp: 3 }, { name: 'Médici', vp: 3 }]
+        rows: {
+          1: [{ tier: 1, bonus: 'blue', vp: 0 }, { tier: 1, bonus: 'red', vp: 1 }, { tier: 1, bonus: 'green', vp: 0 }, { tier: 1, bonus: 'white', vp: 0 }],
+          2: [{ tier: 2, bonus: 'black', vp: 2 }, { tier: 2, bonus: 'red', vp: 2 }, { tier: 2, bonus: 'blue', vp: 1 }, { tier: 2, bonus: 'green', vp: 3 }],
+          3: [{ tier: 3, bonus: 'blue', vp: 4 }, { tier: 3, bonus: 'red', vp: 5 }, { tier: 3, bonus: 'white', vp: 4 }, { tier: 3, bonus: 'black', vp: 3 }]
+        },
+        nobles: [{ id: 'n1', name: 'Isabel de Castilla', vp: 3 }, { id: 'n2', name: 'Carlos V', vp: 3 }, { id: 'n3', name: 'Lorenzo de Médici', vp: 3 }]
       });
     } else if (type === 'hitster') {
       this.syncState({ gameType: 'hitster', currentSong: { genre: '80s Synth-Pop' }, players: [{ seatIndex: 0, color: '#d946ef', timeline: [{ year: 1975 }, { year: 1985 }, { year: 2003 }] }] });
     } else if (type === 'sushigo') {
-      this.syncState({ gameType: 'sushigo', players: [{ seatIndex: 0, color: '#fb7185', played: [{ id: 'sashimi', color: '#4ade80' }, { id: 'maki3', color: '#ef4444' }] }] });
+      this.syncState({ gameType: 'sushigo', players: [{ seatIndex: 0, color: '#fb7185', played: [{ id: 'sashimi', name: 'Sashimi', color: '#4ade80' }, { id: 'maki3', name: 'Maki ×3', color: '#ef4444' }, { id: 'tempura', name: 'Tempura', color: '#c084fc' }] }] });
     } else if (type === 'virus') {
       this.syncState({
         gameType: 'virus',
@@ -424,9 +274,17 @@ export class ExtraGamesScene {
         ]
       });
     } else if (type === 'munchkin') {
-      this.syncState({ gameType: 'munchkin', phase: 'kick_door', players: [{ seatIndex: 0, color: '#f97316', level: 4 }, { seatIndex: 1, color: '#38bdf8', level: 3 }] });
+      this.syncState({ gameType: 'munchkin', phase: 'kick_door', combat: { monster: { id: 'm_dragon', name: 'Dragón de Plutonio', level: 20 } }, players: [{ seatIndex: 0, color: '#f97316', level: 4 }, { seatIndex: 1, color: '#38bdf8', level: 3 }] });
     } else if (type === 'bang') {
-      this.syncState({ gameType: 'bang', mode: 'cards', players: [{ seatIndex: 0, color: '#facc15', hp: 5, alive: true, role: { id: 'sheriff' } }, { seatIndex: 1, color: '#ef4444', hp: 4, alive: true }, { seatIndex: 2, color: '#38bdf8', hp: 4, alive: true }] });
+      this.syncState({
+        gameType: 'bang',
+        mode: 'cards',
+        players: [
+          { seatIndex: 0, color: '#facc15', hp: 5, alive: true, role: { id: 'sheriff' }, character: { id: 'willy', name: 'Willy the Kid' } },
+          { seatIndex: 1, color: '#ef4444', hp: 4, alive: true, character: { id: 'calamity', name: 'Calamity Janet' } },
+          { seatIndex: 2, color: '#38bdf8', hp: 4, alive: true, character: { id: 'rose', name: 'Rose Doolan' } }
+        ]
+      });
     } else if (type === 'awkwardguests') {
       this.syncState({ gameType: 'awkwardguests', crimeRoomId: 'despacho', players: [] });
     } else if (type === 'forbiddenisland') {
@@ -442,7 +300,33 @@ export class ExtraGamesScene {
         players: []
       });
     } else if (THEME_CONFIGS[type]) {
-      this.syncState({ gameType: type, players: [{ seatIndex: 0, color: '#eab308', alive: true, square: 9, pawns: [5, -1, -1, -1], wonderStage: 2, city: [{ cost: 3, color: 'noble' }, { cost: 4, color: 'religious' }] }] });
+      this.syncState({
+        gameType: type,
+        players: [
+          {
+            seatIndex: 0,
+            color: '#eab308',
+            alive: true,
+            square: 9,
+            pawns: [5, -1, -1, -1],
+            wonder: { id: 'babylon', name: 'Babilonia', emoji: '🌿', color: '#22c55e' },
+            wonderStage: 2,
+            built: [{ id: 'temple', name: 'Templo', color: 'blue' }, { id: 'aqueduct', name: 'Acueducto', color: 'blue' }],
+            city: [{ id: 'palace', name: 'Palacio', cost: 5, color: 'noble' }, { id: 'cathedral', name: 'Catedral', cost: 5, color: 'religious' }, { id: 'dragon_gate', name: 'Puerta Dragón', cost: 6, color: 'special' }]
+          },
+          {
+            seatIndex: 1,
+            color: '#38bdf8',
+            alive: true,
+            square: 18,
+            pawns: [14, -1, -1, -1],
+            wonder: { id: 'alexandria', name: 'Alejandría', emoji: '🗼', color: '#38bdf8' },
+            wonderStage: 1,
+            built: [{ id: 'library', name: 'Biblioteca', color: 'green' }],
+            city: [{ id: 'castle', name: 'Castillo', cost: 4, color: 'noble' }, { id: 'harbor', name: 'Puerto', cost: 4, color: 'trade' }]
+          }
+        ]
+      });
     }
   }
 
@@ -464,19 +348,23 @@ export class ExtraGamesScene {
       b: gameState.board?.map((c) => [c.revealed, c.team]),
       tl: gameState.tiles?.map((t) => [t.id, t.state]),
       pl: (gameState.players || []).map((p) => [
-        p.seatIndex, p.level, p.hp, p.alive, p.tileId,
+        p.seatIndex, p.level, p.hp, p.alive, p.tileId, p.character?.id,
         p.body?.map((o) => [o.color, o.viruses?.length || 0, o.medicines?.length || 0, o.immune ? 1 : 0]),
-        p.timeline?.length, p.played?.length,
-        p.vp, p.score, p.square, p.pawns, p.wonderStage, p.city?.length, p.cards?.length
+        p.timeline?.length, p.played?.map((c) => c.id),
+        p.vp, p.score, p.square, p.pawns, p.wonder?.id, p.wonderStage, p.built?.map((c) => c.id), p.city?.map((d) => d.id), p.cards?.length
       ]),
       bk: gameState.bank,
+      rw: gameState.rows ? [1, 2, 3].map((k) => (gameState.rows[k] || []).map((c) => `${c.bonus}:${c.vp}`)) : null,
+      nb: gameState.nobles?.map((n) => n.id || n.name),
       cb: gameState.combat?.monster?.id,
       dc: gameState.dice?.map((d) => [d.face, d.kept]),
       ch: gameState.chain?.length,
       ml: gameState.tableMelds?.length,
-      tc: gameState.tableCards?.length,
+      tc: gameState.tableCards?.map((c) => c.id || c.title),
+      td: gameState.topDiscard?.id,
       cl: gameState.clues?.length,
-      ps: gameState.pairScores
+      ps: gameState.pairScores,
+      cr: gameState.crimeRoomId
     });
     if (sig === this.lastSig) return;
     this.lastSig = sig;
@@ -595,33 +483,56 @@ export class ExtraGamesScene {
       }
     });
 
-    // 3 Tiers of Development Cards
+    // 3 Tiers of Development Cards with full Renaissance artwork!
     for (const tier of [1, 2, 3]) {
       const row = g.rows?.[tier] || [];
       const z = 3.2 - (tier - 1) * 4.2;
       row.forEach((card, idx) => {
         const x = -7.5 + idx * 5.0;
         const gemDef = SPLENDOR_GEMS[card.bonus] || SPLENDOR_GEMS.blue;
-        const mat = makeLabelMaterial(
-          `${gemDef.emoji} Nv.${tier}`,
-          card.vp ? `+${card.vp} ⭐` : 'Mina',
-          gemDef.bg,
-          gemDef.hex
-        );
-        const cardMesh = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.22, 2.8), mat);
+        const artKey = getSplendorCardArtKey({ ...card, tier });
+        const mat = createArtTileMaterial({
+          cacheKey: `splendor:${artKey}:vp${card.vp || 0}`,
+          artUrl: getGameArtUrl('splendor', artKey),
+          width: 360,
+          height: 270,
+          title: `${gemDef.emoji} Nivel ${tier}`,
+          subtitle: card.vp ? `+${card.vp} ⭐ Prestigio` : 'Mina de Gemas',
+          emoji: gemDef.emoji,
+          borderColor: gemDef.hex,
+          bgColor: gemDef.bg,
+          topLeftPill: `NV.${tier}`,
+          topLeftBorder: gemDef.hex,
+          topRightBadge: card.vp ? `+${card.vp}⭐` : gemDef.emoji
+        });
+        const cardMesh = createFlatArtMesh(4.1, 0.22, 3.05, mat, 0x1e293b);
         cardMesh.position.set(x, 0.45, z);
         cardMesh.castShadow = true;
+        cardMesh.receiveShadow = true;
         this.dynamicGroup.add(cardMesh);
       });
     }
 
-    // Golden Noble Tiles along back edge
+    // Golden Noble Tiles along back edge with Renaissance royal portraits!
     (g.nobles || []).forEach((n, idx) => {
-      const x = -((g.nobles.length - 1) * 4.2) / 2 + idx * 4.2;
-      const mat = makeLabelMaterial(n.name.split(' ')[0], `+${n.vp}⭐ Noble`, '#422006', '#facc15', '#fef08a');
-      const tile = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.3, 3.0), mat);
+      const x = -((g.nobles.length - 1) * 4.4) / 2 + idx * 4.4;
+      const nobleId = n.id || `n${(idx % 8) + 1}`;
+      const mat = createArtTileMaterial({
+        cacheKey: `splendor:noble:${nobleId}:${n.vp || 3}`,
+        artUrl: getGameArtUrl('splendor', nobleId),
+        width: 320,
+        height: 288,
+        title: n.name || 'Noble',
+        subtitle: `+${n.vp || 3} ⭐ Noble`,
+        emoji: '👑',
+        borderColor: '#facc15',
+        bgColor: '#422006',
+        topRightBadge: `+${n.vp || 3}⭐`
+      });
+      const tile = createFlatArtMesh(3.6, 0.3, 3.2, mat, 0x854d0e);
       tile.position.set(x, 0.5, -10.5);
       tile.castShadow = true;
+      tile.receiveShadow = true;
       this.dynamicGroup.add(tile);
     });
   }
@@ -705,9 +616,20 @@ export class ExtraGamesScene {
       new THREE.CylinderGeometry(6.8, 6.8, 0.25, 48),
       new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.2, metalness: 0.85 })
     );
+    const labelTopMat = createTableMedallionMaterial({
+      cacheKey: 'hitster:vinylLabel',
+      artUrl: getGameArtUrl('covers', 'hitster'),
+      baseHex: '#701a75',
+      rimHex: '#facc15',
+      artOpacity: 0.92,
+      size: 256,
+      roughness: 0.25,
+      metalness: 0.3
+    });
+    const labelSideMat = new THREE.MeshStandardMaterial({ color: 0xd946ef, emissive: 0xc026d3, emissiveIntensity: 0.45, roughness: 0.3 });
     const label = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.4, 2.4, 0.29, 32),
-      new THREE.MeshStandardMaterial({ color: 0xd946ef, emissive: 0xc026d3, emissiveIntensity: 0.55, roughness: 0.3 })
+      new THREE.CylinderGeometry(2.65, 2.65, 0.29, 32),
+      [labelSideMat, labelTopMat, labelSideMat]
     );
     const groove = new THREE.Mesh(
       new THREE.TorusGeometry(4.6, 0.08, 8, 48),
@@ -757,34 +679,51 @@ export class ExtraGamesScene {
     const plateCols = [0xef4444, 0x4ade80, 0xfacc15, 0xf472b6, 0x38bdf8, 0xfb923c];
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
+      const sushiId = SUSHI_BELT_IDS[i % SUSHI_BELT_IDS.length];
+      const plateSideMat = new THREE.MeshStandardMaterial({ color: plateCols[i % plateCols.length], roughness: 0.3 });
+      const plateTopMat = createTableMedallionMaterial({
+        cacheKey: `sushi:plate:${sushiId}`,
+        artUrl: getGameArtUrl('sushi', sushiId),
+        baseHex: '#1e293b',
+        rimHex: '#fde047',
+        artOpacity: 0.96,
+        size: 256,
+        roughness: 0.28,
+        metalness: 0.08
+      });
       const plate = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.1, 0.9, 0.16, 16),
-        new THREE.MeshStandardMaterial({ color: plateCols[i % plateCols.length], roughness: 0.3 })
+        new THREE.CylinderGeometry(1.32, 1.08, 0.22, 24),
+        [plateSideMat, plateTopMat, plateSideMat]
       );
-      plate.position.set(Math.cos(a) * 8.2, 0.72, Math.sin(a) * 8.2);
-      const sushi = new THREE.Mesh(
-        new THREE.BoxGeometry(1.0, 0.5, 0.65),
-        new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6 })
-      );
-      sushi.position.set(Math.cos(a) * 8.2, 1.05, Math.sin(a) * 8.2);
-      beltGroup.add(plate, sushi);
+      plate.position.set(Math.cos(a) * 8.2, 0.78, Math.sin(a) * 8.2);
+      plate.castShadow = true;
+      beltGroup.add(plate);
     }
     this.dynamicGroup.add(beltGroup);
     this.spinners.push(beltGroup);
 
-    // Played cards around perimeter
+    // Played illustrated cards around perimeter
     const players = g.players || [];
     players.forEach((p, idx) => {
       const angle = (idx / Math.max(1, players.length)) * Math.PI * 2;
       const played = p.played || [];
       played.forEach((c, ci) => {
-        const sub = angle + (ci - (played.length - 1) / 2) * 0.14;
-        const tile = new THREE.Mesh(
-          new THREE.BoxGeometry(1.6, 0.22, 2.1),
-          new THREE.MeshStandardMaterial({ color: c.color || '#fb7185', roughness: 0.4 })
-        );
-        tile.position.set(Math.sin(sub) * 15.5, 0.5, Math.cos(sub) * 15.5);
+        const sub = angle + (ci - (played.length - 1) / 2) * 0.16;
+        const artUrl = getGameArtUrl('sushi', c.id);
+        const cardMat = createArtTileMaterial({
+          cacheKey: `sushi:card:${c.id || ci}`,
+          artUrl,
+          width: 256,
+          height: 320,
+          title: c.name || c.id || 'Sushi',
+          emoji: c.emoji || '🍣',
+          borderColor: c.color || '#fb7185',
+          bgColor: '#1e293b'
+        });
+        const tile = createFlatArtMesh(2.0, 0.2, 2.55, cardMat, 0x1e293b);
+        tile.position.set(Math.sin(sub) * 15.2, 0.5, Math.cos(sub) * 15.2);
         tile.rotation.y = sub;
+        tile.castShadow = true;
         this.dynamicGroup.add(tile);
       });
     });
@@ -806,46 +745,85 @@ export class ExtraGamesScene {
       const angle = (idx / Math.max(1, players.length)) * Math.PI * 2;
       const body = p.body || [];
       body.forEach((org, oi) => {
-        const sub = angle + (oi - (body.length - 1) / 2) * 0.24;
-        const r = 13.5;
+        const sub = angle + (oi - (body.length - 1) / 2) * 0.25;
+        const r = 13.4;
         const x = Math.sin(sub) * r;
         const z = Math.cos(sub) * r;
         const colDef = VIRUS_COLORS[org.color] || VIRUS_COLORS.wild;
+        const orgKey = `organ_${org.color || 'wild'}`;
+        const statusPill = org.immune
+          ? '🛡️ INMUNE'
+          : org.viruses?.length > 0
+            ? '🦠 INFECTADO'
+            : org.medicines?.length > 0
+              ? '💊 VACUNADO'
+              : '';
 
-        const pod = new THREE.Mesh(
-          new THREE.SphereGeometry(1.15, 16, 14),
-          new THREE.MeshStandardMaterial({ color: colDef.hex, emissive: colDef.hex, emissiveIntensity: 0.3, roughness: 0.25 })
-        );
-        pod.position.set(x, 1.6, z);
-        pod.castShadow = true;
-        this.dynamicGroup.add(pod);
-        this.floaters.push({ mesh: pod, baseY: 1.6, phase: idx + oi });
+        const organMat = createArtTileMaterial({
+          cacheKey: `virus:${orgKey}:${statusPill}`,
+          artUrl: getGameArtUrl('virus', orgKey),
+          width: 288,
+          height: 352,
+          title: colDef.name || 'Órgano',
+          emoji: colDef.emoji || '🫀',
+          borderColor: org.immune ? '#38bdf8' : org.viruses?.length > 0 ? '#ef4444' : colDef.hex,
+          bgColor: '#0f172a',
+          topLeftPill: statusPill,
+          topLeftBg: org.viruses?.length > 0 ? 'rgba(153, 27, 27, 0.92)' : org.immune ? 'rgba(3, 105, 161, 0.92)' : 'rgba(21, 128, 61, 0.92)',
+          topLeftBorder: org.viruses?.length > 0 ? '#fca5a5' : '#86efac'
+        });
+
+        const organCard = createFlatArtMesh(2.65, 0.22, 3.25, organMat, 0x0f172a);
+        organCard.position.set(x, 0.52, z);
+        organCard.rotation.y = sub;
+        organCard.castShadow = true;
+        this.dynamicGroup.add(organCard);
 
         if (org.viruses?.length > 0) {
-          const vOrb = new THREE.Mesh(
-            new THREE.OctahedronGeometry(0.65, 0),
-            new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.7 })
-          );
-          vOrb.position.set(x, 3.1, z);
-          this.dynamicGroup.add(vOrb);
-          this.spinners.push(vOrb);
+          const vCol = org.viruses[0]?.color || org.color || 'wild';
+          const vMat = createArtTileMaterial({
+            cacheKey: `virus:v:${vCol}`,
+            artUrl: getGameArtUrl('virus', `virus_${vCol}`),
+            width: 224,
+            height: 224,
+            title: 'Virus',
+            emoji: '🦠',
+            borderColor: '#ef4444',
+            bgColor: '#450a0a',
+            fullBleed: true
+          });
+          const vStand = createStandeeArtMesh(1.65, 1.65, 0.14, vMat, 0x991b1b);
+          vStand.position.set(x, 2.0, z);
+          vStand.rotation.y = sub;
+          this.dynamicGroup.add(vStand);
+          this.floaters.push({ mesh: vStand, baseY: 2.0, phase: idx + oi });
         }
         if (org.immune) {
           const shield = new THREE.Mesh(
-            new THREE.TorusGeometry(1.5, 0.14, 10, 24),
+            new THREE.TorusGeometry(1.85, 0.14, 10, 28),
             new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
           );
           shield.rotation.x = Math.PI / 2;
-          shield.position.set(x, 1.6, z);
+          shield.position.set(x, 0.72, z);
           this.dynamicGroup.add(shield);
         } else if (org.medicines?.length > 0) {
-          const vacRing = new THREE.Mesh(
-            new THREE.TorusGeometry(1.42, 0.09, 8, 22),
-            new THREE.MeshBasicMaterial({ color: 0x4ade80 })
-          );
-          vacRing.rotation.x = Math.PI / 2;
-          vacRing.position.set(x, 1.6, z);
-          this.dynamicGroup.add(vacRing);
+          const mCol = org.medicines[0]?.color || org.color || 'wild';
+          const mMat = createArtTileMaterial({
+            cacheKey: `virus:m:${mCol}`,
+            artUrl: getGameArtUrl('virus', `medicine_${mCol}`),
+            width: 224,
+            height: 224,
+            title: 'Medicina',
+            emoji: '💊',
+            borderColor: '#4ade80',
+            bgColor: '#052e16',
+            fullBleed: true
+          });
+          const mStand = createStandeeArtMesh(1.5, 1.5, 0.14, mMat, 0x15803d);
+          mStand.position.set(x, 1.85, z);
+          mStand.rotation.y = sub;
+          this.dynamicGroup.add(mStand);
+          this.floaters.push({ mesh: mStand, baseY: 1.85, phase: idx + oi + 1.5 });
         }
       });
     });
@@ -853,28 +831,47 @@ export class ExtraGamesScene {
 
   // === 7. MUNCHKIN DUNGEON DOOR & LEVEL 1-10 TRACK 3D ===
   buildMunchkin3D(g) {
-    // Giant Wooden Dungeon Door in center!
+    // Giant Wooden Dungeon Door with framed illustrated Dungeon Plaque!
     const doorFrame = new THREE.Mesh(
-      new THREE.BoxGeometry(5.6, 7.2, 0.9),
+      new THREE.BoxGeometry(6.2, 7.6, 0.9),
       new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.85 })
     );
-    doorFrame.position.set(0, 3.8, -3.5);
-    const doorWood = new THREE.Mesh(
-      new THREE.BoxGeometry(4.4, 6.2, 1.05),
-      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 })
-    );
-    doorWood.position.set(0, 3.5, -3.5);
+    doorFrame.position.set(0, 3.9, -4.0);
+    const doorArtMat = createArtTileMaterial({
+      cacheKey: 'munchkin:doorCrest',
+      artUrl: getGameArtUrl('munchkin', 't_espada'),
+      width: 320,
+      height: 420,
+      title: 'PUERTA DE MAZMORRA',
+      subtitle: '¡Patea y lucha!',
+      emoji: '🚪',
+      borderColor: '#d97706',
+      bgColor: '#451a03'
+    });
+    const doorWood = createStandeeArtMesh(4.9, 6.4, 1.06, doorArtMat, 0x78350f);
+    doorWood.position.set(0, 3.6, -4.0);
     this.dynamicGroup.add(doorFrame, doorWood);
 
-    // If combat active, spawn glowing monster totem in front of door!
+    // If combat active, spawn towering 3D Illustrated Monster Standee Card!
     if (g.combat?.monster) {
-      const mMesh = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(2.4, 0),
-        new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b, emissiveIntensity: 0.5, roughness: 0.35 })
-      );
-      mMesh.position.set(0, 3.2, 3.0);
-      this.dynamicGroup.add(mMesh);
-      this.spinners.push(mMesh);
+      const m = g.combat.monster;
+      const mMat = createArtTileMaterial({
+        cacheKey: `munchkin:monster:${m.id || m.name}:${m.level || 1}`,
+        artUrl: getGameArtUrl('munchkin', m.id),
+        width: 340,
+        height: 440,
+        title: m.name || 'Monstruo',
+        subtitle: `⚔️ Nivel ${m.level || 1}`,
+        emoji: m.emoji || '👹',
+        borderColor: '#ef4444',
+        bgColor: '#450a0a',
+        topRightBadge: `Nv.${m.level || 1}`
+      });
+      const mCard = createStandeeArtMesh(4.6, 5.9, 0.28, mMat, 0x991b1b);
+      mCard.position.set(0, 3.35, 3.2);
+      mCard.castShadow = true;
+      this.dynamicGroup.add(mCard);
+      this.floaters.push({ mesh: mCard, baseY: 3.35, phase: 0.4 });
     }
 
     // Adventurer Level Pawns on circular Level 1-10 track
@@ -894,44 +891,67 @@ export class ExtraGamesScene {
 
   // === 8. BANG! WILD WEST SALOON TABLE 3D ===
   buildBang3D(g) {
-    // Sheriff Star Emblem in center
+    // Sheriff Star Emblem & Illustrated Wild West Play Card in center!
     const star = new THREE.Mesh(
       new THREE.CylinderGeometry(3.2, 3.2, 0.18, 6),
       new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.35, metalness: 0.85, roughness: 0.25 })
     );
-    star.position.set(0, 0.45, 0);
+    star.position.set(-2.6, 0.45, 0);
     this.dynamicGroup.add(star);
+
+    const centerCardMat = createArtTileMaterial({
+      cacheKey: 'bang:centerCard',
+      artUrl: getGameArtUrl('bang', 'bang'),
+      width: 300,
+      height: 380,
+      title: '¡BANG!',
+      subtitle: 'Salvaje Oeste',
+      emoji: '🤠',
+      borderColor: '#eab308',
+      bgColor: '#451a03'
+    });
+    const centerCard = createFlatArtMesh(3.4, 0.22, 4.3, centerCardMat, 0x78350f);
+    centerCard.position.set(2.4, 0.5, 0);
+    centerCard.rotation.y = -0.18;
+    centerCard.castShadow = true;
+    this.dynamicGroup.add(centerCard);
 
     const players = g.players || [];
     players.forEach((p, idx) => {
       const angle = (idx / Math.max(1, players.length)) * Math.PI * 2;
-      const x = Math.sin(angle) * 14.5;
-      const z = Math.cos(angle) * 14.5;
+      const x = Math.sin(angle) * 14.2;
+      const z = Math.cos(angle) * 14.2;
 
-      // Cowboy Hat Sculpt
-      const hat = new THREE.Group();
-      const brim = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.75, 1.85, 0.22, 18),
-        new THREE.MeshStandardMaterial({ color: p.alive ? p.color : 0x334155, roughness: 0.65 })
-      );
-      const crown = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.95, 1.1, 1.25, 14),
-        new THREE.MeshStandardMaterial({ color: p.alive ? p.color : 0x334155, roughness: 0.65 })
-      );
-      crown.position.y = 0.65;
-      hat.add(brim, crown);
-      hat.position.set(x, p.alive ? 1.1 : 0.45, z);
-      if (!p.alive) hat.rotation.z = Math.PI / 2;
-      this.dynamicGroup.add(hat);
+      // Illustrated Gunslinger Portrait Standee!
+      const charId = p.character?.id || BANG_CHAR_FALLBACKS[idx % BANG_CHAR_FALLBACKS.length];
+      const charMat = createArtTileMaterial({
+        cacheKey: `bang:char:${charId}:${p.alive ? 1 : 0}:${p.role?.id === 'sheriff' ? 'sh' : 'pl'}`,
+        artUrl: getGameArtUrl('bang', `char_${charId}`),
+        width: 288,
+        height: 360,
+        title: p.character?.name || p.name || 'Pistolero',
+        subtitle: p.alive ? `❤️ ${p.hp || 4} HP` : '💀 Eliminado',
+        emoji: '🤠',
+        borderColor: p.role?.id === 'sheriff' ? '#facc15' : p.alive ? p.color || '#f97316' : '#475569',
+        bgColor: '#29180d',
+        topRightBadge: p.role?.id === 'sheriff' ? '⭐' : '',
+        tintOverlay: p.alive ? null : 'rgba(15, 23, 42, 0.65)'
+      });
+      const portrait = createStandeeArtMesh(3.2, 4.0, 0.2, charMat, 0x451a03);
+      portrait.position.set(x, p.alive ? 2.3 : 0.45, z);
+      portrait.lookAt(0, portrait.position.y, 0);
+      if (!p.alive) portrait.rotation.x = Math.PI / 2;
+      portrait.castShadow = true;
+      this.dynamicGroup.add(portrait);
 
       // Golden crown ring for the Sheriff!
       if (p.role?.id === 'sheriff') {
         const badge = new THREE.Mesh(
-          new THREE.TorusGeometry(1.9, 0.14, 10, 24),
+          new THREE.TorusGeometry(2.2, 0.16, 10, 28),
           new THREE.MeshBasicMaterial({ color: 0xfacc15 })
         );
         badge.rotation.x = Math.PI / 2;
-        badge.position.set(x, 0.5, z);
+        badge.position.set(x, 0.48, z);
         this.dynamicGroup.add(badge);
       }
     });
@@ -941,21 +961,46 @@ export class ExtraGamesScene {
   buildGuests3D(g) {
     for (const room of GUESTS_ROOMS) {
       const isCrime = room.id === g.crimeRoomId;
-      const mat = makeLabelMaterial(room.name, isCrime ? '🩸 ESCENA CRIMEN' : room.emoji, isCrime ? '#4c0519' : '#1e293b', isCrime ? '#f43f5e' : '#94a3b8');
-      const floor = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.4, 5.4), mat);
-      floor.position.set(room.x, 0.5, room.z);
+      const rKey = getGuestsArtKey('r', room.id);
+      const mat = createArtTileMaterial({
+        cacheKey: `guests:room:${rKey}:${isCrime ? 'crime' : 'normal'}`,
+        artUrl: getGameArtUrl('guests', rKey),
+        width: 420,
+        height: 280,
+        title: room.name,
+        subtitle: isCrime ? '🩸 ESCENA DEL CRIMEN' : '',
+        emoji: room.emoji || '🏛️',
+        borderColor: isCrime ? '#f43f5e' : '#94a3b8',
+        bgColor: isCrime ? '#4c0519' : '#1e293b',
+        topLeftPill: isCrime ? '🩸 CRIMEN' : '',
+        topLeftBg: 'rgba(136, 19, 55, 0.92)',
+        topLeftBorder: '#fda4af',
+        tintOverlay: isCrime ? 'rgba(159, 18, 57, 0.34)' : null
+      });
+      const floor = createFlatArtMesh(8.6, 0.42, 5.5, mat, isCrime ? 0x881337 : 0x1e293b);
+      floor.position.set(room.x, 0.52, room.z);
       floor.receiveShadow = true;
+      floor.castShadow = true;
       this.dynamicGroup.add(floor);
     }
 
-    // 6 Suspect Silhouettes around the Mansion
+    // 6 Illustrated Suspect Portrait Standees around Walton Mansion!
     GUESTS_SUSPECTS.forEach((s, idx) => {
       const angle = (idx / 6) * Math.PI * 2;
-      const bust = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.75, 1.4, 6, 12),
-        new THREE.MeshStandardMaterial({ color: s.color, roughness: 0.45 })
-      );
-      bust.position.set(Math.sin(angle) * 16.2, 1.8, Math.cos(angle) * 16.2);
+      const sKey = getGuestsArtKey('s', s.id);
+      const mat = createArtTileMaterial({
+        cacheKey: `guests:suspect:${sKey}`,
+        artUrl: getGameArtUrl('guests', sKey),
+        width: 288,
+        height: 360,
+        title: s.name,
+        emoji: s.emoji || '🕵️',
+        borderColor: s.color || '#f43f5e',
+        bgColor: '#1f1419'
+      });
+      const bust = createStandeeArtMesh(3.2, 4.0, 0.2, mat, 0x1f1419);
+      bust.position.set(Math.sin(angle) * 16.2, 2.35, Math.cos(angle) * 16.2);
+      bust.lookAt(0, 2.35, 0);
       bust.castShadow = true;
       this.dynamicGroup.add(bust);
     });
