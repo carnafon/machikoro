@@ -464,7 +464,7 @@ function renderOca(g, me, mine, els, send, setTabs, openCardPreview) {
   setTabs([{ id: 'main', label: '🗺️ Recorrido Ilustrado de La Oca (1–63)' }]);
   const grid = document.createElement('div');
   grid.style.cssText =
-    'display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px;width:100%;max-height:178px;overflow-y:auto;padding:2px;';
+    'display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:6px;width:100%;max-height:192px;overflow-y:auto;padding:2px;';
 
   for (let sq = 1; sq <= 63; sq++) {
     const isGoose = OCA_GEESE.includes(sq);
@@ -477,24 +477,24 @@ function renderOca(g, me, mine, els, send, setTabs, openCardPreview) {
 
     const cell = document.createElement('div');
     cell.title = `Casilla ${sq}: ${info.title} — ${info.desc} (clic para ampliar)`;
-    cell.style.cssText = `position:relative;border-radius:9px;overflow:hidden;cursor:pointer;background:#0f172a;border:${hasMe ? '2px solid #ffffff' : here.length ? '2px solid #facc15' : `1.5px solid ${info.accent}`};box-shadow:${hasMe ? '0 0 12px rgba(250,204,21,0.55)' : 'none'};transition:transform 0.14s ease;`;
+    cell.style.cssText = `position:relative;border-radius:10px;overflow:hidden;cursor:pointer;background:#0f172a;border:${hasMe ? '2px solid #ffffff' : here.length ? '2px solid #facc15' : `1.5px solid ${info.accent}`};box-shadow:${hasMe ? '0 0 12px rgba(250,204,21,0.55)' : 'none'};transition:transform 0.14s ease;`;
 
     const dots = here
       .map(
         (p) =>
-          `<span title="${p.name}" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${p.color};border:1.5px solid #ffffff;box-shadow:0 0 4px rgba(0,0,0,0.85);"></span>`
+          `<span title="${p.name}" style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${p.color};border:1.5px solid #ffffff;box-shadow:0 0 4px rgba(0,0,0,0.85);"></span>`
       )
       .join('');
 
     cell.innerHTML = `
-      <div style="position:relative;width:100%;height:56px;background:${info.bg};overflow:hidden;">
+      <div style="position:relative;width:100%;height:64px;background:${info.bg};overflow:hidden;">
         ${artUrl ? `<img src="${artUrl}" alt="${info.title}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" />` : ''}
         <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,13,24,0.28) 0%,rgba(8,13,24,0) 45%,rgba(8,13,24,0.82) 100%);"></div>
-        <span style="position:absolute;top:3px;left:4px;padding:1px 5px;border-radius:999px;font-size:10px;font-weight:800;color:#fff;background:${isGoose ? 'rgba(161,98,7,0.92)' : sp?.type === 'death' ? 'rgba(153,27,27,0.94)' : 'rgba(15,23,42,0.86)'};border:1px solid ${info.accent};line-height:1.2;">${sq}</span>
-        ${isSpecial ? `<span style="position:absolute;top:2px;right:4px;font-size:12px;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.9));">${info.emoji}</span>` : ''}
-        ${dots ? `<div style="position:absolute;bottom:3px;right:4px;display:flex;gap:2px;align-items:center;">${dots}</div>` : ''}
+        <span style="position:absolute;top:3px;left:4px;padding:1px 6px;border-radius:999px;font-size:11px;font-weight:800;color:#fff;background:${isGoose ? 'rgba(161,98,7,0.92)' : sp?.type === 'death' ? 'rgba(153,27,27,0.94)' : 'rgba(15,23,42,0.88)'};border:1px solid ${info.accent};line-height:1.25;">${sq}</span>
+        ${isSpecial ? `<span style="position:absolute;top:2px;right:4px;font-size:13px;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.9));">${info.emoji}</span>` : ''}
+        ${dots ? `<div style="position:absolute;bottom:4px;right:4px;display:flex;gap:3px;align-items:center;">${dots}</div>` : ''}
       </div>
-      <div style="padding:3px 4px;font-size:10px;font-weight:700;text-align:center;color:${isSpecial ? '#fef08a' : '#e2e8f0'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(15,23,42,0.95);border-top:1px solid ${info.accent}66;">
+      <div style="padding:4px;font-size:11px;font-weight:700;text-align:center;color:${isSpecial ? '#fef08a' : '#e2e8f0'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(15,23,42,0.96);border-top:1px solid ${info.accent}66;">
         ${info.short}
       </div>
     `;

@@ -20,7 +20,8 @@ import {
   calculateTableTips
 } from '@shared/tavernCards.js';
 import { PETS_CARDS, getPetsCardArtUrl } from '@shared/petsCards.js';
-import { getGameArtUrl } from '@shared/gameArtRegistry.js';
+import { getGameArtUrl, getOcaSquareArtInfo } from '@shared/gameArtRegistry.js';
+import { OCA_GEESE, OCA_SPECIALS } from '@shared/classicGamesData.js';
 import { RACING_CAMELS, ALL_CAMELS_BY_ID } from '@shared/camelCards.js';
 import { DOW_LOCATIONS, DOW_LOCATION_LIST, DOW_ITEM_TYPES } from '@shared/dowCards.js';
 import { CATAN_RESOURCES, CATAN_RESOURCE_IDS, CATAN_COSTS, CATAN_DEV_CARDS } from '@shared/catanBoard.js';
@@ -389,6 +390,27 @@ try {
           } else {
             client.send({ type: 'island_move', tileId: pick.tileId });
           }
+        } else if (pick?.action === 'oca_square' && pick.square) {
+          const sq = pick.square;
+          const isGoose = OCA_GEESE.includes(sq);
+          const sp = OCA_SPECIALS[sq];
+          const info = getOcaSquareArtInfo(sq, isGoose, sp);
+          const artUrl = getGameArtUrl('oca', info.artId);
+          const here = (appState.game?.players || []).filter((p) => p.square === sq);
+          if (artUrl) {
+            openCardPreview({
+              badge: `EL JUEGO DE LA OCA · CASILLA ${sq}`,
+              pill: info.emoji,
+              title: `${sq}. ${info.title}`,
+              desc: info.desc,
+              footerLeft: here.length ? `👥 Aquí: ${here.map((p) => p.name).join(', ')}` : '🗺️ Casilla del tablero',
+              footerRight: 'La Oca',
+              artUrl,
+              accent: info.accent,
+              bg: info.bg,
+              emoji: info.emoji
+            });
+          }
         }
       }
     }
@@ -679,8 +701,8 @@ function selectGameForLobby(gameId) {
   if (def.id !== 'machikoro2') {
     cameraCtrl?.focusTable(0);
     if (cameraCtrl) {
-      cameraCtrl.desiredDistance = def.id === 'iberia' || def.id === 'codenames' ? 50 : 47;
-      cameraCtrl.desiredPhi = def.id === 'iberia' || def.id === 'catan' || def.id === 'codenames' || def.id === 'forbiddenisland' ? 0.64 : 0.72;
+      cameraCtrl.desiredDistance = def.id === 'oca' ? 42 : def.id === 'iberia' || def.id === 'codenames' ? 50 : 47;
+      cameraCtrl.desiredPhi = def.id === 'oca' ? 0.48 : def.id === 'iberia' || def.id === 'catan' || def.id === 'codenames' || def.id === 'forbiddenisland' ? 0.64 : 0.72;
     }
   } else {
     cameraCtrl?.focusTable(0);
@@ -1196,9 +1218,11 @@ const client = new GameClient({
         if (cameraCtrl) {
           cameraCtrl.desiredTarget.set(0, 0, 0);
           cameraCtrl.desiredDistance =
-            appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames' ? 50 : 47;
+            appState.selectedGame === 'oca' ? 42 : appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames' ? 50 : 47;
           cameraCtrl.desiredPhi =
-            appState.selectedGame === 'iberia' ||
+            appState.selectedGame === 'oca'
+              ? 0.48
+              : appState.selectedGame === 'iberia' ||
             appState.selectedGame === 'catan' ||
             appState.selectedGame === 'codenames' ||
             appState.selectedGame === 'forbiddenisland'
@@ -5081,9 +5105,11 @@ function initUI() {
   document.getElementById('btn-cam-table').addEventListener('click', () => {
     if (appState.selectedGame !== 'machikoro2' && cameraCtrl) {
       cameraCtrl.desiredTarget.set(0, 0, 0);
-      cameraCtrl.desiredDistance = appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames' ? 50 : 47;
+      cameraCtrl.desiredDistance = appState.selectedGame === 'oca' ? 42 : appState.selectedGame === 'iberia' || appState.selectedGame === 'codenames' ? 50 : 47;
       cameraCtrl.desiredPhi =
-        appState.selectedGame === 'iberia' ||
+        appState.selectedGame === 'oca'
+          ? 0.48
+          : appState.selectedGame === 'iberia' ||
         appState.selectedGame === 'catan' ||
         appState.selectedGame === 'codenames' ||
         appState.selectedGame === 'forbiddenisland'

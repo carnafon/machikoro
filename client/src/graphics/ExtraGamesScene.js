@@ -190,6 +190,30 @@ export class ExtraGamesScene {
       sea.rotation.x = -Math.PI / 2;
       sea.position.y = -0.3;
       this.envGroup.add(sea);
+    } else if (gameType === 'oca') {
+      // Deluxe dark-oak & gold-framed rectangular board base matching the tight 10x8 Oca spiral!
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x2c1b0e, roughness: 0.62, metalness: 0.1 });
+      const feltMat = new THREE.MeshStandardMaterial({ color: 0x1a2e05, roughness: 0.78, metalness: 0.05 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xca8a04, roughness: 0.32, metalness: 0.65 });
+
+      const slab = new THREE.Mesh(
+        new THREE.BoxGeometry(41.4, 1.1, 33.6),
+        [woodMat, woodMat, feltMat, woodMat, woodMat, woodMat]
+      );
+      slab.position.y = -0.22;
+      slab.receiveShadow = true;
+      this.envGroup.add(slab);
+
+      // Ornate raised golden perimeter frame rails
+      const railTop = new THREE.Mesh(new THREE.BoxGeometry(41.8, 0.52, 0.85), goldMat);
+      railTop.position.set(0, 0.42, -16.45);
+      const railBot = railTop.clone();
+      railBot.position.z = 16.45;
+      const railLeft = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.52, 33.75), goldMat);
+      railLeft.position.set(-20.48, 0.42, 0);
+      const railRight = railLeft.clone();
+      railRight.position.x = 20.48;
+      this.envGroup.add(railTop, railBot, railLeft, railRight);
     } else {
       const matPair = TABLE_MAT_ART[gameType];
       const matArtUrl = matPair ? getGameArtUrl(matPair[0], matPair[1]) : null;

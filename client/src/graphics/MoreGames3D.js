@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { PARCHIS_COLORS, OCA_GEESE, OCA_SPECIALS, CITADELS_DISTRICT_COLORS } from '@shared/classicGamesData.js';
 import { getGameArtUrl, getOcaSquareArtInfo } from '@shared/gameArtRegistry.js';
 import {
+  makeCanvas,
+  drawRoundedRect,
+  drawCoverImage,
+  loadArtImage,
   createArtTileMaterial,
   createTableMedallionMaterial,
   createFlatArtMesh,
@@ -10,6 +14,197 @@ import {
 
 const EK_SEAT_CATS = ['cat_taco', 'cat_melon', 'cat_beard', 'cat_rainbow', 'nope', 'skip'];
 const WONDERS_FALLBACK = ['babylon', 'alexandria', 'rhodes', 'gizah', 'ephesus', 'olympia', 'halicarnassus'];
+
+// Exact 10x8 tight inward rectangular spiral for El Juego de la Oca:
+// Ring 1 (32) + Ring 2 (24) + Final approach (6) = 62 uniform upright squares + giant 6x3 Central Garden (63)!
+const OCA_STEP = 3.85;
+const OCA_TILE_SIZE = 3.68;
+const OCA_SPIRAL_CELLS = (() => {
+  const cells = [];
+  // Ring 1: 1..32
+  for (let c = 0; c <= 9; c++) cells.push([7, c]);
+  for (let r = 6; r >= 0; r--) cells.push([r, 9]);
+  for (let c = 8; c >= 0; c--) cells.push([0, c]);
+  for (let r = 1; r <= 6; r++) cells.push([r, 0]);
+  // Ring 2: 33..56
+  for (let c = 1; c <= 8; c++) cells.push([6, c]);
+  for (let r = 5; r >= 1; r--) cells.push([r, 8]);
+  for (let c = 7; c >= 1; c--) cells.push([1, c]);
+  for (let r = 2; r <= 5; r++) cells.push([r, 1]);
+  // Final approach along bottom of Garden: 57..62
+  for (let c = 2; c <= 7; c++) cells.push([5, c]);
+  return cells;
+})();
+
+const OCA_TURN_ARROWS = {
+  1: '→',
+  10: '↑',
+  17: '←',
+  26: '↓',
+  32: '→',
+  40: '↑',
+  45: '←',
+  52: '↓',
+  56: '→',
+  62: '↑'
+};
+
+const ocaTileMatCache = new Map();
+
+function makeOcaSquareMaterial(sq, info, isSpecial, isGoose, special) {
+  const cacheKey = `oca:v2:sq:${sq}`;
+  if (ocaTileMatCache.has(cacheKey)) return ocaTileMatCache.get(cacheKey);
+
+  const isGarden = sq === 63;
+  const W = isGarden ? 768 : 320;
+  const H = isGarden ? 384 : 320;
+  const pad = isGarden ? 14 : 9;
+  const innerW = W - pad * 2;
+  const innerH = H - pad * 2;
+  const radius = isGarden ? 22 : 16;
+  const { canvas, ctx } = makeCanvas(W, H);
+
+  const paint = (img) => {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#1c1208';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    drawRoundedRect(ctx, pad, pad, innerW, innerH, radius);
+    ctx.clip();
+
+    if (img) {
+      drawCoverImage(ctx, img, pad, pad, innerW, innerH);
+    } else {
+      ctx.fillStyle = info.bg;
+      ctx.fillRect(pad, pad, innerW, innerH);
+    }
+
+    if (isGarden) {
+      const scrim = ctx.createLinearGradient(0, H - 120, 0, H - pad);
+      scrim.addColorStop(0, 'rgba(10, 22, 12, 0)');
+      scrim.addColorStop(0.45, 'rgba(10, 22, 12, 0.72)');
+      scrim.addColorStop(1, 'rgba(10, 22, 12, 0.94)');
+      ctx.fillStyle = scrim;
+      ctx.fillRect(pad, H - 120, innerW, 120);
+
+      ctx.fillStyle = '#fef08a';
+      ctx.font = '900 48px "Space Grotesk", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.95)';
+      ctx.shadowBlur = 12;
+      ctx.fillText('63 · 🏆 EL JARDÍN DE LA OCA', W / 2, H - 54);
+      ctx.shadowBlur = 0;
+    } else {
+      // Bottom label scrim ONLY on special squares so regular paintings shine edge-to-edge
+      if (isSpecial) {
+        const scrim = ctx.createLinearGradient(0, H - 96, 0, H - pad);
+        scrim.addColorStop(0, 'rgba(8, 12, 22, 0)');
+        scrim.addColorStop(0.45, 'rgba(8, 12, 22, 0.78)');
+        scrim.addColorStop(1, 'rgba(8, 12, 22, 0.95)');
+        ctx.fillStyle = scrim;
+        ctx.fillRect(pad, H - 96, innerW, 96);
+
+        ctx.fillStyle = isGoose ? '#fef08a' : '#f8fafc';
+        ctx.font = '800 30px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,0.95)';
+        ctx.shadowBlur = 8;
+        ctx.fillText(info.short.toUpperCase(), W / 2, H - 36, innerW - 22);
+        ctx.shadowBlur = 0;
+      }
+
+      // BIG, HIGH-CONTRAST Square Number Badge in Top-Left!
+      const numStr = String(sq);
+      const pillW = numStr.length > 1 ? 82 : 66;
+      const pillH = 56;
+      drawRoundedRect(ctx, pad + 8, pad + 8, pillW, pillH, 16);
+      ctx.fillStyle = isGoose
+        ? 'rgba(180, 110, 6, 0.95)'
+        : special?.type === 'death'
+          ? 'rgba(185, 28, 28, 0.96)'
+          : special
+            ? 'rgba(3, 105, 161, 0.95)'
+            : 'rgba(15, 23, 42, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = isGoose ? '#fef08a' : info.accent;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 36px "Space Grotesk", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(numStr, pad + 8 + pillW / 2, pad + 8 + pillH / 2 + 2);
+
+      // Special Square Icon Medallion in Top-Right
+      if (isSpecial) {
+        const bx = W - pad - 38;
+        const by = pad + 38;
+        ctx.beginPath();
+        ctx.arc(bx, by, 30, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(10, 15, 28, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = info.accent;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.font = '34px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(info.emoji, bx, by + 2);
+      }
+
+      // Subtle directional flow arrow on spiral corners
+      const arrow = OCA_TURN_ARROWS[sq];
+      if (arrow) {
+        const ax = W - pad - 28;
+        const ay = H - pad - (isSpecial ? 84 : 28);
+        ctx.beginPath();
+        ctx.arc(ax, ay, 20, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.92)';
+        ctx.fill();
+        ctx.fillStyle = '#1c1917';
+        ctx.font = '900 26px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(arrow, ax, ay + 1);
+      }
+    }
+
+    ctx.restore();
+
+    // Crisp colored outer frame
+    drawRoundedRect(ctx, pad, pad, innerW, innerH, radius);
+    ctx.strokeStyle = isGarden ? '#facc15' : info.accent;
+    ctx.lineWidth = isGarden ? 12 : isSpecial ? 9 : 6;
+    ctx.stroke();
+  };
+
+  paint(null);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.34,
+    metalness: isGoose || isGarden ? 0.14 : 0.06
+  });
+
+  const artUrl = getGameArtUrl('oca', info.artId);
+  if (artUrl) {
+    loadArtImage(artUrl, (img) => {
+      paint(img);
+      tex.needsUpdate = true;
+    });
+  }
+
+  ocaTileMatCache.set(cacheKey, mat);
+  return mat;
+}
 
 function makeDominoMat(a, b) {
   const c = document.createElement('canvas');
@@ -52,7 +247,7 @@ function makeDominoMat(a, b) {
 }
 
 export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
-  const { dynamicGroup, spinners, floaters } = sceneHost;
+  const { dynamicGroup, spinners, floaters, pickMeshes } = sceneHost;
   const players = g.players || [];
 
   switch (g.gameType) {
@@ -318,82 +513,105 @@ export function buildMoreGames3D(sceneHost, g, makeLabelMaterial) {
     }
 
     case 'oca': {
-      // Iconic 3D Spiral Goose Board (1 -> 63) with ALL 63 Illustrated Storybook Squares & Central Goose Garden!
-      const gardenSide = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.45 });
-      const gardenTop = createTableMedallionMaterial({
-        cacheKey: 'oca:gardenCenter63',
-        artUrl: getGameArtUrl('oca', 'goal') || getGameArtUrl('covers', 'oca'),
-        baseHex: '#15803d',
-        rimHex: '#facc15',
-        artOpacity: 0.96,
-        size: 384,
-        roughness: 0.32
+      // Classic Tight 10x8 Spanish Juego de la Oca Board!
+      // All 62 path squares are large, upright, edge-to-edge illustrated tiles surrounding a giant 6x3 Jardín de la Oca (63).
+      const cellCenter = (row, col) => ({
+        x: (col - 4.5) * OCA_STEP,
+        z: (row - 3.5) * OCA_STEP
       });
-      const garden = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.55, 3.8, 0.56, 36),
-        [gardenSide, gardenTop, gardenSide]
-      );
-      garden.position.set(0, 0.54, 0);
-      garden.castShadow = true;
-      garden.receiveShadow = true;
-      dynamicGroup.add(garden);
-
       const posOf = (sq) => {
-        if (sq === 63) return { x: 0, z: 0, angle: 0, r: 0 };
-        const t = (sq - 1) / 61;
-        const angle = t * Math.PI * 4.75;
-        const r = 17.6 * (1 - t * 0.71);
-        return { x: Math.cos(angle) * r, z: Math.sin(angle) * r, angle, r };
+        if (sq >= 63) return { x: 0, z: -0.5 * OCA_STEP };
+        const [r, c] = OCA_SPIRAL_CELLS[Math.max(0, sq - 1)];
+        return cellCenter(r, c);
       };
+
+      // 1..62 Tight Upright Illustrated Path Squares
       for (let sq = 1; sq <= 62; sq++) {
-        const { x, z, angle, r } = posOf(sq);
+        const { x, z } = posOf(sq);
         const isGoose = OCA_GEESE.includes(sq);
         const sp = OCA_SPECIALS[sq];
         const info = getOcaSquareArtInfo(sq, isGoose, sp);
         const isSpecial = sq === 1 || isGoose || Boolean(sp);
-        const tileMat = createArtTileMaterial({
-          cacheKey: `oca:sq:${sq}`,
-          artUrl: getGameArtUrl('oca', info.artId),
-          width: 224,
-          height: 224,
-          title: isSpecial ? info.short : '',
-          emoji: info.emoji,
-          borderColor: info.accent,
-          bgColor: info.bg,
-          topLeftPill: String(sq),
-          topLeftBg: isGoose
-            ? 'rgba(161, 98, 7, 0.94)'
-            : sp?.type === 'death'
-              ? 'rgba(153, 27, 27, 0.94)'
-              : 'rgba(15, 23, 42, 0.9)',
-          topLeftBorder: info.accent,
-          topRightBadge: isSpecial ? info.emoji : '',
-          fullBleed: !isSpecial,
-          roughness: 0.36
-        });
-        const tileSize = Math.min(2.12, Math.max(1.28, r * 0.21));
-        const tileH = isSpecial ? 0.34 : 0.24;
+        const tileMat = makeOcaSquareMaterial(sq, info, isSpecial, isGoose, sp);
+        const tileH = isSpecial ? 0.36 : 0.28;
         const sideHex = isGoose ? 0xca8a04 : sp?.type === 'death' ? 0x991b1b : sp ? 0x0369a1 : 0x713f12;
-        const tile = createFlatArtMesh(tileSize, tileH, tileSize, tileMat, sideHex);
-        tile.position.set(x, 0.35 + tileH / 2, z);
-        tile.rotation.y = -angle;
+        const tile = createFlatArtMesh(OCA_TILE_SIZE, tileH, OCA_TILE_SIZE, tileMat, sideHex);
+        tile.position.set(x, 0.34 + tileH / 2, z);
         tile.castShadow = true;
         tile.receiveShadow = true;
+        tile.userData = { action: 'oca_square', square: sq };
         dynamicGroup.add(tile);
+        pickMeshes?.push(tile);
       }
+
+      // Giant Panoramic 6x3 Central Jardín de la Oca (Casilla 63)!
+      const goalInfo = getOcaSquareArtInfo(63, false, OCA_SPECIALS[63]);
+      const goalMat = makeOcaSquareMaterial(63, goalInfo, true, false, OCA_SPECIALS[63]);
+      const goalW = 6 * OCA_STEP - 0.17;
+      const goalD = 3 * OCA_STEP - 0.17;
+      const garden = createFlatArtMesh(goalW, 0.44, goalD, goalMat, 0xca8a04);
+      garden.position.set(0, 0.56, -0.5 * OCA_STEP);
+      garden.castShadow = true;
+      garden.receiveShadow = true;
+      garden.userData = { action: 'oca_square', square: 63 };
+      dynamicGroup.add(garden);
+      pickMeshes?.push(garden);
+
+      // Raised Golden Spiral Divider Rails separating Ring 1 / Ring 2 / Ring 3 & Garden (with open doorways!)
+      const railMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.65 });
+      const addRail = (x1, z1, x2, z2) => {
+        const len = Math.hypot(x2 - x1, z2 - z1);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x2 - x1) > 0.1 ? len : 0.15, 0.32, Math.abs(z2 - z1) > 0.1 ? len : 0.15), railMat);
+        rail.position.set((x1 + x2) / 2, 0.66, (z1 + z2) / 2);
+        dynamicGroup.add(rail);
+      };
+      const bx = (colEdge) => (colEdge - 5) * OCA_STEP;
+      const bz = (rowEdge) => (rowEdge - 4) * OCA_STEP;
+      // Ring 1 <-> Ring 2 boundary (doorway left open at col 0-1, row 6 -> 32 to 33!)
+      addRail(bx(1), bz(7), bx(9), bz(7)); // bottom wall between row 6 & 7
+      addRail(bx(9), bz(1), bx(9), bz(7)); // right wall between col 8 & 9
+      addRail(bx(1), bz(1), bx(9), bz(1)); // top wall between row 0 & 1
+      addRail(bx(1), bz(1), bx(1), bz(6)); // left wall between col 0 & 1 (open at row 6!)
+      // Ring 2 <-> Ring 3 & Garden boundary (open at 56->57 on left row 5, and open at 62->63 top of col 7!)
+      addRail(bx(2), bz(6), bx(8), bz(6)); // bottom wall between row 5 & 6
+      addRail(bx(8), bz(2), bx(8), bz(6)); // right wall between col 7 & 8
+      addRail(bx(2), bz(2), bx(8), bz(2)); // top wall of Garden
+      addRail(bx(2), bz(2), bx(2), bz(5)); // left wall of Garden (open at row 5 for 56->57!)
+      addRail(bx(2), bz(5), bx(7), bz(5)); // wall between 57..61 and Garden (open at col 7 for 62->63!)
+
+      // Bright Readable Player Pawns + Glowing Base Rings!
+      const perSq = new Map();
       players.forEach((p, idx) => {
         const sq = Math.max(1, Math.min(63, p.square || 1));
+        const cnt = perSq.get(sq) || 0;
+        perSq.set(sq, cnt + 1);
         const { x, z } = posOf(sq);
-        const pawn = new THREE.Mesh(
-          new THREE.ConeGeometry(0.62, 1.95, 12),
-          new THREE.MeshStandardMaterial({ color: p.color, emissive: p.color, emissiveIntensity: 0.32 })
+        const ox = sq === 63 ? (cnt - 1.5) * 2.2 : (cnt % 2 === 0 ? -0.75 : 0.75);
+        const oz = sq === 63 ? 0.5 : (cnt < 2 ? -0.65 : 0.65);
+
+        const pawnGroup = new THREE.Group();
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(0.72, 2.25, 14),
+          new THREE.MeshStandardMaterial({ color: p.color, emissive: p.color, emissiveIntensity: 0.35, roughness: 0.28 })
         );
-        const ox = ((idx % 2) - 0.5) * 0.55;
-        const oz = (Math.floor(idx / 2) - 0.5) * 0.45;
-        pawn.position.set(x + ox, 1.65, z + oz);
-        pawn.castShadow = true;
-        dynamicGroup.add(pawn);
-        floaters.push({ mesh: pawn, baseY: 1.65, phase: idx });
+        cone.position.y = 1.15;
+        cone.castShadow = true;
+        const head = new THREE.Mesh(
+          new THREE.SphereGeometry(0.42, 12, 10),
+          new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.35 })
+        );
+        head.position.y = 2.35;
+        head.castShadow = true;
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.84, 0.13, 8, 24),
+          new THREE.MeshBasicMaterial({ color: p.color })
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.08;
+        pawnGroup.add(cone, head, ring);
+        pawnGroup.position.set(x + ox, 0.76, z + oz);
+        dynamicGroup.add(pawnGroup);
+        floaters.push({ mesh: pawnGroup, baseY: 0.76, phase: idx * 0.9 });
       });
       break;
     }
