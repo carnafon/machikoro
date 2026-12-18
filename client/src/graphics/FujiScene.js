@@ -160,8 +160,12 @@ function createFujiFrontMaterial(value) {
   ctx.font = '700 62px "Space Grotesk", sans-serif';
   ctx.fillText(String(value), 128, 206);
 
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 18px "Space Grotesk", sans-serif';
+  ctx.fillText(st.title || '', 128, 256);
+
   ctx.fillStyle = st.color;
-  ctx.font = '700 20px Inter, sans-serif';
+  ctx.font = '700 18px Inter, sans-serif';
   ctx.fillText(`${st.tier.toUpperCase()} · ×${copies}`, 128, 286);
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -171,21 +175,21 @@ function createFujiFrontMaterial(value) {
   const artUrl = getGameArtUrl('fuji', `fuji_${value}`);
   if (artUrl) {
     loadArtImage(artUrl, (img) => {
-      const fx = 22;
-      const fy = 68;
-      const fw = 212;
-      const fh = 152;
+      const fx = 20;
+      const fy = 66;
+      const fw = 216;
+      const fh = 166;
       ctx.save();
       drawRoundedRect(ctx, fx, fy, fw, fh, 12);
       ctx.clip();
       drawCoverImage(ctx, img, fx, fy, fw, fh);
 
       // Subtle bottom contrast strip inside frame for big card value
-      const scrim = ctx.createLinearGradient(0, fy + fh - 56, 0, fy + fh);
+      const scrim = ctx.createLinearGradient(0, fy + fh - 48, 0, fy + fh);
       scrim.addColorStop(0, 'rgba(9, 13, 22, 0)');
-      scrim.addColorStop(1, 'rgba(9, 13, 22, 0.85)');
+      scrim.addColorStop(1, 'rgba(9, 13, 22, 0.82)');
       ctx.fillStyle = scrim;
-      ctx.fillRect(fx, fy + fh - 56, fw, 56);
+      ctx.fillRect(fx, fy + fh - 48, fw, 48);
       ctx.restore();
 
       drawRoundedRect(ctx, fx, fy, fw, fh, 12);
@@ -198,10 +202,10 @@ function createFujiFrontMaterial(value) {
       ctx.fillStyle = value >= 16 ? '#fef08a' : '#ffffff';
       ctx.shadowColor = 'rgba(0,0,0,0.92)';
       ctx.shadowBlur = 8;
-      ctx.font = '800 44px "Space Grotesk", sans-serif';
+      ctx.font = '800 42px "Space Grotesk", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(value), 128, fy + fh - 22);
+      ctx.fillText(String(value), 128, fy + fh - 21);
       ctx.restore();
 
       tex.needsUpdate = true;

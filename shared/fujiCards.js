@@ -36,20 +36,43 @@ export const FUJI_SEAT_COLORS = [
   '#fb923c'  // Naranja Koi
 ];
 
+export const FUJI_CARD_THEMES = {
+  2:  { emoji: '🌸', title: 'Flor de Sakura' },
+  3:  { emoji: '🦢', title: 'Grulla Real' },
+  4:  { emoji: '🐟', title: 'Carpas Koi' },
+  5:  { emoji: '🎋', title: 'Bosque de Bambú' },
+  6:  { emoji: '⛩️', title: 'Puerta Torii' },
+  7:  { emoji: '🐱', title: 'Maneki-neko' },
+  8:  { emoji: '🌊', title: 'La Gran Ola' },
+  9:  { emoji: '🌕', title: 'Luna y Búho' },
+  10: { emoji: '🦊', title: 'Zorro Kitsune' },
+  11: { emoji: '🍂', title: 'Tanuki Otoñal' },
+  12: { emoji: '⚔️', title: 'Samurái' },
+  13: { emoji: '🥷', title: 'Shinobi Nocturno' },
+  14: { emoji: '🍁', title: 'Cascada Momiji' },
+  15: { emoji: '🏯', title: 'Pagoda Nevada' },
+  16: { emoji: '🐯', title: 'Tigre de Tormenta' },
+  17: { emoji: '🔥', title: 'Fénix Hou-ou' },
+  18: { emoji: '🎆', title: 'Festival Hanabi' },
+  19: { emoji: '⚡', title: 'Dios Raijin' },
+  20: { emoji: '🐉', title: 'Dragón del Fuji' }
+};
+
 export function getFujiCardStyle(value) {
+  const theme = FUJI_CARD_THEMES[value] || { emoji: '🌋', title: `Fuji ${value}` };
   if (value >= 16) {
-    return { tier: 'Única', emoji: '🌋', color: '#facc15', bg: '#450a0a', border: '#facc15' };
+    return { tier: 'Única', emoji: theme.emoji, title: theme.title, color: '#facc15', bg: '#450a0a', border: '#facc15' };
   }
   if (value >= 12) {
-    return { tier: 'Alta', emoji: '🐉', color: '#f87171', bg: '#7f1d1d', border: '#ef4444' };
+    return { tier: 'Alta', emoji: theme.emoji, title: theme.title, color: '#f87171', bg: '#7f1d1d', border: '#ef4444' };
   }
   if (value >= 8) {
-    return { tier: 'Media', emoji: '🌊', color: '#38bdf8', bg: '#0c4a6e', border: '#38bdf8' };
+    return { tier: 'Media', emoji: theme.emoji, title: theme.title, color: '#38bdf8', bg: '#0c4a6e', border: '#38bdf8' };
   }
   if (value >= 5) {
-    return { tier: 'Alianza', emoji: '🎋', color: '#4ade80', bg: '#14532d', border: '#22c55e' };
+    return { tier: 'Alianza', emoji: theme.emoji, title: theme.title, color: '#4ade80', bg: '#14532d', border: '#22c55e' };
   }
-  return { tier: 'Enjambre', emoji: '🌸', color: '#f472b6', bg: '#701a75', border: '#e879f9' };
+  return { tier: 'Enjambre', emoji: theme.emoji, title: theme.title, color: '#f472b6', bg: '#701a75', border: '#e879f9' };
 }
 
 export function getFujiStartingHandSize(playerCount) {

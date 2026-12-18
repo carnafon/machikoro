@@ -3870,14 +3870,25 @@ function renderFujiHUD() {
     btn.type = 'button';
     btn.className = `trio-hand-card ${canPlay ? 'actionable' : ''}`;
     btn.style.background = fArt
-      ? `linear-gradient(180deg, rgba(11,17,32,0.45) 0%, rgba(11,17,32,0.88) 100%), url('${fArt}') center/cover`
+      ? `linear-gradient(180deg, rgba(11,17,32,0.18) 0%, rgba(11,17,32,0.34) 55%, rgba(11,17,32,0.92) 100%), url('${fArt}') center/cover`
       : `linear-gradient(155deg, ${st.bg}, #0b1120)`;
     btn.style.borderColor = canPlay ? (existing ? '#facc15' : st.border) : 'rgba(255,255,255,0.2)';
-    if (fArt) btn.style.width = '104px';
+    if (fArt) {
+      btn.style.width = '112px';
+      btn.style.minHeight = '126px';
+      btn.style.justifyContent = 'space-between';
+      btn.style.padding = '6px 6px 7px';
+    }
+    btn.title = `${v} · ${st.title} (${st.tier})`;
     btn.innerHTML = `
-      <div class="trio-card-num" style="color:${v >= 16 ? '#fde047' : '#fff'};text-shadow:0 2px 6px rgba(0,0,0,0.95);">${v}</div>
-      <div class="trio-card-emoji" style="text-shadow:0 2px 6px rgba(0,0,0,0.9);">${st.emoji}</div>
-      ${tagHtml}
+      <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
+        <span class="trio-card-num" style="font-size:24px;line-height:1;color:${v >= 16 ? '#fde047' : '#fff'};text-shadow:0 2px 8px rgba(0,0,0,0.98);">${v}</span>
+        <span style="font-size:16px;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.9));">${st.emoji}</span>
+      </div>
+      <div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:2px;">
+        <div style="font-size:9.5px;font-weight:800;color:#f8fafc;text-shadow:0 1px 4px rgba(0,0,0,0.98);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">${st.title}</div>
+        ${tagHtml}
+      </div>
     `;
     if (canPlay) {
       btn.addEventListener('click', () => client.send({ type: 'fuji_play', cardUid: card.uid }));
