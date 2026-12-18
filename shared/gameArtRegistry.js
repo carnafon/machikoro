@@ -1,10 +1,8 @@
 /**
- * Unified Card & Character Artwork Registry for Illustrated Tabletop Games:
- * Virus!, Sushi Go!, Splendor, Forbidden Island, Bang!, King of Tokyo, and Munchkin.
+ * Unified Card, Character & Portal Cover Artwork Registry for ALL Tabletop Ander Games.
  *
  * Each artwork lives at `/cards/<gameKey>/<artId>.jpg` (480x320 JPEG, quality 86).
- * As each batch of illustrations is generated and saved, its artId is added here
- * so 2D HUD cards, modals, zoom lightboxes, and 3D renderers activate automatically.
+ * 2D HUD cards, modals, zoom lightboxes, 3D renderers, and Home Portal covers read from here.
  */
 
 export const GAME_ART_SETS = {
@@ -132,12 +130,41 @@ export const GAME_ART_SETS = {
     'siege', 'lodge', 'observatory', 'university', 'haven', 'arena',
     'builders_guild', 'scientists_guild', 'magistrates_guild'
   ]),
-  catan: new Set([]),
-  trio: new Set([]),
-  fuji: new Set([]),
-  camel: new Set([]),
-  iberia: new Set([]),
-  covers: new Set([])
+  // 10 classic Eurogame Catán artworks: 5 Development cards + 5 Resources (10/10 complete)
+  catan: new Set([
+    'dev_knight', 'dev_vp', 'dev_road_building', 'dev_year_of_plenty', 'dev_monopoly',
+    'res_wood', 'res_brick', 'res_sheep', 'res_wheat', 'res_ore'
+  ]),
+
+  // 12 fairy-tale Trío artworks (12/12 complete)
+  trio: new Set([
+    'trio_1', 'trio_2', 'trio_3', 'trio_4', 'trio_5', 'trio_6',
+    'trio_7', 'trio_8', 'trio_9', 'trio_10', 'trio_11', 'trio_12'
+  ]),
+
+  // 19 Ukiyo-e Fuji Flush artworks (19/19 complete)
+  fuji: new Set([
+    'fuji_2', 'fuji_3', 'fuji_4', 'fuji_5', 'fuji_6', 'fuji_7', 'fuji_8', 'fuji_9', 'fuji_10',
+    'fuji_11', 'fuji_12', 'fuji_13', 'fuji_14', 'fuji_15', 'fuji_16', 'fuji_17', 'fuji_18', 'fuji_19', 'fuji_20'
+  ]),
+
+  // 7 desert-racing Camel Up artworks (7/7 complete)
+  camel: new Set([
+    'camel_blue', 'camel_green', 'camel_yellow', 'camel_purple', 'camel_red',
+    'tile_oasis', 'tile_mirage'
+  ]),
+
+  // 9 vintage European Ticket to Ride: Iberia train carriages (9/9 complete)
+  iberia: new Set([
+    'train_red', 'train_orange', 'train_yellow', 'train_green', 'train_blue',
+    'train_purple', 'train_white', 'train_black', 'train_loco'
+  ]),
+
+  // 9 bespoke Portal Covers for classic/party games without bespoke cards (9/9 complete)
+  covers: new Set([
+    'codenames', 'impostor', 'hitster', 'mus', 'continental',
+    'kaboom', 'parchis', 'domino', 'oca'
+  ])
 };
 
 export function getGameArtUrl(gameKey, artId) {
